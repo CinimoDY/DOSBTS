@@ -377,27 +377,40 @@ struct TreatmentCycleTests {
         #expect(emitted(.addSensorGlucose(glucoseValues: [reading(90, at: Date())]), state).isEmpty)
     }
 
-    @Test("a second treatment with an earlier picked time shortens the countdown, and UNDO puts the first one back")
+    @Test("a second treatment eaten earlier does not cut the wait of the later one short, and UNDO puts the first one back")
     func undoAfterPickedTime() throws {
         var state: DirectState = makeState()
         state.hypoTreatmentWaitMinutes = 15
-        logTreatment(&state, eatenAt: Date().addingTimeInterval(-2 * 60))
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-8 * 60))
         let firstExpiry = try #require(state.runningTreatmentExpiry(at: Date()))
         let firstLoggedAt = state.treatmentLoggedAt
 
-        logTreatment(&state, eatenAt: Date().addingTimeInterval(-8 * 60))
-        let secondExpiry = try #require(state.treatmentCycleCountdownExpiry)
-        #expect(abs(secondExpiry.timeIntervalSinceNow - 7 * 60) < 5)
+        // Eaten 10 minutes before the first one.
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-18 * 60))
+        #expect(state.treatmentLoggedAt == firstLoggedAt)
+        #expect(state.treatmentCycleCountdownExpiry == firstExpiry)
+        #expect(state.treatmentCycleSnoozeUntil == firstExpiry)
 
-        // Eaten before the wait even started: judged at once, then undone.
-        logTreatment(&state, eatenAt: Date().addingTimeInterval(-20 * 60))
-        reduce(&state, .treatmentCycleStillLow(glucoseValue: 60))
+        // Eaten later than the first one: the wait starts again, at most in full from now.
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(30 * 60))
+        let laterExpiry = try #require(state.treatmentCycleCountdownExpiry)
+        #expect(abs(laterExpiry.timeIntervalSinceNow - 15 * 60) < 5)
 
         reduce(&state, .resumeTreatmentCycle(loggedAt: firstLoggedAt, expiry: firstExpiry))
         #expect(state.treatmentLoggedAt == firstLoggedAt)
         #expect(state.treatmentCycleCountdownExpiry == firstExpiry)
         #expect(state.treatmentCycleSnoozeUntil == firstExpiry)
         #expect(state.recheckDispatched == false)
+    }
+
+    @Test("a time left over from an ended cycle does not count")
+    func endedCycleDoesNotExtend() throws {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 15
+        state.treatmentLoggedAt = Date()
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-5 * 60))
+        let expiry = try #require(state.treatmentCycleCountdownExpiry)
+        #expect(abs(expiry.timeIntervalSinceNow - 10 * 60) < 5)
     }
 }
 

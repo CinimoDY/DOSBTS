@@ -422,7 +422,12 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         }
 
     case .logHypoTreatment(favorite: _, alarmFiredAt: _, overrideTimestamp: let overrideTimestamp, mealEntryId: _):
-        state.treatmentLoggedAt = overrideTimestamp ?? Date()
+        // While a cycle is active the wait counts from the food eaten last: an earlier
+        // one added afterwards must not cut the later food's wait short.
+        let now = Date()
+        let eatenAt = min(overrideTimestamp ?? now, now)
+        let runningSince = state.treatmentCycleActive ? state.treatmentLoggedAt : nil
+        state.treatmentLoggedAt = max(eatenAt, runningSince ?? eatenAt)
         state.showTreatmentPrompt = false
         state.recheckDispatched = false
         // Clear stale countdown expiry to prevent race: next addSensorGlucose arriving before
@@ -432,7 +437,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .startTreatmentCycle:
         state.treatmentCycleActive = true
         state.recheckDispatched = false
-        // treatmentLoggedAt was set by .logHypoTreatment: the time the user ate.
+        // treatmentLoggedAt was set by .logHypoTreatment: the time the user last ate.
         state.treatmentCycleCountdownExpiry = treatmentRecheckExpiry(
             eatenAt: state.treatmentLoggedAt,
             now: Date(),
