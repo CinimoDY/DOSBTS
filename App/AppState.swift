@@ -335,6 +335,7 @@ struct AppState: DirectState {
     var dailyDigestLoading: Bool = false
     var dailyDigestInsightLoading: Bool = false
     var dailyDigestEvents: DailyDigestEvents?
+    var digestFood: DigestFood? // transient, loaded on demand, not persisted
     // No migration from the V1 key by design — see UserDefaults.aiConsentDailyDigestV2.
     var aiConsentDailyDigestV2: Bool { didSet { defaults.aiConsentDailyDigestV2 = aiConsentDailyDigestV2 } }
     var dailyDigestReminderHour: Int? { didSet { defaults.dailyDigestReminderHour = dailyDigestReminderHour } }

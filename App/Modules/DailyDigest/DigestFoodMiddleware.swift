@@ -1,0 +1,82 @@
+//
+//  DigestFoodMiddleware.swift
+//  DOSBTSApp
+//
+//  On-demand loader for the Digest's food day. Separate from
+//  `.loadDailyDigest` on purpose: that one recomputes today's digest without its
+//  stored insight, and a nil insight starts a paid AI call.
+//
+
+import Combine
+import Foundation
+import GRDB
+
+func digestFoodMiddleware() -> Middleware<DirectState, DirectAction> {
+    return { state, action, _ in
+        switch action {
+        case .loadDigestFood(date: let date):
+            // DigestView asks again when the app becomes active.
+            guard state.appState == .active else {
+                break
+            }
+
+            return DataStore.shared.getDigestFood(date: date)
+                .map { DirectAction.setDigestFood(food: $0) }
+                .catch { error -> Just<DirectAction> in
+                    DirectLog.error("Digest food load failed: \(error)")
+                    return Just(.setDigestFood(food: DigestFood(date: date.startOfDay, content: nil)))
+                }
+                .setFailureType(to: DirectError.self)
+                .eraseToAnyPublisher()
+
+        default:
+            break
+        }
+
+        return Empty().eraseToAnyPublisher()
+    }
+}
+
+// MARK: - DataStore + DigestFood
+
+private extension DataStore {
+    /// One read. Meals reach back over the usual's lookback;
+    /// readings cover the day plus the meal window at both ends, so a
+    /// meal at 23:30 still gets its full 2 hours.
+    func getDigestFood(date: Date) -> Future<DigestFood, DirectError> {
+        return Future { promise in
+            let day = date.startOfDay
+            guard let dbQueue = self.dbQueue,
+                  let endOfDay = Calendar.current.date(byAdding: .day, value: 1, to: day),
+                  let firstMealDay = Calendar.current.date(byAdding: .day, value: -FoodDay.usualLookbackDays, to: day)
+            else {
+                promise(.failure(.withMessage("DigestFood: no database or calendar arithmetic failed")))
+                return
+            }
+
+            dbQueue.asyncRead { asyncDB in
+                do {
+                    let db = try asyncDB.get()
+
+                    let meals = try MealEntry
+                        .filter(Column(MealEntry.Columns.timestamp.name) >= firstMealDay)
+                        .filter(Column(MealEntry.Columns.timestamp.name) < endOfDay)
+                        .order(Column(MealEntry.Columns.timestamp.name))
+                        .fetchAll(db)
+
+                    let readings = try SensorGlucose
+                        .filter(Column(SensorGlucose.Columns.timestamp.name) >= day.addingTimeInterval(-ResponseKernel.mealLeadSeconds))
+                        .filter(Column(SensorGlucose.Columns.timestamp.name) <= endOfDay.addingTimeInterval(ResponseKernel.mealLagSeconds))
+                        .order(Column(SensorGlucose.Columns.timestamp.name))
+                        .fetchAll(db)
+
+                    promise(.success(DigestFood(date: day, content: DigestFood.Content(
+                        day: FoodDay.build(date: day, meals: meals, readings: readings, now: Date())
+                    ))))
+                } catch {
+                    promise(.failure(.withError(error)))
+                }
+            }
+        }
+    }
+}

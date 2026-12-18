@@ -24,6 +24,7 @@ struct DigestView: View {
                 } else if let digest = store.state.currentDailyDigest {
                     statsGrid(digest: digest)
                     aiInsightCard(digest: digest)
+                    foodSections
                     eventTimeline
                 } else {
                     noDataView
@@ -46,7 +47,15 @@ struct DigestView: View {
                 hasAppeared = true
                 store.dispatch(.loadDailyDigest(date: selectedDate))
             }
+            loadFood()
         }
+        // The load is dropped while the app is not active, and meals can be
+        // logged from this tab's own bottom bar.
+        .onChange(of: store.state.appState) { _, appState in
+            if appState == .active { loadFood() }
+        }
+        .onChange(of: store.state.mealEntryValues) { loadFood() }
+        .onChange(of: selectedDate) { loadFood() }
         .onChange(of: store.state.dailyDigestLoading) { _, isLoading in
             if !isLoading, store.state.currentDailyDigest != nil {
                 DirectNotifications.shared.hapticFeedback(.light)
@@ -196,6 +205,44 @@ struct DigestView: View {
             }
         }
         .dosCard(.info)
+    }
+
+    // MARK: - Food
+
+    private func loadFood() {
+        store.dispatch(.loadDigestFood(date: selectedDate))
+    }
+
+    @ViewBuilder
+    private var foodSections: some View {
+        // Another day's food is as good as none: never show it under this date.
+        if let food = store.state.digestFood, food.date == selectedDate.startOfDay {
+            if let content = food.content {
+                foodSection("FOOD DAY") {
+                    FoodDayView(day: content.day, glucoseUnit: store.state.glucoseUnit)
+                }
+            } else {
+                foodSection("FOOD DAY") { foodMessage("COULD NOT LOAD MEALS") }
+            }
+        } else {
+            foodSection("FOOD DAY") { foodMessage("LOADING...") }
+        }
+    }
+
+    private func foodSection(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: DOSSpacing.sm) {
+            Text(title)
+                .dosHeader(AmberTheme.amber)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, DOSSpacing.xs)
+    }
+
+    private func foodMessage(_ text: String) -> some View {
+        Text(text)
+            .font(DOSTypography.caption)
+            .foregroundStyle(AmberTheme.amber)
     }
 
     // MARK: - Event Timeline

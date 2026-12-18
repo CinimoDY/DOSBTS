@@ -236,6 +236,8 @@ enum DirectAction {
     case setDailyDigestInsight(date: Date, insight: String)
     case setDailyDigestInsightError
     case setDailyDigestEvents(events: DailyDigestEvents)
+    case loadDigestFood(date: Date)
+    case setDigestFood(food: DigestFood)
     case setAIConsentDailyDigestV2(enabled: Bool)
     case setDailyDigestReminderTime(hour: Int?, minute: Int?)
 

@@ -357,3 +357,112 @@ struct FoodImpactDisplayModelTests {
         #expect(formatted == 39)
     }
 }
+
+// MARK: - Digest food day
+
+private var berlin: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Europe/Berlin") ?? .gmt
+    return calendar
+}
+
+private func berlinDate(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+    berlin.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)) ?? .distantPast
+}
+
+private func foodMeal(_ time: Date, _ carbs: Double?, _ name: String = "Food") -> MealEntry {
+    MealEntry(timestamp: time, mealDescription: name, carbsGrams: carbs)
+}
+
+private func foodReadings(from start: Date, _ values: [Int], every minutes: Double = 10) -> [SensorGlucose] {
+    values.enumerated().map { index, value in
+        SensorGlucose(timestamp: start.addingTimeInterval(Double(index) * minutes * 60), rawGlucoseValue: value, intGlucoseValue: value, minuteChange: 0)
+    }
+}
+
+@Suite("Digest food day")
+struct FoodDayTests {
+    private let noon = berlinDate(2026, 8, 12, 12)
+
+    private func build(_ meals: [MealEntry], readings: [SensorGlucose] = [], now: Date? = nil) -> FoodDay {
+        FoodDay.build(date: noon, meals: meals, readings: readings, now: now ?? berlinDate(2026, 8, 20), calendar: berlin)
+    }
+
+    @Test("rise is peak minus the reading before the meal, like the chart's meal overlay")
+    func measuredRise() {
+        let meal = foodMeal(noon, 72)
+        let readings = foodReadings(from: noon.addingTimeInterval(-600), [100, 110, 130, 148, 140, 120])
+        let day = build([meal], readings: readings)
+        #expect(day.meals.map(\.rise) == [.measured(48)])
+        #expect(computeMealOverlayDelta(meal: meal, isInProgress: false, sensorGlucoseValues: readings).delta == 48)
+    }
+
+    @Test("too few readings is NO READINGS, never a number")
+    func noReadings() {
+        #expect(build([foodMeal(noon, 72)]).meals.map(\.rise) == [.noReadings])
+        let three = foodReadings(from: noon, [100, 150, 160])
+        #expect(build([foodMeal(noon, 72)], readings: three).meals.map(\.rise) == [.noReadings])
+    }
+
+    @Test("an open 2-hour window is in progress even with readings")
+    func inProgress() {
+        let readings = foodReadings(from: noon, [100, 110, 130, 148, 140])
+        let day = build([foodMeal(noon, 72)], readings: readings, now: noon.addingTimeInterval(3600))
+        #expect(day.meals.map(\.rise) == [.inProgress])
+    }
+
+    @Test("a 23:30 meal uses the readings after midnight")
+    func lateMeal() {
+        let late = berlinDate(2026, 8, 12, 23, 30)
+        let day = build([foodMeal(late, 30)], readings: foodReadings(from: late, [100, 100, 100, 100, 100, 100, 155]))
+        #expect(day.meals.map(\.rise) == [.measured(55)])
+    }
+
+    @Test("carbs that were not logged stay unlogged")
+    func unloggedCarbs() {
+        let day = build([foodMeal(noon, nil)])
+        #expect(day.loggedCarbs == nil)
+        #expect(day.meals.map(\.blocks) == [0])
+        #expect(build([foodMeal(noon, nil), foodMeal(noon, 20)]).loggedCarbs == 20)
+    }
+
+    @Test("one block per 5 g, at least one, capped")
+    func blocks() {
+        let day = build([48, 72, 1, 0, 5000].map { foodMeal(noon, $0) })
+        #expect(day.meals.map(\.blocks) == [10, 14, 1, 0, 60])
+    }
+
+    @Test("usual is the median of earlier days with logged carbs, and needs five")
+    func usual() {
+        let earlier = [100.0, 120, 180, 200, 900].enumerated().map { foodMeal(berlinDate(2026, 8, 11 - $0.offset, 13), $0.element) }
+        let unlogged = foodMeal(berlinDate(2026, 8, 5, 13), nil)
+        let today = foodMeal(noon, 10)
+        let day = build([unlogged] + earlier + [today])
+        #expect(day.usualCarbs == 180)
+        #expect(day.usualDays == 5)
+        #expect(day.loggedCarbs == 10)
+
+        let short = build(Array(earlier.dropLast()) + [unlogged, today])
+        #expect(short.usualCarbs == nil)
+        #expect(short.usualDays == 4)
+    }
+}
+
+@Suite("Digest food state")
+struct DigestFoodStateTests {
+    @Test("loading food leaves the digest and its stored insight alone")
+    func leavesDigestAlone() {
+        var state: DirectState = AppState(defaults: makeTestDefaults())
+        var digest = DailyDigest(date: Date(), tir: 80, tbr: 3, tar: 17, avg: 135, stdev: 30, readings: 200, lowCount: 1, highCount: 2, totalCarbsGrams: 150, totalInsulinUnits: 20, totalExerciseMinutes: 0, mealCount: 2, insulinCount: 3)
+        digest.aiInsight = "kept"
+        state.currentDailyDigest = digest
+
+        directReducer(state: &state, action: .loadDigestFood(date: Date()))
+        directReducer(state: &state, action: .setDigestFood(food: DigestFood(date: Date().startOfDay, content: nil)))
+
+        #expect(state.digestFood != nil)
+        #expect(state.currentDailyDigest?.aiInsight == "kept")
+        #expect(!state.dailyDigestLoading)
+        #expect(!state.dailyDigestInsightLoading)
+    }
+}

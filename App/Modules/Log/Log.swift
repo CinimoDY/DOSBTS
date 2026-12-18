@@ -46,6 +46,9 @@ private func logMiddleware(service: SendService) -> Middleware<DirectState, Dire
         case .setRecentFoodCorrections:
             break
 
+        case .setDigestFood:
+            break
+
         case .loadScoredMealEntryIds:
             break
 
