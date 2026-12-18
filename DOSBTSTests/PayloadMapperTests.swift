@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import GRDB
 import HealthKit
 import Testing
 @testable import DOSBTSApp
@@ -113,8 +114,51 @@ struct NightscoutMapperTests {
 struct AppleHealthMealTests {
     private let time = Date(timeIntervalSince1970: 1_700_000_000)
 
-    private func sample(carbs: Double) -> HKQuantitySample {
-        HKQuantitySample(type: HKQuantityType(.dietaryCarbohydrates), quantity: HKQuantity(unit: .gram(), doubleValue: carbs), start: time, end: time)
+    private func sample(carbs: Double, from source: String = "Diary", minutes: Double = 0) -> HealthCarbs {
+        HealthCarbs(uuid: UUID(), syncIdentifier: nil, sourceID: source, sourceName: source, date: time.addingTimeInterval(minutes * 60), grams: carbs)
+    }
+
+    /// A database as an earlier build left it, with one meal.
+    private func oldStore(_ meal: MealEntry) throws -> DataStore {
+        let queue = try DatabaseQueue()
+        try queue.write { db in
+            try db.execute(sql: """
+                CREATE TABLE MealEntry (id TEXT PRIMARY KEY, timestamp DATE NOT NULL, mealDescription TEXT NOT NULL, carbsGrams DOUBLE, timegroup DATE NOT NULL,
+                    proteinGrams DOUBLE, fatGrams DOUBLE, calories DOUBLE, fiberGrams DOUBLE, analysisSessionId TEXT);
+                CREATE TABLE grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY);
+                INSERT INTO grdb_migrations VALUES ('Add nutrition columns to MealEntry'), ('Add analysisSessionId to MealEntry');
+                """)
+            try db.execute(
+                sql: "INSERT INTO MealEntry (id, timestamp, mealDescription, carbsGrams, timegroup) VALUES (?, ?, ?, ?, ?)",
+                arguments: [meal.id.uuidString, meal.timestamp, meal.mealDescription, meal.carbsGrams, meal.timegroup]
+            )
+        }
+        let store = DataStore(dbQueue: queue)
+        store.createMealEntryTable()
+        return store
+    }
+
+    @Test("the migration keeps existing meals; the import lookup finds meals by time or id, with their flag")
+    func storedMeals() async throws {
+        let existing = MealEntry(timestamp: time, mealDescription: "Toast", carbsGrams: 30)
+        let store = try oldStore(existing)
+        let imported = MealEntry(id: UUID(), timestamp: time.addingTimeInterval(86400), mealDescription: "Diary", carbsGrams: 12, isImported: true)
+        try await #require(store.dbQueue).write { try imported.insert($0) }
+
+        let aroundExisting = DateInterval(start: time.addingTimeInterval(-600), duration: 1200)
+        let byTime = try await store.getMealEntries(in: aroundExisting, orWithIDs: [])
+        let byTimeOrID = try await store.getMealEntries(in: aroundExisting, orWithIDs: [imported.id, UUID()])
+        #expect(byTime == [existing])
+        #expect(byTimeOrID == [existing, imported])
+        #expect(byTimeOrID.map(\.isImported) == [false, true])
+    }
+
+    @Test("one meal reported by two apps is imported once, two servings from one app stay two")
+    func twoSources() {
+        let samples = [sample(carbs: 15), sample(carbs: 15), sample(carbs: 15, from: "Scale", minutes: 2), sample(carbs: 15, from: "Scale", minutes: 2)]
+        #expect(newImportedMeals(from: samples, existingMeals: []).map(\.mealDescription) == ["Diary", "Diary"])
+        #expect(newImportedMeals(from: [sample(carbs: 15), sample(carbs: 40, from: "Scale")], existingMeals: []).count == 2)
+        #expect(newImportedMeals(from: [sample(carbs: 15), sample(carbs: 15, from: "Scale", minutes: 30)], existingMeals: []).count == 2)
     }
 
     @Test("a logged meal is exported, an imported one never is")

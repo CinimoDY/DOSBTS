@@ -23,6 +23,11 @@ class DataStore {
         }
     }
 
+    /// A separate database, for tests.
+    init(dbQueue: DatabaseQueue) {
+        self.dbQueue = dbQueue
+    }
+
     deinit {
         do {
             try dbQueue?.close()
