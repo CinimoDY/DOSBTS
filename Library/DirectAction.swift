@@ -162,6 +162,8 @@ enum DirectAction {
     case clearStaleTreatmentPrompt
     case logHypoTreatment(favorite: FavoriteFood, alarmFiredAt: Date, overrideTimestamp: Date?, mealEntryId: UUID = UUID())
     case startTreatmentCycle
+    /// No sheet is open any more: judge a treatment whose wait was already over when it was logged.
+    case recheckOverdueTreatment
     case resumeTreatmentCycle(loggedAt: Date?, expiry: Date)
     case endTreatmentCycle
     case dismissTreatmentCycle

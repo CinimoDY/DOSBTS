@@ -298,21 +298,26 @@ struct TreatmentCycleTests {
         #expect((state.runningTreatmentExpiry(at: Date()) != nil) == (remainingMinutes > 0))
     }
 
-    @Test("eaten longer ago than the wait: a fresh reading is judged straight away")
+    @Test("eaten longer ago than the wait: a fresh reading is judged once the sheets are closed, not while logging")
     func overdueRecheckIsImmediate() {
         var state: DirectState = makeState()
         state.hypoTreatmentWaitMinutes = 15
         logTreatment(&state, eatenAt: Date().addingTimeInterval(-20 * 60))
 
         state.latestSensorGlucose = reading(state.alarmLow - 5, at: Date().addingTimeInterval(-60))
-        let low = emitted(.startTreatmentCycle, state)
+        #expect(emitted(.startTreatmentCycle, state).isEmpty)
+        let low = emitted(.recheckOverdueTreatment, state)
         #expect(low.count == 1)
         if case .treatmentCycleStillLow = low.first {} else { Issue.record("expected still low, got \(low)") }
 
         state.latestSensorGlucose = reading(state.alarmLow, at: Date().addingTimeInterval(-60))
-        let recovered = emitted(.startTreatmentCycle, state)
+        let recovered = emitted(.recheckOverdueTreatment, state)
         #expect(recovered.count == 1)
         if case .treatmentCycleRecovered = recovered.first {} else { Issue.record("expected recovered, got \(recovered)") }
+
+        // Only one verdict per cycle.
+        reduce(&state, .treatmentCycleRecovered(glucoseValue: 90))
+        #expect(emitted(.recheckOverdueTreatment, state).isEmpty)
     }
 
     @Test("an overdue recheck waits for the next reading when the latest is too old or from before the wait ended")
@@ -323,15 +328,15 @@ struct TreatmentCycleTests {
         // Wait ended 1 min ago, reading is 3 min old.
         logTreatment(&state, eatenAt: Date().addingTimeInterval(-16 * 60))
         state.latestSensorGlucose = reading(90, at: Date().addingTimeInterval(-3 * 60))
-        #expect(emitted(.startTreatmentCycle, state).isEmpty)
+        #expect(emitted(.recheckOverdueTreatment, state).isEmpty)
 
         // Wait ended 45 min ago, reading is 10 min old.
         logTreatment(&state, eatenAt: Date().addingTimeInterval(-60 * 60))
         state.latestSensorGlucose = reading(90, at: Date().addingTimeInterval(-10 * 60))
-        #expect(emitted(.startTreatmentCycle, state).isEmpty)
+        #expect(emitted(.recheckOverdueTreatment, state).isEmpty)
 
         state.latestSensorGlucose = nil
-        #expect(emitted(.startTreatmentCycle, state).isEmpty)
+        #expect(emitted(.recheckOverdueTreatment, state).isEmpty)
 
         // The next reading decides.
         #expect(emitted(.addSensorGlucose(glucoseValues: [reading(90, at: Date())]), state).count == 1)
@@ -367,14 +372,22 @@ struct TreatmentCycleTests {
         #expect(abs((delays.last ?? 0) - 15 * 60) < 5)
     }
 
-    @Test("nothing is judged while the countdown still runs")
-    func runningCountdownIsNotJudged() {
+    @Test("a countdown from a picked time is judged when it ends, not before")
+    func runningCountdownIsNotJudged() throws {
         var state: DirectState = makeState()
         state.hypoTreatmentWaitMinutes = 15
-        logTreatment(&state, eatenAt: Date().addingTimeInterval(-5 * 60))
         state.latestSensorGlucose = reading(90, at: Date())
-        #expect(emitted(.startTreatmentCycle, state).isEmpty)
-        #expect(emitted(.addSensorGlucose(glucoseValues: [reading(90, at: Date())]), state).isEmpty)
+        let next = DirectAction.addSensorGlucose(glucoseValues: [reading(90, at: Date())])
+
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-14 * 60))
+        #expect(emitted(.recheckOverdueTreatment, state).isEmpty)
+        #expect(emitted(next, state).isEmpty)
+
+        // Two minutes more and the wait is over.
+        reduce(&state, .dismissTreatmentCycle)
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-16 * 60))
+        #expect(emitted(.recheckOverdueTreatment, state).count == 1)
+        #expect(emitted(next, state).count == 1)
     }
 
     @Test("a second treatment eaten earlier does not cut the wait of the later one short, and UNDO puts the first one back")

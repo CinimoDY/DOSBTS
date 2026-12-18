@@ -9,7 +9,9 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 @testable import DOSBTSApp
 
 @Suite("SheetCoordinator")
@@ -443,5 +445,71 @@ struct TreatmentPromptCurrencyTests {
         ]
         #expect(smoothedMinuteChange(of: readings) == -1.0)
         #expect(smoothedMinuteChange(of: [reading(94, minuteChange: -1.5)]) == nil)
+    }
+}
+
+// MARK: - Overdue recheck after the low prompt
+
+/// Runs the real ContentView: its sheet handling is what is under test.
+@Suite("Overdue recheck presentation")
+@MainActor
+struct OverdueRecheckPresentationTests {
+    private func wait(_ what: Comment, until condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition(), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(condition(), what)
+    }
+
+    @Test("still low after an overdue treatment: the recheck sheet waits until the prompt has closed, then shows")
+    func recheckAfterPromptCloses() async throws {
+        func reading(_ value: Int) -> SensorGlucose {
+            SensorGlucose(glucoseValue: value)
+        }
+        var state = AppState(defaults: makeTestDefaults())
+        state.hypoTreatmentWaitMinutes = 15
+        state.latestSensorGlucose = reading(60)
+        // Stands in for the sensor: swaps the latest reading without judging it.
+        var injected = reading(60)
+        let store = DirectStore(initialState: state, reducer: { state, action in
+            if case .loadHypoLows = action {
+                state.latestSensorGlucose = injected
+            } else {
+                directReducer(state: &state, action: action)
+            }
+        }, middlewares: [treatmentCycleMiddleware(notifications: RecheckNotifications(schedule: { _ in }, cancelPending: {}))])
+
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = UIHostingController(rootView: ContentView().environmentObject(store))
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await wait("active") { store.state.appState == .active }
+
+        store.dispatch(.showTreatmentPrompt(alarmFiredAt: Date()))
+        try await wait("prompt") { root.presentedViewController != nil }
+        let prompt = root.presentedViewController
+
+        let juice = FavoriteFood(
+            mealDescription: "Juice", carbsGrams: 15, proteinGrams: nil, fatGrams: nil,
+            calories: nil, fiberGrams: nil, sortOrder: 0, isHypoTreatment: true
+        )
+        store.dispatch(.logHypoTreatment(favorite: juice, alarmFiredAt: Date(), overrideTimestamp: Date().addingTimeInterval(-20 * 60)))
+        try await wait("cycle") { store.state.treatmentCycleActive }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(store.state.recheckDispatched == false)
+        #expect(root.presentedViewController === prompt)
+
+        // A recovered reading makes the prompt close itself, then glucose is low again.
+        injected = reading(120)
+        store.dispatch(.loadHypoLows)
+        try await Task.sleep(for: .milliseconds(100))
+        injected = reading(60)
+        store.dispatch(.loadHypoLows)
+
+        try await wait("verdict") { store.state.recheckDispatched }
+        try await wait("recheck sheet") { root.presentedViewController.map { $0 !== prompt } ?? false }
     }
 }

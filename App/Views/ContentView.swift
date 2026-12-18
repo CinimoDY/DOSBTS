@@ -133,6 +133,7 @@ struct ContentView: View {
                 // means THAT sheet's own dismissal drains it instead.
                 if sheets.activeSheet == nil {
                     loggedEntryToast.showStagedIfAny()
+                    store.dispatch(.recheckOverdueTreatment)
                 }
             }) { sheet in
                 RootSheetContent(sheet: sheet)
@@ -154,6 +155,10 @@ struct ContentView: View {
                 // Foreground returns where the value transitions to .active
                 // (the cold-launch-already-active case is covered by onAppear).
                 if newValue == .active {
+                    // With a sheet up, its onDismiss does this instead.
+                    if sheets.activeSheet == nil {
+                        store.dispatch(.recheckOverdueTreatment)
+                    }
                     presentWhatsNewIfNeeded()
                     revalidateTreatmentModalOnForeground()
                     presentTreatmentSheetIfNeeded()

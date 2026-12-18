@@ -86,20 +86,22 @@ func treatmentCycleMiddleware(notifications: RecheckNotifications = .live) -> Mi
                 break
             }
 
-            let now = Date()
-            let remaining = expiryDate.timeIntervalSince(now)
+            let remaining = expiryDate.timeIntervalSinceNow
             notifications.schedule(remaining > 0 ? remaining : overdueRecheckDelay)
-            if remaining > 0 {
-                DirectLog.info("Treatment cycle: recheck in \(Int(remaining)) seconds")
-                break
-            }
+            DirectLog.info("Treatment cycle: recheck due in \(Int(remaining)) seconds")
 
-            // Eaten longer ago than the wait: recheck straight away, but only on a
-            // fresh reading from after the wait. Otherwise the next .addSensorGlucose decides.
-            guard let latest = state.latestSensorGlucose,
+        // ContentView sends this when the last sheet has closed and on foreground. Judging
+        // right at .startTreatmentCycle would replace the food picker after the first tap
+        // (no UNDO, no second food) or present into the low prompt's dismissal.
+        case .recheckOverdueTreatment:
+            let now = Date()
+            guard state.treatmentCycleActive, !state.recheckDispatched,
+                  let expiryDate = state.treatmentCycleCountdownExpiry, now >= expiryDate,
+                  let latest = state.latestSensorGlucose,
                   latest.timestamp >= expiryDate,
                   GlucoseStaleness.of(readingTimestamp: latest.timestamp, now: now) == .fresh
             else {
+                // Nothing usable yet: the next .addSensorGlucose decides.
                 break
             }
             return recheckVerdict(glucose: latest.glucoseValue, alarmLow: state.alarmLow)
