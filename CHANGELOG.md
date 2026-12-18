@@ -10,18 +10,17 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 ### Added
 
 - **Carb bars under the glucose curve.** Every meal is now a bar on the same time axis as your glucose: the taller the bar, the more carbs, with the amount and the meal's name below it. Tap a bar for the meal. Meals logged close together share one label until you zoom in. — DMNC-1783
+- Type a food and its carbs, like "popcorn 40", to log it with one tap. — DMNC-1784
 
 ### Changed
 
 - The icons above the chart now show insulin and exercise only. Meals moved to the bars. — DMNC-1783
-### Changed
-
 - **Tidier top of the Overview.** Everything lines up on the same two edges: glucose, warnings and sensor status on the left, insulin on board and buttons on the right. The unit sits next to the reading instead of floating above the chart, and the snooze line has clear +30 MIN and END buttons.
+- **One food input.** Log Meal has a single field at the top with MIC, SCAN and PHOTO inside it. Below it come favourites, food you've eaten before, adding it yourself, and the paid AI estimate last. The plate's REPLACE uses the same field. — DMNC-1784
 
 ### Fixed
 
 - The label above the chart now follows the 3h, 6h, 12h and 24h buttons. It always said 24 hours.
-
 
 ## [Build 142] — 2026-12-18
 

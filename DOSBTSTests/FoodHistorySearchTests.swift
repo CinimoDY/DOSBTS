@@ -459,3 +459,36 @@ struct FoodNameHelperTests {
         #expect(SpeechContextPhrases.make(many, cap: 3) == ["Food 0", "Food 1", "Food 2"])
     }
 }
+
+// MARK: - Quick add (DMNC-1784)
+
+@Suite("Food quick add")
+struct FoodQuickAddTests {
+    @Test("a name followed by an amount is a quick add", arguments: [
+        ("popcorn 40", "popcorn", 40.0),
+        ("  Popcorn, 40g ", "Popcorn", 40),
+        ("popcorn 40 G", "popcorn", 40),
+        ("Äpfel 12,5", "Äpfel", 12.5),
+        ("rice 12.5 grams", "rice", 12.5),
+        ("7up 30", "7up", 30),
+        ("coke zero 0", "coke zero", 0),
+        ("2 eggs 1", "2 eggs", 1),
+    ])
+    func parses(text: String, name: String, carbs: Double) {
+        #expect(FoodQuickAdd.parse(text) == FoodQuickAdd(name: name, carbs: carbs))
+    }
+
+    @Test("anything else is not", arguments: [
+        "", "popcorn", "40", "40g", "vitamin b12", "2 eggs", "coke 330ml", "popcorn -", "cake 301", "cake 4000", "12 40",
+    ])
+    func rejects(text: String) {
+        #expect(FoodQuickAdd.parse(text) == nil)
+    }
+
+    @Test("history is searched for the name, without the amount")
+    func searchText() {
+        #expect(FoodQuickAdd.searchText(for: "popcorn 40") == "popcorn")
+        #expect(FoodQuickAdd.searchText(for: " popcorn ") == "popcorn")
+        #expect(FoodQuickAdd.searchText(for: "vitamin b12") == "vitamin b12")
+    }
+}

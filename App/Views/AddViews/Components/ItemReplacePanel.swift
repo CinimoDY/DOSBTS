@@ -39,24 +39,21 @@ struct ItemReplacePanel: View {
                 .buttonStyle(.plain)
             }
 
-            TextField("Search history or say a food", text: $query)
-                .font(DOSTypography.body)
-                .foregroundStyle(AmberTheme.amber)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .dosCard(.stat, padding: DOSSpacing.xs)
-                .onChange(of: query) { _, newValue in
-                    debounceSearch(newValue)
-                }
-
-            DictationControl(
+            FoodInputField(
+                text: $query,
+                prompt: "e.g. popcorn 40",
                 contextualStrings: contextualStrings,
-                stopToken: dictationStopToken
-            ) { transcript in
-                query = transcript
+                dictationStopToken: dictationStopToken
+            )
+            .onChange(of: query) { _, newValue in
+                debounceSearch(newValue)
             }
 
             candidateList
+
+            if let typed = FoodQuickAdd.parse(query) {
+                candidateRow(FoodItemCandidate(name: typed.name, carbsG: typed.carbs, source: .typed))
+            }
 
             if showsAskAI {
                 askAIRow
@@ -91,6 +88,11 @@ struct ItemReplacePanel: View {
     @State private var showConsentHint = false
 
     private var normalizedQuery: String {
+        FoodHistorySearchModel.normalizedQuery(FoodQuickAdd.searchText(for: query))
+    }
+
+    /// The AI gets everything that was typed, including the amount.
+    private var aiQuery: String {
         FoodHistorySearchModel.normalizedQuery(query)
     }
 
@@ -111,7 +113,7 @@ struct ItemReplacePanel: View {
     /// (UnifiedFoodEntryView), plus the same 3-character threshold.
     private var showsAskAI: Bool {
         (store.state.claudeAPIKeyValid || store.state.aiConsentFoodPhoto)
-            && normalizedQuery.count >= FoodHistorySearchModel.minQueryLength
+            && aiQuery.count >= FoodHistorySearchModel.minQueryLength
     }
 
     private var isAskingAI: Bool {
@@ -129,26 +131,30 @@ struct ItemReplacePanel: View {
                 .foregroundStyle(AmberTheme.amberSoft)
         } else {
             ForEach(rows) { candidate in
-                Button {
-                    onPick(candidate)
-                } label: {
-                    HStack(spacing: DOSSpacing.xs) {
-                        Text(candidate.name)
-                            .font(DOSTypography.bodySmall)
-                            .foregroundStyle(AmberTheme.amber)
-                            .lineLimit(1)
-                        Spacer(minLength: DOSSpacing.xs)
-                        Text("\(Int(candidate.carbsG.rounded()))g · \(candidate.source.label)")
-                            .font(DOSTypography.caption)
-                            .foregroundStyle(AmberTheme.amberSoft)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(candidate.name), \(Int(candidate.carbsG.rounded())) grams carbs, \(candidate.source.label)")
+                candidateRow(candidate)
             }
         }
+    }
+
+    private func candidateRow(_ candidate: FoodItemCandidate) -> some View {
+        Button {
+            onPick(candidate)
+        } label: {
+            HStack(spacing: DOSSpacing.xs) {
+                Text(candidate.name)
+                    .font(DOSTypography.bodySmall)
+                    .foregroundStyle(AmberTheme.amber)
+                    .lineLimit(1)
+                Spacer(minLength: DOSSpacing.xs)
+                Text("\(Int(candidate.carbsG.rounded()))g · \(candidate.source.label)")
+                    .font(DOSTypography.caption)
+                    .foregroundStyle(AmberTheme.amberSoft)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(candidate.name), \(Int(candidate.carbsG.rounded())) grams carbs, \(candidate.source.label)")
     }
 
     @ViewBuilder
@@ -165,7 +171,7 @@ struct ItemReplacePanel: View {
                 HStack(spacing: DOSSpacing.xs) {
                     Image(systemName: "sparkles")
                         .font(DOSTypography.caption)
-                    Text("ASK AI: \"\(normalizedQuery.prefix(30))\"")
+                    Text("ASK AI: \"\(aiQuery.prefix(30))\"")
                         .font(DOSTypography.bodySmall)
                         .lineLimit(1)
                     Spacer()
@@ -213,7 +219,7 @@ struct ItemReplacePanel: View {
             return
         }
         showConsentHint = false
-        let normalized = normalizedQuery
+        let normalized = aiQuery
         guard normalized.count >= FoodHistorySearchModel.minQueryLength,
               store.state.foodItemAnalysisLoadingItemID == nil else { return }
         store.dispatch(.analyzeFoodItem(itemID: itemID, query: normalized))
@@ -226,7 +232,7 @@ struct ItemReplacePanel: View {
         searchDebounceTask?.cancel()
         searchDebounceTask = nil
 
-        let normalized = FoodHistorySearchModel.normalizedQuery(raw)
+        let normalized = FoodHistorySearchModel.normalizedQuery(FoodQuickAdd.searchText(for: raw))
         guard normalized.count >= FoodHistorySearchModel.minQueryLength else {
             if store.state.plateItemSearchResults != nil {
                 store.dispatch(.setPlateItemSearchResults(results: nil))

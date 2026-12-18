@@ -159,19 +159,22 @@ struct UnifiedFoodEntryView: View {
     @StateObject private var toast = LoggedMealToastController()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var relogMeal: MealEntry?
-    @State private var askAINavigating = false
+    @State private var showingAnalysis = false
+    @State private var showingScanner = false
+    /// All matches instead of the first few. Only matters while searching.
+    @State private var showsAllMatches = false
     @State private var searchDebounceTask: DispatchWorkItem?
     /// Bumped to force the mic down before SCAN/PHOTO push — `AVCaptureSession`
     /// and `AVAudioEngine` must never run at the same time (DMNC-1486 R1).
     @State private var dictationStopToken = 0
-    /// Entry logged straight from a QUICK chip. The chips sit ABOVE the RECENT
+    /// Entry logged straight from a FAVOURITES chip. The chips sit ABOVE the RECENT
     /// list, so the follow-the-new-entry scroll below would push them off screen
     /// and force a scroll back up before the next tap — the exact opposite of
-    /// what QUICK is for (log several items in a row). Chip logs park their id
+    /// what the chips are for (log several items in a row). Chip logs park their id
     /// here and the follow skips it; every other path (staging plate, recents
     /// hold-to-log, photo analysis) still follows as before.
     @State private var quickLoggedID: UUID?
-    /// Last hold-logged source + entry (both QUICK and RECENT); drives count mode only.
+    /// Last hold-logged source + entry (both FAVOURITES and RECENT); drives count mode only.
     @State private var lastQuickLog: (sourceKey: String, entryID: UUID, at: Date)?
     /// Count mode (DMNC-1562): second hold on the same source inside
     /// `QuantityCommit.rearmWindow` opens a stepper instead of a duplicate entry.
@@ -200,7 +203,7 @@ struct UnifiedFoodEntryView: View {
 
     private var searchModel: FoodHistorySearchModel {
         FoodHistorySearchModel.make(
-            query: searchText,
+            query: lookupText,
             recents: store.state.recentMealEntries,
             results: store.state.mealHistoryResults
         )
@@ -235,22 +238,22 @@ struct UnifiedFoodEntryView: View {
                     if model.showsOtherFavourites {
                         otherFavoritesSection
                     }
-                } else if !store.state.favoriteFoodValues.isEmpty {
+                } else if !filteredFavorites.isEmpty {
                     favoritesSection
-                }
-
-                if !filterToHypoTreatments {
-                    actionsSection
                 }
 
                 recentsSection(search)
 
                 if model.showsEscapeRow {
                     escapeSection
+                } else {
+                    notInListSection
+                    askAISection
                 }
             }
             .listStyle(.grouped)
-            .searchable(text: $searchText, prompt: "Search foods...")
+            // Pinned above the list, so it never scrolls away from the results.
+            .safeAreaInset(edge: .top, spacing: 0) { inputField }
             // Follow the just-logged entry: once the reloaded recents contain
             // it, bring its (still glowing) row into view so the user sees
             // where the meal landed.
@@ -265,6 +268,7 @@ struct UnifiedFoodEntryView: View {
             // Reaching past the in-memory recents into the full history
             // (DMNC-1484). Debounced so a burst of keystrokes costs one query.
             .onChange(of: searchText) { _, newValue in
+                showsAllMatches = false
                 debounceHistorySearch(newValue)
             }
             .dosNavigationTitle(filterToHypoTreatments ? "Hypo Treatment" : "Log Meal")
@@ -304,8 +308,15 @@ struct UnifiedFoodEntryView: View {
                 FoodPhotoAnalysisView(relogMeal: meal)
                     .environmentObject(store)
             }
-            .navigationDestination(isPresented: $askAINavigating) {
+            // PHOTO and ASK AI: the same plate, with or without a question sent.
+            .navigationDestination(isPresented: $showingAnalysis) {
                 FoodPhotoAnalysisView()
+                    .environmentObject(store)
+            }
+            .navigationDestination(isPresented: $showingScanner) {
+                // No .navigationBarHidden here: BarcodeScannerView's Cancel lives
+                // in the toolbar, which the parent NavigationStack's bar hosts.
+                BarcodeScannerView()
                     .environmentObject(store)
             }
             }
@@ -365,7 +376,7 @@ struct UnifiedFoodEntryView: View {
                 }
                 .padding(.vertical, DOSSpacing.xs)
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.sm, bottom: 0, trailing: DOSSpacing.sm))
+                .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.md, bottom: 0, trailing: DOSSpacing.md))
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: DOSSpacing.xs) {
@@ -376,13 +387,13 @@ struct UnifiedFoodEntryView: View {
                     .padding(.vertical, DOSSpacing.xs)
                 }
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.sm, bottom: 0, trailing: DOSSpacing.sm))
+                .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.md, bottom: 0, trailing: DOSSpacing.md))
             }
 
             if countSession?.fromFavorite == true {
                 countRow
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.sm, bottom: 0, trailing: DOSSpacing.sm))
+                    .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.md, bottom: 0, trailing: DOSSpacing.md))
             }
         } header: {
             Button {
@@ -391,7 +402,7 @@ struct UnifiedFoodEntryView: View {
                 }
             } label: {
                 HStack(spacing: DOSSpacing.xs) {
-                    Text("QUICK").dosHeader()
+                    Text("FAVOURITES").dosHeader()
                     Image(systemName: "chevron.right")
                         .font(DOSTypography.mono(size: 9, weight: .semibold))
                         .foregroundStyle(AmberTheme.amber)
@@ -430,7 +441,7 @@ struct UnifiedFoodEntryView: View {
                 }
                 .padding(.vertical, DOSSpacing.xs)
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.sm, bottom: 0, trailing: DOSSpacing.sm))
+                .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.md, bottom: 0, trailing: DOSSpacing.md))
             } header: {
                 Text("OTHER FAVOURITES").dosHeader()
             }
@@ -481,12 +492,12 @@ struct UnifiedFoodEntryView: View {
                 } else if search.isSearching {
                     searchingRow
                 } else {
-                    Text("No matches for \"\(searchText)\"")
+                    Text("No matches for \"\(lookupText)\"")
                         .font(DOSTypography.bodySmall)
                         .foregroundStyle(AmberTheme.amber)
                 }
             } else {
-                ForEach(search.rows) { meal in
+                ForEach(visibleRows(search)) { meal in
                     if filterToHypoTreatments {
                         // Hypo mode (DMNC-1564): plain 1-tap treatment log. No
                         // hold gesture, no staging plate, no count mode (R4).
@@ -537,6 +548,16 @@ struct UnifiedFoodEntryView: View {
                     }
                 }
 
+                if visibleRows(search).count < search.rows.count {
+                    Button {
+                        showsAllMatches = true
+                    } label: {
+                        Text("SHOW ALL \(search.rows.count)")
+                            .font(DOSTypography.caption)
+                            .foregroundStyle(AmberTheme.amberSoft)
+                    }
+                }
+
                 // In-memory matches are already on screen; the history query is
                 // still running and may append older foods below them.
                 if search.isSearching {
@@ -544,8 +565,9 @@ struct UnifiedFoodEntryView: View {
                 }
             }
         } header: {
-            Text("RECENT").dosHeader()
+            Text(searchText.isEmpty ? "RECENT" : "EATEN BEFORE").dosHeader()
         }
+        .listRowBackground(AmberTheme.dosBlack)
     }
 
     /// FiguresLoadingView, never a system spinner (StyleGuard rule 6).
@@ -570,10 +592,12 @@ struct UnifiedFoodEntryView: View {
         } header: {
             Text("OTHER").dosHeader()
         }
+        .listRowBackground(AmberTheme.dosBlack)
     }
 
-    /// Shared "type a meal + carbs" destination. Used by both the unfiltered
-    /// actions section (MANUAL) and the filtered escape row (LOG OTHER FOOD).
+    /// Shared "type a meal + carbs" destination. Used by both the NOT IN THE
+    /// LIST? section (MANUAL) and the filtered escape row (LOG OTHER FOOD).
+    /// Whatever was typed into the field is carried over.
     @ViewBuilder
     private func manualEntryLink(icon: String, title: String) -> some View {
         NavigationLink {
@@ -581,7 +605,10 @@ struct UnifiedFoodEntryView: View {
             // toolbar hosted by the parent NavigationStack's bar (post-#72). Hiding
             // it dropped those buttons — a dead-end mid-hypo from the escape row
             // this feature exists to prevent (DMNC-1028).
-            AddMealView { time, description, carbs in
+            AddMealView(
+                mealDescription: FoodQuickAdd.parse(searchText)?.name ?? lookupText,
+                carbsGrams: FoodQuickAdd.parse(searchText)?.carbs
+            ) { time, description, carbs in
                 let mealEntry = MealEntry(timestamp: time, mealDescription: description, carbsGrams: carbs)
                 store.dispatch(.addMealEntry(mealEntryValues: [mealEntry]))
                 addedHighlighter.flash(mealEntry.id)
@@ -604,111 +631,148 @@ struct UnifiedFoodEntryView: View {
         .accessibilityHint("Log a meal by typing carbs")
     }
 
-    // MARK: - Actions Section
+    // MARK: - Input field
 
-    @ViewBuilder
-    private var actionsSection: some View {
+    /// Voice, barcode and photo all sit inside the one field (DMNC-1784). In hypo
+    /// mode it only searches: 1-tap logging needs nothing else (DMNC-796 R4).
+    private var inputField: some View {
+        FoodInputField(
+            text: $searchText,
+            prompt: filterToHypoTreatments ? "Search foods" : "e.g. popcorn 40",
+            contextualStrings: filterToHypoTreatments ? nil : foodContextualStrings,
+            dictationStopToken: dictationStopToken,
+            onScan: filterToHypoTreatments ? nil : { openCamera($showingScanner) },
+            onPhoto: filterToHypoTreatments || !aiAvailable ? nil : { openCamera($showingAnalysis) }
+        )
+        .padding(.horizontal, DOSSpacing.md)
+        .padding(.vertical, DOSSpacing.xs)
+        .background(AmberTheme.dosBlack)
+    }
+
+    /// The scanner starts its capture session during the push, so the mic has to
+    /// come down first, not after.
+    private func openCamera(_ destination: Binding<Bool>) {
+        dictationStopToken += 1
+        dismissKeyboard()
+        destination.wrappedValue = true
+    }
+
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    private var aiAvailable: Bool {
+        store.state.claudeAPIKeyValid || store.state.aiConsentFoodPhoto
+    }
+
+    /// The typed text without a trailing amount; what favourites and history
+    /// are searched for.
+    private var lookupText: String {
+        FoodQuickAdd.searchText(for: searchText)
+    }
+
+    /// While searching, long match lists are cut so the rows below stay in reach.
+    private func visibleRows(_ search: FoodHistorySearchModel) -> [MealEntry] {
+        guard !searchText.isEmpty, !showsAllMatches, !filterToHypoTreatments else { return search.rows }
+        return Array(search.rows.prefix(5))
+    }
+
+    // MARK: - Not in the list
+
+    private var notInListSection: some View {
         Section {
-            // Voice (DMNC-1486). One more row, not a special guest: the
-            // transcript lands in `searchText`, which is what makes the ASK AI
-            // row below appear at >= 3 chars. There is deliberately no second
-            // dispatch path — spoken and typed input are identical downstream.
-            DictationControl(
-                contextualStrings: foodContextualStrings,
-                stopToken: dictationStopToken
-            ) { transcript in
-                searchText = transcript
+            if let quickAdd = FoodQuickAdd.parse(searchText) {
+                Button {
+                    logQuickAdd(quickAdd)
+                } label: {
+                    HStack {
+                        Text("Add \"\(quickAdd.name)\"")
+                            .lineLimit(1)
+                        Spacer()
+                        Text("\(quickAdd.carbsLabel) carbs")
+                            .fixedSize()
+                    }
+                    .font(DOSTypography.bodySmall)
+                    .foregroundStyle(AmberTheme.amber)
+                }
+                .accessibilityHint("Logs it now")
             }
 
             manualEntryLink(icon: "keyboard", title: "MANUAL")
-
-            // SCAN — always available (OFF is free, no API key needed)
-            NavigationLink {
-                // No .navigationBarHidden here: BarcodeScannerView's Cancel lives
-                // in the toolbar, which the parent NavigationStack's bar hosts.
-                BarcodeScannerView()
-                    .environmentObject(store)
-            } label: {
-                HStack {
-                    Image(systemName: "barcode.viewfinder")
-                        .font(DOSTypography.caption)
-                    Text("SCAN")
-                        .font(DOSTypography.bodySmall)
-                }
-                .foregroundStyle(AmberTheme.amber)
-            }
-            // Additive, so the link still activates normally. The scanner starts
-            // its AVCaptureSession during the push — possibly before this List's
-            // onDisappear lands — so the mic has to come down first, not after.
-            .simultaneousGesture(TapGesture().onEnded { dictationStopToken += 1 })
-
-            if store.state.claudeAPIKeyValid || store.state.aiConsentFoodPhoto {
-                NavigationLink {
-                    FoodPhotoAnalysisView()
-                        .environmentObject(store)
-                } label: {
-                    HStack {
-                        Image(systemName: "camera.viewfinder")
-                            .font(DOSTypography.caption)
-                        Text("PHOTO")
-                            .font(DOSTypography.bodySmall)
-                    }
-                    .foregroundStyle(AmberTheme.amber)
-                }
-                .simultaneousGesture(TapGesture().onEnded { dictationStopToken += 1 })
-
-                // NL text parsing — appears when search text >= 3 chars
-                if searchText.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 {
-                    if store.state.foodAnalysisLoading {
-                        HStack {
-                            FiguresLoadingView.inline
-                            Text("Analyzing...")
-                                .font(DOSTypography.bodySmall)
-                                .foregroundStyle(AmberTheme.amber)
-                        }
-                    } else {
-                        // Deliberately NOT a NavigationLink: the destination's onAppear
-                        // used to flip foodAnalysisLoading, which swapped this row for the
-                        // "Analyzing..." branch and removed the link mid-push — SwiftUI then
-                        // cancelled the navigation, so the row appeared dead no matter how
-                        // often it was tapped. Dispatch first, then navigate via the
-                        // navigationDestination(isPresented:) on the List, which survives
-                        // row rebuilds.
-                        Button {
-                            // Guard: only dispatch if not already loading/loaded.
-                            // Consent gate matters: without it the middleware
-                            // swallows analyzeFoodText silently and the loading
-                            // flag would stick forever — the destination shows
-                            // the consent screen instead, and a re-tap after
-                            // granting starts a real analysis.
-                            if store.state.aiConsentFoodPhoto,
-                               !store.state.foodAnalysisLoading, store.state.foodAnalysisResult == nil {
-                                let query = String(searchText.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
-                                store.dispatch(.setFoodAnalysisLoading(isLoading: true))
-                                store.dispatch(.analyzeFoodText(query: query))
-                            }
-                            // Drop the search keyboard before the push; the query text
-                            // stays in the field for when the user navigates back.
-                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                            askAINavigating = true
-                        } label: {
-                            HStack {
-                                Image(systemName: "sparkles")
-                                    .font(DOSTypography.caption)
-                                Text("ASK AI: \"\(searchText.prefix(30))\"")
-                                    .font(DOSTypography.bodySmall)
-                                    .lineLimit(1)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(DOSTypography.caption)
-                                    .foregroundStyle(AmberTheme.amberDark)
-                            }
-                            .foregroundStyle(AmberTheme.amber)
-                        }
-                    }
-                }
-            }
+        } header: {
+            Text("NOT IN THE LIST?").dosHeader()
         }
+        .listRowBackground(AmberTheme.dosBlack)
+    }
+
+    private func logQuickAdd(_ quickAdd: FoodQuickAdd) {
+        let entry = MealEntry(timestamp: Date(), mealDescription: quickAdd.name, carbsGrams: quickAdd.carbs)
+        exitCountMode()
+        lastQuickLog = nil
+        store.dispatch(.addMealEntry(mealEntryValues: [entry]))
+        DirectNotifications.shared.hapticNotification(.success)
+        toast.show(entry)
+        addedHighlighter.flash(entry.id)
+        dismissKeyboard()
+        searchText = ""
+    }
+
+    // MARK: - AI estimate
+
+    /// Last on purpose: it is the only row that costs money.
+    @ViewBuilder
+    private var askAISection: some View {
+        let query = FoodHistorySearchModel.normalizedQuery(searchText)
+        if aiAvailable, query.count >= FoodHistorySearchModel.minQueryLength {
+            Section {
+                if store.state.foodAnalysisLoading {
+                    HStack {
+                        FiguresLoadingView.inline
+                        Text("Analyzing...")
+                            .font(DOSTypography.bodySmall)
+                            .foregroundStyle(AmberTheme.cgaCyan)
+                    }
+                } else {
+                    // Deliberately NOT a NavigationLink: dispatching flips
+                    // foodAnalysisLoading, which swaps this row out, and a link
+                    // removed mid-push has its navigation cancelled. The
+                    // navigationDestination on the List survives row rebuilds.
+                    Button {
+                        askAI(query)
+                    } label: {
+                        HStack {
+                            Text("Estimate \"\(query.prefix(30))\"")
+                                .lineLimit(1)
+                            Spacer()
+                            Text("ASK AI")
+                                .fixedSize()
+                        }
+                        .font(DOSTypography.bodySmall)
+                        .foregroundStyle(AmberTheme.cgaCyan)
+                    }
+                }
+            } header: {
+                Text("AI ESTIMATE (PAID)").dosHeader(AmberTheme.cgaCyan)
+            }
+            .listRowBackground(AmberTheme.dosBlack)
+        }
+    }
+
+    private func askAI(_ query: String) {
+        // Guard: only dispatch if not already loading/loaded. Consent gate
+        // matters: without it the middleware swallows analyzeFoodText silently
+        // and the loading flag would stick forever — the destination shows the
+        // consent screen instead, and a re-tap after granting starts a real
+        // analysis.
+        if store.state.aiConsentFoodPhoto,
+           !store.state.foodAnalysisLoading, store.state.foodAnalysisResult == nil {
+            store.dispatch(.setFoodAnalysisLoading(isLoading: true))
+            store.dispatch(.analyzeFoodText(query: query))
+        }
+        // The text stays in the field for when the user navigates back.
+        dictationStopToken += 1
+        dismissKeyboard()
+        showingAnalysis = true
     }
 
     // MARK: - Recognition bias
@@ -737,17 +801,17 @@ struct UnifiedFoodEntryView: View {
     /// Favourites stay a purely local filter — the favourites list is small and
     /// fully in memory, so there is nothing further back to reach for.
     private var filteredOtherFavorites: [FavoriteFood] {
-        guard !searchText.isEmpty else { return otherFavorites }
+        guard !lookupText.isEmpty else { return otherFavorites }
         return otherFavorites.filter {
-            $0.mealDescription.localizedCaseInsensitiveContains(searchText)
+            $0.mealDescription.localizedCaseInsensitiveContains(lookupText)
         }
     }
 
     private var filteredFavorites: [FavoriteFood] {
         let base = filterToHypoTreatments ? displayedFavorites : store.state.favoriteFoodValues
-        guard !searchText.isEmpty else { return base }
+        guard !lookupText.isEmpty else { return base }
         return base.filter {
-            $0.mealDescription.localizedCaseInsensitiveContains(searchText)
+            $0.mealDescription.localizedCaseInsensitiveContains(lookupText)
         }
     }
 
@@ -763,7 +827,7 @@ struct UnifiedFoodEntryView: View {
         searchDebounceTask?.cancel()
         searchDebounceTask = nil
 
-        let query = FoodHistorySearchModel.normalizedQuery(raw)
+        let query = FoodHistorySearchModel.normalizedQuery(FoodQuickAdd.searchText(for: raw))
         guard query.count >= FoodHistorySearchModel.minQueryLength else {
             // Back under the threshold (including a cleared field): the
             // in-memory filter is authoritative again, so drop any result set
