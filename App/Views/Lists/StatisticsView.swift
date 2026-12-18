@@ -16,6 +16,7 @@ struct SelectedDatePager: View {
                 setSelectedDate(addDays: -1)
             }, label: {
                 Image(systemName: "arrowshape.turn.up.backward")
+                    .accessibilityLabel("Previous day")
             }).opacity((store.state.selectedDate ?? Date()).startOfDay > store.state.minSelectedDate.startOfDay ? 0.5 : 0)
 
             Group {
@@ -40,6 +41,7 @@ struct SelectedDatePager: View {
                 setSelectedDate(addDays: +1)
             }, label: {
                 Image(systemName: "arrowshape.turn.up.forward")
+                    .accessibilityLabel("Next day")
             }).opacity(store.state.selectedDate == nil ? 0 : 0.5)
         }
     }

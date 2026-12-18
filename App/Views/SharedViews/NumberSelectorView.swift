@@ -57,6 +57,7 @@ struct NumberSelectorView: View {
                     value = Swift.max(Int(min), value - step)
                 } label: {
                     Image(systemName: "minus.square")
+                        .accessibilityLabel("Decrease \(key)")
                 }
                 .frame(width: 40, height: 40, alignment: .leading)
                 .font(DOSTypography.bodyLarge)
@@ -68,11 +69,14 @@ struct NumberSelectorView: View {
                         completionHandler(newValue)
                     }
                 }
+                .accessibilityLabel(Text(verbatim: key))
+                .accessibilityValue(Text(verbatim: displayValue ?? "\(value)"))
 
                 Button {
                     value = Swift.min(Int(max), value + step)
                 } label: {
                     Image(systemName: "plus.square")
+                        .accessibilityLabel("Increase \(key)")
                 }
                 .frame(width: 40, height: 40, alignment: .trailing)
                 .font(DOSTypography.bodyLarge)

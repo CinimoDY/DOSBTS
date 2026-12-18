@@ -63,6 +63,7 @@ struct DigestView: View {
                     .font(DOSTypography.bodyLarge)
                     .foregroundStyle(AmberTheme.amberSoft)
             }
+            .accessibilityLabel("Previous day")
 
             Spacer()
 
@@ -78,6 +79,7 @@ struct DigestView: View {
                     .foregroundStyle(isToday ? AmberTheme.borderFaint : AmberTheme.amberSoft)
             }
             .disabled(isToday)
+            .accessibilityLabel("Next day")
 
             // Second capture surface for journal notes. Lives in the date bar
             // rather than the timeline header so it stays reachable on a day

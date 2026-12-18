@@ -95,6 +95,7 @@ struct TreatmentBannerView: View {
                     .foregroundStyle(AmberTheme.amberDark)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("End treatment countdown")
         }
         .padding(.horizontal, DOSSpacing.md)
         .padding(.vertical, DOSSpacing.sm)

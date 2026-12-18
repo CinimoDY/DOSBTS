@@ -8,6 +8,7 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 ## [Unreleased]
 
 ### Fixed
+- VoiceOver now names the alarm limit buttons and sliders, the day arrows in the Digest and the Log, and the button that ends a treatment countdown
 - Declining Apple Health access no longer reports that calendar access was declined
 - With mmol/L selected, the low-glucose prompt, the recheck screen, the "stabilised" banner, the Digest average and the average, SD and target range in both statistics views now show converted values. They printed the mg/dL number with a mmol/L label, so a low of 3.4 read as "62 mmol/L"
 - Hypo treatment picker: UNDO now removes the food you just logged and stops the countdown it started, so a mis-tap no longer leaves the carbs in your log or the low alarm muted for 15 minutes. If an earlier treatment was still counting down, the countdown keeps running — DMNC-1565
