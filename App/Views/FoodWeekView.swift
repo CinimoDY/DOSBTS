@@ -18,15 +18,8 @@ struct FoodWeekView: View {
 
     private static let cellSide: CGFloat = 36
 
-    private static func formatter(_ format: String) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.dateFormat = format
-        return formatter
-    }
-
-    private static let weekday = formatter("EEEEEE")
-    private static let dayLabel = formatter("EEE MMM d")
-    private static let time = formatter("HH:mm")
+    private static let weekday = FoodDayView.formatter("EEEEEE")
+    private static let dayLabel = FoodDayView.formatter("EEE MMM d")
 
     var body: some View {
         VStack(alignment: .leading, spacing: DOSSpacing.sm) {
@@ -142,7 +135,7 @@ struct FoodWeekView: View {
                     .dosHeader()
                 ForEach(cell.meals) { meal in
                     HStack(alignment: .firstTextBaseline, spacing: DOSSpacing.sm) {
-                        Text(Self.time.string(from: meal.timestamp))
+                        Text(FoodDayView.time.string(from: meal.timestamp))
                         Text(verbatim: meal.mealDescription.isEmpty ? "Meal" : meal.mealDescription)
                             .lineLimit(2)
                         Spacer(minLength: 0)

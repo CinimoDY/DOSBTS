@@ -675,8 +675,11 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setDailyDigestEvents(events: let events):
         state.dailyDigestEvents = events
 
-    case .setDigestFood(food: let food):
+    case .setDigestFood(food: let food, events: let events):
         state.digestFood = food
+        if let events {
+            state.dailyDigestEvents = events
+        }
 
     case .setAIConsentDailyDigestV2(enabled: let enabled):
         state.aiConsentDailyDigestV2 = enabled

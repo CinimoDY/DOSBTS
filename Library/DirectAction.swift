@@ -239,7 +239,9 @@ enum DirectAction {
     case setDailyDigestInsightError
     case setDailyDigestEvents(events: DailyDigestEvents)
     case loadDigestFood(date: Date)
-    case setDigestFood(food: DigestFood)
+    /// `events` refresh the timeline here rather than through
+    /// `.setDailyDigestEvents`, which starts a paid AI call when no insight is stored.
+    case setDigestFood(food: DigestFood, events: DailyDigestEvents?)
     case setAIConsentDailyDigestV2(enabled: Bool)
     case setDailyDigestReminderTime(hour: Int?, minute: Int?)
 

@@ -3,8 +3,11 @@
 //  DOSBTSTests
 //
 
+import Combine
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 @testable import DOSBTSApp
 
 // MARK: - Helpers
@@ -475,11 +478,11 @@ struct FoodDayTests {
     func unloggedCarbs() {
         let day = build([foodMeal(noon, nil)])
         #expect(day.loggedCarbs == nil)
-        #expect(!day.isTotalIncomplete)
+        #expect(FoodDay.carbsLabel(day.meals.map(\.entry)) == nil)
         #expect(day.meals.map(\.blocks) == [0])
         #expect(build([foodMeal(noon, nil), foodMeal(noon, 20)]).loggedCarbs == 20)
-        #expect(build([foodMeal(noon, nil), foodMeal(noon, 20)]).isTotalIncomplete)
-        #expect(!build([foodMeal(noon, 20)]).isTotalIncomplete)
+        #expect(FoodDay.carbsLabel([foodMeal(noon, nil), foodMeal(noon, 20)]) == "20g+?")
+        #expect(FoodDay.carbsLabel([foodMeal(noon, 20)]) == "20g")
     }
 
     @Test("one block per 5 g, at least one, capped")
@@ -613,19 +616,151 @@ struct FoodWeekTests {
 
 @Suite("Digest food state")
 struct DigestFoodStateTests {
-    @Test("loading food leaves the digest and its stored insight alone")
-    func leavesDigestAlone() {
+    private let day = Date().startOfDay
+
+    private func digest(carbs: Double = 150) -> DailyDigest {
+        DailyDigest(date: day, tir: 80, tbr: 3, tar: 17, avg: 135, stdev: 30, readings: 200, lowCount: 1, highCount: 2, totalCarbsGrams: carbs, totalInsulinUnits: 20, totalExerciseMinutes: 0, mealCount: 2, insulinCount: 3)
+    }
+
+    private func content(_ meals: [MealEntry]) -> DigestFood.Content {
+        DigestFood.Content(
+            day: FoodDay.build(date: day, meals: meals, readings: [], now: Date()),
+            week: FoodWeek.build(endingOn: day, meals: meals),
+            insulinUnits: 4
+        )
+    }
+
+    /// Everything the middleware sends back for `action`.
+    private func emitted(_ middleware: Middleware<DirectState, DirectAction>, _ action: DirectAction, _ state: DirectState) -> [DirectAction] {
+        var actions: [DirectAction] = []
+        _ = middleware(state, action, state)?.sink(receiveCompletion: { _ in }, receiveValue: { actions.append($0) })
+        return actions
+    }
+
+    @Test("loading food only ever answers with the food, never with a digest reload", arguments: [false, true])
+    func leavesDigestAlone(readFails: Bool) {
         var state: DirectState = AppState(defaults: makeTestDefaults())
-        var digest = DailyDigest(date: Date(), tir: 80, tbr: 3, tar: 17, avg: 135, stdev: 30, readings: 200, lowCount: 1, highCount: 2, totalCarbsGrams: 150, totalInsulinUnits: 20, totalExerciseMinutes: 0, mealCount: 2, insulinCount: 3)
-        digest.aiInsight = "kept"
-        state.currentDailyDigest = digest
+        state.appState = .active
+        // No insight stored: the case where a wrong action costs money.
+        state.currentDailyDigest = digest()
+        let events = DailyDigestEvents(meals: [foodMeal(day, 30)], insulin: [], exercise: [])
+        let middleware = digestFoodMiddleware { _ in
+            readFails
+                ? Fail(error: .withMessage("test")).eraseToAnyPublisher()
+                : Just((DigestFood(date: day, content: content([])), events)).setFailureType(to: DirectError.self).eraseToAnyPublisher()
+        }
 
-        directReducer(state: &state, action: .loadDigestFood(date: Date()))
-        directReducer(state: &state, action: .setDigestFood(food: DigestFood(date: Date().startOfDay, content: nil)))
+        let answers = emitted(middleware, .loadDigestFood(date: day), state)
+        #expect(answers.count == 1)
+        guard case .setDigestFood(let food, _)? = answers.first else {
+            Issue.record("expected .setDigestFood, got \(answers)")
+            return
+        }
+        #expect((food.content == nil) == readFails)
 
-        #expect(state.digestFood != nil)
+        // Nothing follows from the answer or from logging something.
+        for action in answers + [.setAppState(appState: .active), .addMealEntry(mealEntryValues: events.meals), .addInsulinDelivery(insulinDeliveryValues: [])] {
+            #expect(emitted(middleware, action, state).isEmpty)
+        }
+        #expect(emitted(dailyDigestMiddleware(), answers[0], state).isEmpty)
+    }
+
+    @Test("the answer refreshes the timeline and keeps the stored insight")
+    func refreshesTimeline() {
+        var state: DirectState = AppState(defaults: makeTestDefaults())
+        state.currentDailyDigest = digest()
+        state.currentDailyDigest?.aiInsight = "kept"
+        let events = DailyDigestEvents(meals: [foodMeal(day, 30)], insulin: [], exercise: [])
+
+        directReducer(state: &state, action: .setDigestFood(food: DigestFood(date: day, content: content([])), events: events))
+        #expect(state.dailyDigestEvents?.meals.count == 1)
         #expect(state.currentDailyDigest?.aiInsight == "kept")
-        #expect(!state.dailyDigestLoading)
-        #expect(!state.dailyDigestInsightLoading)
+        #expect(!state.dailyDigestLoading && !state.dailyDigestInsightLoading)
+
+        // A failed read leaves the timeline as it was.
+        directReducer(state: &state, action: .setDigestFood(food: DigestFood(date: day, content: nil), events: nil))
+        #expect(state.dailyDigestEvents?.meals.count == 1)
+    }
+
+    @Test("the CARBS card shows the food day's total and wording")
+    func carbsCard() {
+        func card(_ meals: [MealEntry]?) -> (value: String, help: String?) {
+            DigestView.carbsCard(digest: digest(carbs: 150.6), food: meals.map(content))
+        }
+        #expect(card([foodMeal(day, 30), foodMeal(day, 15.6)]).value == "46g")
+        #expect(card([foodMeal(day, 30), foodMeal(day, nil)]).value == "30g+?")
+        #expect(card([foodMeal(day, nil)]) == ("—", "Not logged"))
+        #expect(card([]) == ("—", "No meals logged"))
+        #expect(card(nil).value == "151g")
+    }
+
+    @Test("clock labels follow a time zone change")
+    func clockFollowsTimeZone() {
+        #expect(FoodDayView.time.timeZone == .autoupdatingCurrent)
+    }
+
+    @Test("the next window end is the earliest open one")
+    func nextWindowEnd() {
+        let noon = berlinDate(2026, 8, 12, 12)
+        let meals = [foodMeal(noon, 10), foodMeal(noon.addingTimeInterval(1800), 10), foodMeal(noon.addingTimeInterval(3600), 10)]
+        func end(now: Date) -> Date? {
+            FoodDay.build(date: noon, meals: meals, readings: [], now: now, calendar: berlin).nextWindowEnd
+        }
+        #expect(end(now: noon.addingTimeInterval(3600)) == noon.addingTimeInterval(7200))
+        #expect(end(now: noon.addingTimeInterval(7200)) == noon.addingTimeInterval(9000))
+        #expect(end(now: noon.addingTimeInterval(20000)) == nil)
+    }
+}
+
+@MainActor
+@Suite("Digest food reloads")
+struct DigestFoodReloadTests {
+    /// Counts `.loadDigestFood` while a real DigestView is on screen.
+    private final class Loads { var count = 0 }
+
+    private func waitForLoads(_ expected: Int, _ loads: Loads) async throws {
+        for _ in 0 ..< 100 where loads.count < expected {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    @Test("a closed window, logged insulin and a new time zone each reload the food once")
+    func reloads() async throws {
+        let today = Date().startOfDay
+        // Still marked open although its 2 hours are over.
+        let open = FoodDay.Meal(entry: foodMeal(Date().addingTimeInterval(-7300), 30), rise: .inProgress, sharesRise: false)
+        var state = AppState(defaults: makeTestDefaults())
+        state.digestFood = DigestFood(date: today, content: DigestFood.Content(
+            day: FoodDay(meals: [open], loggedCarbs: 30, usualCarbs: nil, usualDays: 0),
+            week: FoodWeek.build(endingOn: today, meals: []),
+            insulinUnits: 0
+        ))
+        let loads = Loads()
+        let store = DirectStore(initialState: state, reducer: { state, action in
+            switch action {
+            case .loadDigestFood: loads.count += 1
+            case .addInsulinDelivery: directReducer(state: &state, action: action)
+            default: break
+            }
+        })
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: DigestView()
+            .environmentObject(store).environmentObject(SheetCoordinator())
+            .environmentObject(AddedEntryHighlighter()).environmentObject(LoggedEntryToastController()))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        // Appearing, then the closed window.
+        try await waitForLoads(2, loads)
+        #expect(loads.count == 2)
+
+        store.dispatch(.addInsulinDelivery(insulinDeliveryValues: [InsulinDelivery(starts: Date(), ends: Date(), units: 2, type: .mealBolus)]))
+        try await waitForLoads(3, loads)
+        #expect(loads.count == 3)
+
+        NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        try await waitForLoads(4, loads)
+        #expect(loads.count == 4)
     }
 }

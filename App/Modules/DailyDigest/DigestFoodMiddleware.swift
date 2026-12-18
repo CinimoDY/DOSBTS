@@ -11,7 +11,19 @@ import Combine
 import Foundation
 import GRDB
 
+/// The food, plus the day's events for the timeline.
+typealias DigestFoodLoader = (Date) -> AnyPublisher<(DigestFood, DailyDigestEvents), DirectError>
+
 func digestFoodMiddleware() -> Middleware<DirectState, DirectAction> {
+    digestFoodMiddleware { date in
+        Publishers.Zip(DataStore.shared.getDigestFood(date: date), DataStore.shared.getDailyEvents(date: date))
+            .map { ($0, $1) }
+            .eraseToAnyPublisher()
+    }
+}
+
+/// Internal so the tests can run it without a database.
+func digestFoodMiddleware(load: @escaping DigestFoodLoader) -> Middleware<DirectState, DirectAction> {
     return { state, action, _ in
         switch action {
         case .loadDigestFood(date: let date):
@@ -20,11 +32,11 @@ func digestFoodMiddleware() -> Middleware<DirectState, DirectAction> {
                 break
             }
 
-            return DataStore.shared.getDigestFood(date: date)
-                .map { DirectAction.setDigestFood(food: $0) }
+            return load(date)
+                .map { DirectAction.setDigestFood(food: $0, events: $1) }
                 .catch { error -> Just<DirectAction> in
                     DirectLog.error("Digest food load failed: \(error)")
-                    return Just(.setDigestFood(food: DigestFood(date: date.startOfDay, content: nil)))
+                    return Just(.setDigestFood(food: DigestFood(date: date.startOfDay, content: nil), events: nil))
                 }
                 .setFailureType(to: DirectError.self)
                 .eraseToAnyPublisher()
@@ -70,9 +82,15 @@ private extension DataStore {
                         .order(Column(SensorGlucose.Columns.timestamp.name))
                         .fetchAll(db)
 
+                    let insulin = try InsulinDelivery
+                        .filter(Column(InsulinDelivery.Columns.starts.name) >= day)
+                        .filter(Column(InsulinDelivery.Columns.starts.name) < endOfDay)
+                        .fetchAll(db)
+
                     promise(.success(DigestFood(date: day, content: DigestFood.Content(
                         day: FoodDay.build(date: day, meals: meals, readings: readings, now: Date()),
-                        week: FoodWeek.build(endingOn: day, meals: meals)
+                        week: FoodWeek.build(endingOn: day, meals: meals),
+                        insulinUnits: insulin.map(\.units).reduce(0, +)
                     ))))
                 } catch {
                     promise(.failure(.withError(error)))

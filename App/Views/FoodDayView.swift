@@ -10,11 +10,15 @@ struct FoodDayView: View {
     let day: FoodDay
     let glucoseUnit: GlucoseUnit
 
-    private static let timeFormatter: DateFormatter = {
+    /// Static formatters otherwise keep the time zone they were made in.
+    static func formatter(_ format: String) -> DateFormatter {
         let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.dateFormat = format
         return formatter
-    }()
+    }
+
+    static let time = formatter("HH:mm")
 
     var body: some View {
         VStack(alignment: .leading, spacing: DOSSpacing.md) {
@@ -48,7 +52,7 @@ struct FoodDayView: View {
 
     private func mealRow(_ meal: FoodDay.Meal) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: DOSSpacing.sm) {
-            Text(Self.timeFormatter.string(from: meal.entry.timestamp))
+            Text(Self.time.string(from: meal.entry.timestamp))
                 .font(DOSTypography.caption)
                 .foregroundStyle(AmberTheme.amberSoft)
                 .fixedSize()
@@ -125,7 +129,7 @@ struct FoodDayView: View {
         case .noReadings:
             rise = "not enough glucose readings"
         }
-        return "\(Self.timeFormatter.string(from: meal.entry.timestamp)), \(name(of: meal)), \(carbs), \(rise)"
+        return "\(Self.time.string(from: meal.entry.timestamp)), \(name(of: meal)), \(carbs), \(rise)"
     }
 
     // MARK: Total
@@ -150,9 +154,9 @@ struct FoodDayView: View {
     }
 
     private var totalLabel: String {
-        guard let logged = day.loggedCarbs else { return "CARBS NOT LOGGED" }
+        guard let carbs = FoodDay.carbsLabel(day.meals.map(\.entry)) else { return "CARBS NOT LOGGED" }
         let isToday = day.meals.last.map { Calendar.current.isDateInToday($0.entry.timestamp) } ?? false
-        return "CARBS \(Int(logged.rounded()))g\(day.isTotalIncomplete ? "+?" : "")\(isToday ? " SO FAR" : "")"
+        return "CARBS \(carbs)\(isToday ? " SO FAR" : "")"
     }
 
     private func usualBar(logged: Double, usual: Double) -> some View {

@@ -52,16 +52,18 @@ struct FoodDay: Equatable {
     let meals: [Meal]
     /// Sum of the carbs that were logged; nil when no meal has any.
     let loggedCarbs: Double?
-    /// Some meals have carbs and others don't, so the sum is a minimum.
-    var isTotalIncomplete: Bool {
-        loggedCarbs != nil && Self.hasUnloggedCarbs(meals.map(\.entry))
-    }
-
     /// Median daily carbs over the lookback; nil below `usualMinDays`.
     let usualCarbs: Double?
     /// Days in the lookback where every meal has carbs. A partly logged day is
     /// only a minimum and would pull the usual down.
     let usualDays: Int
+
+    /// When the next open 2-hour window closes and its rise can be read.
+    var nextWindowEnd: Date? {
+        meals.filter { $0.rise == .inProgress }
+            .map { $0.entry.timestamp.addingTimeInterval(ResponseKernel.mealLagSeconds) }
+            .min()
+    }
 
     /// `meals` covers the lookback, `date` and the 2 hours after it; `readings` covers `date` plus
     /// the meal window either side. Both time-sorted.
@@ -135,5 +137,6 @@ struct DigestFood: Equatable {
     struct Content: Equatable {
         let day: FoodDay
         let week: FoodWeek
+        let insulinUnits: Double
     }
 }
