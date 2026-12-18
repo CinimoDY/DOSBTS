@@ -608,11 +608,8 @@ enum LabChartSeriesBuilder {
     /// IOB at each hypo onset, computed from the CHART's 24-hour delivery set
     /// rather than from `state.iobDeliveries`.
     ///
-    /// `getIOBDeliveries` is a `datetime('now', '-DIA minutes')` query: it holds
-    /// what is on board NOW, so `series.iob` is structurally zero at any instant
-    /// older than the DIA — and in a 24-hour window most hypos are. The Black
-    /// Box's IOB is the card's most load-bearing number, so it is computed at
-    /// the onset from the deliveries the chart already has.
+    /// The Black Box's IOB is the card's most load-bearing number, so it is
+    /// computed at the onset from the deliveries the chart already has.
     ///
     /// Coverage is judged PER COMPONENT. A single `max(bolusDIA, basalDIA)`
     /// guard is dominated by the long-acting side — with a 24-hour basal DIA it
@@ -621,8 +618,9 @@ enum LabChartSeriesBuilder {
     /// card states that half and says so (`BOLUS IOB`); when neither is, nothing
     /// is emitted and the card prints `IOB —`.
     ///
-    /// The deeper fix — day-selected loads reaching back to `startOfDay − maxDIA`
-    /// so both halves are complete — is a follow-up on the stores, not here.
+    /// `state.iobDeliveries` now reaches back a full DIA before the chart
+    /// (`InsulinDelivery.iobRequest`), so reading it here would complete both
+    /// halves. Not switched over yet.
     private static func onsetIOBSamples(_ inputs: LabChartInputs, from domainStart: Date) -> [LabOnsetIOB] {
         let onsets = ClinicReportBuilder.hypoEpisodeIntervals(from: inputs.sensorGlucose).map(\.start)
         guard !onsets.isEmpty, !inputs.insulin.isEmpty else { return [] }

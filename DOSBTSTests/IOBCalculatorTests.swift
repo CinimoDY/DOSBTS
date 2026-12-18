@@ -358,6 +358,10 @@ struct IOBRequestTests {
     }
 
     private func fetch(selectedDate: Date?) throws -> [InsulinDelivery] {
+        try fetch([tooOld, basalBefore, bolusBefore, onDay, dayAfter, recent], diaMinutes: diaMinutes, selectedDate: selectedDate)
+    }
+
+    private func fetch(_ deliveries: [InsulinDelivery], diaMinutes: Int, selectedDate: Date?) throws -> [InsulinDelivery] {
         let dbQueue = try DatabaseQueue()
         return try dbQueue.write { db in
             try db.create(table: InsulinDelivery.Table) { t in
@@ -368,7 +372,7 @@ struct IOBRequestTests {
                 t.column(InsulinDelivery.Columns.type.name, .text).notNull()
                 t.column(InsulinDelivery.Columns.timegroup.name, .date).notNull()
             }
-            for delivery in [tooOld, basalBefore, bolusBefore, onDay, dayAfter, recent] {
+            for delivery in deliveries {
                 try delivery.insert(db)
             }
             return try InsulinDelivery
@@ -377,13 +381,52 @@ struct IOBRequestTests {
         }
     }
 
-    private func iob(_ deliveries: [InsulinDelivery], at date: Date) -> IOBResult {
-        computeIOB(deliveries: deliveries, bolusModel: .bolus(preset: .rapidActing), basalModel: .basal(diaMinutes: diaMinutes), at: date)
+    private func iob(_ deliveries: [InsulinDelivery], basalDIA: Int? = nil, at date: Date) -> IOBResult {
+        computeIOB(deliveries: deliveries, bolusModel: .bolus(preset: .rapidActing), basalModel: .basal(diaMinutes: basalDIA ?? diaMinutes), at: date)
     }
 
-    @Test("without a selected day only doses that can still be active load")
+    private func dose(minutesAgo: Int, _ type: InsulinType) -> InsulinDelivery {
+        let starts = now.addingTimeInterval(-TimeInterval(minutesAgo * 60))
+        return InsulinDelivery(starts: starts, ends: starts, units: 10, type: type)
+    }
+
+    @Test("without a selected day only doses that matter for the live chart load")
     func liveOnly() throws {
         #expect(try fetch(selectedDate: nil).map(\.id) == [recent.id])
+    }
+
+    @Test("IOB at the start of the live chart counts the insulin given before it")
+    func iobAtLiveChartStart() throws {
+        let chartStart = now.addingTimeInterval(-24 * 60 * 60)
+        let before = [dose(minutesAgo: 27 * 60, .basal), dose(minutesAgo: 25 * 60, .mealBolus)]
+        let expected = iob(before, basalDIA: 360, at: chartStart)
+        #expect(expected.mealSnackIOB > 5 && expected.correctionBasalIOB > 3)
+
+        let result = try iob(fetch(before, diaMinutes: 360, selectedDate: nil), basalDIA: 360, at: chartStart)
+        #expect(result.total == expected.total)
+    }
+
+    /// The Overview, the treatment banner (total) and the stacking warning
+    /// (bolus part, via `iobInputs`) all compute from the loaded list.
+    @Test("doses at or past the insulin duration load but leave every IOB now unchanged", arguments: [360, 720, 1440])
+    func olderDosesDoNotCountNow(basalDIA: Int) throws {
+        let active = [dose(minutesAgo: basalDIA - 1, .basal), dose(minutesAgo: 359, .correctionBolus), dose(minutesAgo: 60, .basal), dose(minutesAgo: 30, .mealBolus)]
+        let spent = [
+            dose(minutesAgo: basalDIA, .basal), dose(minutesAgo: basalDIA + 1, .basal), dose(minutesAgo: basalDIA + 600, .basal),
+            dose(minutesAgo: 360, .mealBolus), dose(minutesAgo: 361, .correctionBolus), dose(minutesAgo: 1000, .snackBolus),
+        ]
+        let loaded = try fetch(active + spent, diaMinutes: max(360, basalDIA), selectedDate: nil)
+        #expect(loaded.count == active.count + spent.count)
+
+        let before = iob(active.sorted { $0.starts < $1.starts }, basalDIA: basalDIA, at: now)
+        let after = iob(InsulinBatchBuilder.iobInputs(committed: loaded, staged: [], now: now), basalDIA: basalDIA, at: now)
+        #expect(before.mealSnackIOB > 0 && before.correctionBasalIOB > 0)
+        #expect(after.total == before.total)
+        #expect(after.mealSnackIOB == before.mealSnackIOB)
+        #expect(after.correctionBasalIOB == before.correctionBasalIOB)
+
+        // Nothing but spent insulin reads as zero, so the IOB line stays hidden.
+        #expect(iob(spent, basalDIA: basalDIA, at: now).total == 0)
     }
 
     @Test("a past day loads its own doses and the lead-in, nothing older and nothing from the next day")

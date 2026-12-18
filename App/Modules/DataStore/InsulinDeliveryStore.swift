@@ -241,17 +241,18 @@ extension DataStore {
 }
 
 extension InsulinDelivery {
-    /// Every dose that can still be active now, plus, for a selected past day,
-    /// that day's doses and the ones given up to `diaMinutes` before it starts.
+    /// Every dose that can still be active at some point on the live chart, plus,
+    /// for a selected past day, the same for that day. Both reach back
+    /// `diaMinutes` before their start.
     ///
     /// The past day is added, not swapped in: the Overview, the stacking warning
-    /// and the treatment banner compute the IOB "now" from this list. The extra
-    /// doses are older than the insulin duration, so they add nothing there.
+    /// and the treatment banner compute the IOB "now" from this list. Doses older
+    /// than the insulin duration add nothing there.
     static func iobRequest(diaMinutes: Int, selectedDate: Date?, now: Date = Date()) -> QueryInterfaceRequest<InsulinDelivery> {
         let dia = TimeInterval(diaMinutes * 60)
         let starts = Column(Columns.starts.name)
-        let liveStart = now.addingTimeInterval(-dia)
-        var isRelevant = starts >= liveStart || Column(Columns.ends.name) >= liveStart
+        let chartStart = now.addingTimeInterval(-TimeInterval(DirectConfig.lastChartHours * 60 * 60))
+        var isRelevant = starts >= chartStart.addingTimeInterval(-dia)
 
         if let selectedDate = selectedDate, let nextDate = Calendar.current.date(byAdding: .day, value: +1, to: selectedDate) {
             let leadInStart = selectedDate.startOfDay.addingTimeInterval(-dia)
