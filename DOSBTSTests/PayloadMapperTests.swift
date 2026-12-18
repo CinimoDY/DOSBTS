@@ -140,3 +140,207 @@ struct AppleHealthMealTests {
         #expect(newImportedMeals(from: [source], existingMeals: []).count == 1)
     }
 }
+
+// MARK: - Nightscout insulin edits
+
+/// Stands in for a Nightscout server: v1 treatments are overwritten by `created_at` +
+/// `eventType`, an `_id` can neither change nor repeat, `find[...]` filters. No network.
+private final class FakeNightscout: URLProtocol {
+    static let host = "nightscout.test"
+    private static let lock = NSLock()
+    private static var storedDocs: [[String: Any]] = []
+    private static var storedLog: [String] = []
+    /// Per method, how many of the next requests fail, and whether they still take effect.
+    private static var failures: [String: (count: Int, applied: Bool)] = [:]
+
+    static var docs: [[String: Any]] { lock.withLock { storedDocs } }
+    static var log: [String] { lock.withLock { storedLog } }
+
+    static func reset(docs: [[String: Any]] = []) {
+        lock.withLock { storedDocs = docs; storedLog = []; failures = [:] }
+    }
+
+    static func fail(_ method: String, count: Int = .max, applied: Bool = false) {
+        lock.withLock { failures[method] = (count, applied) }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == host }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, let method = request.httpMethod else { return }
+        var body = Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let read = stream.read(&buffer, maxLength: buffer.count), read > 0 { body.append(buffer, count: read) }
+        }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+
+        let (status, reply) = Self.lock.withLock { () -> (Int, Data) in
+            Self.storedLog.append(method)
+            if let failure = Self.failures[method], failure.count > 0 {
+                Self.failures[method] = (failure.count - 1, failure.applied)
+                if failure.applied { _ = Self.handle(method, query: query, body: body) }
+                return (500, Data())
+            }
+            return Self.handle(method, query: query, body: body)
+        }
+
+        if let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) {
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        }
+        client?.urlProtocol(self, didLoad: reply)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    private static func handle(_ method: String, query: [URLQueryItem], body: Data) -> (Int, Data) {
+        func matches(_ doc: [String: Any]) -> Bool {
+            query.allSatisfy { item in
+                let value = item.value ?? ""
+                if item.name == "find[created_at][$gte]" { return (doc["created_at"] as? String ?? "") >= value }
+                return doc[item.name.replacingOccurrences(of: "find[", with: "").replacingOccurrences(of: "]", with: "")] as? String == value
+            }
+        }
+
+        switch method {
+        case "GET":
+            return (200, (try? JSONSerialization.data(withJSONObject: storedDocs.filter(matches))) ?? Data())
+        case "DELETE":
+            storedDocs.removeAll(where: matches)
+        default:
+            for var doc in (try? JSONSerialization.jsonObject(with: body) as? [[String: Any]]) ?? [] {
+                let id = doc["_id"] as? String
+                if let index = storedDocs.firstIndex(where: { $0["created_at"] as? String == doc["created_at"] as? String && $0["eventType"] as? String == doc["eventType"] as? String }) {
+                    let storedID = storedDocs[index]["_id"] as? String
+                    guard id == nil || id == storedID else { return (500, Data()) }
+                    doc["_id"] = storedID
+                    storedDocs[index] = doc
+                } else {
+                    guard !storedDocs.contains(where: { $0["_id"] as? String == id }) else { return (500, Data()) }
+                    storedDocs.append(doc)
+                }
+            }
+        }
+        return (200, Data("[]".utf8))
+    }
+}
+
+@Suite("Nightscout insulin edits", .serialized)
+struct NightscoutInsulinSyncTests {
+    private let server = NightscoutInsulinSync.Server(url: "https://\(FakeNightscout.host)", apiSecret: "x")
+    private let original = InsulinDelivery(starts: Date(timeIntervalSince1970: 1_700_000_000), ends: Date(timeIntervalSince1970: 1_700_000_000), units: 10, type: .mealBolus)
+    private let sync: NightscoutInsulinSync
+
+    init() {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FakeNightscout.self]
+        sync = NightscoutInsulinSync(session: URLSession(configuration: configuration))
+        FakeNightscout.reset()
+    }
+
+    private func edited(units: Double = 1, minutes: Double = 0, type: InsulinType = .mealBolus) -> InsulinDelivery {
+        let time = original.starts.addingTimeInterval(minutes * 60)
+        return InsulinDelivery(id: original.id, starts: time, ends: time, units: units, type: type)
+    }
+
+    private var doses: [Double] { FakeNightscout.docs.compactMap { $0["insulin"] as? Double } }
+
+    @Test("changed units overwrite the treatment in place, without a delete")
+    func unitsInPlace() async {
+        sync.add([original], to: server)
+        await sync.replace(edited(), on: server).value
+        #expect(doses == [1])
+        #expect(FakeNightscout.log == ["POST", "GET", "POST"])
+    }
+
+    @Test("a treatment whose _id the server assigned is overwritten too")
+    func serverAssignedID() async throws {
+        var doc = try #require(original.toNightscoutInsulinDelivery())
+        doc["_id"] = "0123456789abcdef01234567"
+        FakeNightscout.reset(docs: [doc])
+        await sync.replace(edited(), on: server).value
+        #expect(doses == [1])
+    }
+
+    @Test("a moved or retyped dose replaces the old one, again and again, and can be deleted")
+    func movedDose() async {
+        sync.add([original], to: server)
+        await sync.replace(edited(minutes: 30), on: server).value
+        #expect(doses == [1])
+        #expect(FakeNightscout.log == ["POST", "GET", "POST", "GET", "DELETE"])
+
+        sync.replace(edited(units: 2, minutes: 30, type: .correctionBolus), on: server)
+        await sync.replace(edited(units: 3), on: server).value
+        #expect(doses == [3])
+
+        await sync.delete(original, from: server).value
+        #expect(doses.isEmpty)
+    }
+
+    @Test("an edit only touches its own dose")
+    func otherDoseUntouched() async {
+        let other = InsulinDelivery(starts: original.starts.addingTimeInterval(1800), ends: original.starts.addingTimeInterval(1800), units: 7, type: .mealBolus)
+        sync.add([original, other], to: server)
+        await sync.replace(edited(minutes: 60), on: server).value
+        #expect(doses.sorted() == [1, 7])
+
+        // Moved onto the other dose's minute and type: the server refuses, nothing is lost.
+        await sync.replace(edited(minutes: 30), on: server).value
+        #expect(doses.sorted() == [1, 7])
+    }
+
+    @Test("a dose that never reached the server is added")
+    func missingDose() async {
+        await sync.replace(edited(minutes: 30), on: server).value
+        #expect(doses == [1])
+    }
+
+    @Test("failed lookup or post keeps the old dose", arguments: ["GET", "POST"])
+    func failureKeepsOld(method: String) async {
+        await sync.add([original], to: server).value
+        FakeNightscout.fail(method)
+        await sync.replace(edited(minutes: 30), on: server).value
+        #expect(doses == [10])
+        #expect(!FakeNightscout.log.contains("DELETE"))
+    }
+
+    @Test("a post that arrived without a reply still ends as one dose")
+    func lostReply() async {
+        await sync.add([original], to: server).value
+        FakeNightscout.fail("POST", count: 1, applied: true)
+        await sync.replace(edited(minutes: 30), on: server).value
+        #expect(doses == [1])
+    }
+
+    @Test("one failed delete is retried; a leftover copy goes with the next edit")
+    func failedDelete() async {
+        await sync.add([original], to: server).value
+        FakeNightscout.fail("DELETE", count: 1)
+        await sync.replace(edited(minutes: 30), on: server).value
+        #expect(doses == [1])
+
+        FakeNightscout.fail("DELETE", count: 2)
+        await sync.replace(edited(units: 2, minutes: 60), on: server).value
+        #expect(doses.sorted() == [1, 2])
+
+        await sync.replace(edited(units: 3, minutes: 60), on: server).value
+        #expect(doses == [3])
+    }
+
+    @Test("the middleware sends an edit")
+    func middlewareSendsEdit() async throws {
+        URLProtocol.registerClass(FakeNightscout.self)
+        defer { URLProtocol.unregisterClass(FakeNightscout.self) }
+        var state = AppState(defaults: makeTestDefaults())
+        state.nightscoutUpload = true
+        state.nightscoutURL = server.url
+        state.nightscoutApiSecret = "x"
+
+        _ = nightscoutMiddleware()(state, .updateInsulinDelivery(insulinDelivery: edited()), state)
+
+        for _ in 0 ..< 100 where doses.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(doses == [1])
+    }
+}
