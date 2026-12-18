@@ -90,6 +90,17 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
             
             service.value.deleteInsulinDelivery(insulinDelivery: insulinDelivery)
             
+        case .updateInsulinDelivery(insulinDelivery: let insulinDelivery):
+            guard state.appleHealthExport else {
+                break
+            }
+
+            guard service.value.healthStoreAvailable else {
+                break
+            }
+
+            service.value.replaceInsulinDelivery(insulinDelivery: insulinDelivery)
+
         case .addMealEntry(mealEntryValues: let mealEntryValues):
             guard state.appleHealthExport else {
                 break
@@ -111,6 +122,17 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
             }
 
             service.value.replaceMealNutrition(meal: mealEntry)
+
+        case .deleteMealEntry(mealEntry: let mealEntry):
+            guard state.appleHealthExport else {
+                break
+            }
+
+            guard service.value.healthStoreAvailable else {
+                break
+            }
+
+            service.value.deleteMealNutrition(meal: mealEntry)
 
         case .addSensorGlucose(glucoseValues: let glucoseValues):
             guard state.appleHealthExport else {
@@ -331,6 +353,12 @@ private class AppleHealthExportService {
     /// Delete-then-add of every nutrition sample keyed to this entry id
     /// (count-mode ADD / UNDO rewrite an existing entry in place).
     func replaceMealNutrition(meal: MealEntry) {
+        deleteMealNutrition(meal: meal) {
+            self.addMealNutrition(meals: [meal])
+        }
+    }
+
+    func deleteMealNutrition(meal: MealEntry, completion: @escaping () -> Void = {}) {
         guard let healthStore = healthStore else {
             return
         }
@@ -355,9 +383,7 @@ private class AppleHealthExportService {
                 }
             }
 
-            group.notify(queue: .main) {
-                self.addMealNutrition(meals: [meal])
-            }
+            group.notify(queue: .main, execute: completion)
         }
     }
 
@@ -423,7 +449,14 @@ private class AppleHealthExportService {
         }
     }
     
-    func deleteInsulinDelivery(insulinDelivery: InsulinDelivery) {
+    /// Delete-then-add, like `replaceMealNutrition`.
+    func replaceInsulinDelivery(insulinDelivery: InsulinDelivery) {
+        deleteInsulinDelivery(insulinDelivery: insulinDelivery) {
+            self.addInsulinDelivery(insulinDeliveryValues: [insulinDelivery])
+        }
+    }
+
+    func deleteInsulinDelivery(insulinDelivery: InsulinDelivery, completion: @escaping () -> Void = {}) {
         guard let healthStore = healthStore else {
             return
         }
@@ -442,6 +475,7 @@ private class AppleHealthExportService {
                 }
                 
                 DirectLog.info("Deleted \(numberDeleted) insulin delivery records from HealthKit")
+                completion()
             }
         }
     }
