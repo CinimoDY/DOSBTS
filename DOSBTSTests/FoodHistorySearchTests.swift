@@ -473,13 +473,16 @@ struct FoodQuickAddTests {
         ("7up 30", "7up", 30),
         ("coke zero 0", "coke zero", 0),
         ("2 eggs 1", "2 eggs", 1),
+        ("popcorn 40 carbs", "popcorn", 40),
+        ("Brot 40 g KH", "Brot", 40),
+        ("cake 150", "cake", 150),
     ])
     func parses(text: String, name: String, carbs: Double) {
         #expect(FoodQuickAdd.parse(text) == FoodQuickAdd(name: name, carbs: carbs))
     }
 
     @Test("anything else is not", arguments: [
-        "", "popcorn", "40", "40g", "vitamin b12", "2 eggs", "coke 330ml", "popcorn -", "cake 301", "cake 4000", "12 40",
+        "", "popcorn", "40", "40g", "vitamin b12", "2 eggs", "coke 330ml", "popcorn -", "milk 200", "cake 151", "cake 4000", "12 40",
     ])
     func rejects(text: String) {
         #expect(FoodQuickAdd.parse(text) == nil)

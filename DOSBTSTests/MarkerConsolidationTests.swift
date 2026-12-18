@@ -361,6 +361,31 @@ struct CarbBarLayoutTests {
         }
     }
 
+    @Test("a shared label says when some of its meals have no carbs")
+    func mixedUnknownCarbs() {
+        let result = layout([meal("a", minute: 100, carbs: 40), meal("b", minute: 120, carbs: nil)])
+        #expect(result.groups.map(\.carbsLabel) == ["40g+?"])
+        #expect(result.groups[0].unknownCount == 1)
+    }
+
+    @Test("meals outside the visible range sit at the edge, without a bar or a say in the scale")
+    func mealsOutsideRange() {
+        let result = layout([
+            meal("a", minute: -200, carbs: 240), meal("b", minute: -90, carbs: 10),
+            meal("c", minute: 5, carbs: 30), meal("d", minute: 500, carbs: 20),
+        ])
+        #expect(result.groups.map(\.nameLabel) == ["2 earlier", "Food c", "later"])
+        #expect(result.groups.map(\.carbsLabel) == ["250g", "30g", "20g"])
+        #expect(result.groups.map(\.bars.count) == [0, 1, 0])
+        #expect(result.groups[1].bars[0].height == 30)
+        #expect(result.group(at: 30)?.markers.count == 2)
+        // A bar at the very edge still gets its own tap.
+        #expect(result.group(at: 5)?.id == "group-c")
+        for (left, right) in zip(result.groups, result.groups.dropFirst()) {
+            #expect(left.labelX + left.labelWidth / 2 <= right.labelX - right.labelWidth / 2 + 0.01)
+        }
+    }
+
     @Test("a tap picks the nearest meal and ignores empty space")
     func taps() {
         let result = layout([meal("a", minute: 50, carbs: 20), meal("b", minute: 300, carbs: 40)])

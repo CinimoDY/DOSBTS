@@ -8,14 +8,14 @@
 import Foundation
 
 /// A food and its carbs read from one line of text: a name, then a number with
-/// an optional gram unit at the very end.
+/// an optional gram or carb unit at the very end.
 ///
 /// Deliberately strict, because the result is logged with one tap. The number
 /// needs a space before it ("vitamin b12" is a name), any other unit makes it
-/// part of the name ("coke 330ml"), and an implausible amount is refused so the
-/// full form is used instead.
+/// part of the name ("coke 330ml"), and a large amount is refused, because
+/// "milk 200" more likely means the glass than 200g of carbs.
 struct FoodQuickAdd: Equatable {
-    static let maxCarbs: Double = 300
+    static let maxCarbs: Double = 150
 
     let name: String
     let carbs: Double
@@ -26,7 +26,7 @@ struct FoodQuickAdd: Equatable {
     }
 
     static func parse(_ text: String) -> FoodQuickAdd? {
-        let pattern = /^(.*\S)\s+(\d{1,3}(?:[.,]\d)?)\s*(?:g|gr|gram|grams|gramm)?$/.ignoresCase()
+        let pattern = /^(.*\S)\s+(\d{1,3}(?:[.,]\d)?)\s*(?:g|gr|gram|grams|gramm)?\s*(?:carbs|carb|kh)?$/.ignoresCase()
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let match = trimmed.wholeMatch(of: pattern) else { return nil }
 

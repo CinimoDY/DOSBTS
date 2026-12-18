@@ -107,6 +107,8 @@ struct GlucoseView: View {
         if latestGlucose.type != .high {
             Text(verbatim: latestGlucose.glucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit))
                 .font(DOSTypography.glucoseHero)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(color)
                 .dosGlowLarge(color: color)
                 .opacity(isDangerouslyLow ? (lowPulse ? 0.4 : 1.0) : 1.0)
@@ -127,6 +129,8 @@ struct GlucoseView: View {
         } else {
             Text("HIGH")
                 .font(DOSTypography.glucoseHero)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(AmberTheme.cgaRed)
                 .dosGlowLarge(color: AmberTheme.cgaRed)
         }

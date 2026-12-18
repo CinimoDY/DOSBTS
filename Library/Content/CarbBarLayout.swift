@@ -16,6 +16,9 @@ import Foundation
 /// 2. **Labels** need more room than bars, so neighbouring bars can share one
 ///    label and one tap target. Nothing is ever dropped — the label sums up and
 ///    the tap opens every meal in the group.
+///
+/// Meals before or after the visible glucose range (a sensor gap) get a label of
+/// their own at that edge, without a bar: there is no curve to hang it on.
 struct CarbBarLayout: Equatable {
     struct Bar: Identifiable, Equatable {
         let id: String
@@ -25,8 +28,14 @@ struct CarbBarLayout: Equatable {
         let isUnquantified: Bool
     }
 
+    enum Edge: String {
+        case earlier, later
+    }
+
     struct Group: Identifiable, Equatable {
         let markers: ConsolidatedMarkerGroup
+        /// Set when these meals lie outside the visible range.
+        let edge: Edge?
         let bars: [Bar]
         /// Label centre, kept far enough inside the lane not to be cut off.
         let labelX: CGFloat
@@ -37,10 +46,14 @@ struct CarbBarLayout: Equatable {
         var carbsLabel: String {
             let known = markers.markers.filter { !$0.isUnquantified }
             guard !known.isEmpty else { return "?g" }
-            return "\(Int(known.reduce(0) { $0 + $1.rawValue }))g"
+            let total = "\(Int(known.reduce(0) { $0 + $1.rawValue }))g"
+            return unknownCount > 0 ? "\(total)+?" : total
         }
 
+        var unknownCount: Int { markers.markers.filter(\.isUnquantified).count }
+
         var nameLabel: String {
+            if let edge { return markers.isSingle ? edge.rawValue : "\(markers.markers.count) \(edge.rawValue)" }
             if markers.isSingle { return markers.markers.first?.name ?? "" }
             return "\(markers.markers.count) meals"
         }
@@ -61,11 +74,18 @@ struct CarbBarLayout: Equatable {
         maxBarHeight: CGFloat,
         xFor: @escaping (Date) -> CGFloat
     ) -> CarbBarLayout {
+        let earlier = meals.filter { xFor($0.time) < 0 }
+        let later = meals.filter { xFor($0.time) > laneWidth }
+        let visible = meals.filter { (0...max(0, laneWidth)).contains(xFor($0.time)) }
+
+        // An edge label takes the outermost slot, so labels on the curve start inside it.
         let inset = minLabelWidth / 2
-        let labelX: (Date) -> CGFloat = { min(max(xFor($0), inset), max(inset, laneWidth - inset)) }
+        let minX = inset + (earlier.isEmpty ? 0 : minLabelWidth)
+        let maxX = max(minX, laneWidth - inset - (later.isEmpty ? 0 : minLabelWidth))
+        let labelX: (Date) -> CGFloat = { min(max(xFor($0), minX), maxX) }
 
         let barGroups = ConsolidatedMarkerGroup.consolidateByOverlap(
-            meals, xFor: xFor, estimatedWidth: { _ in barWidth }, minGap: 1, minDistance: 0
+            visible, xFor: xFor, estimatedWidth: { _ in barWidth }, minGap: 1, minDistance: 0
         )
         let fullScale = max(minFullScaleCarbs, barGroups.map(carbs).max() ?? 0)
         let labelGroups = ConsolidatedMarkerGroup.consolidateByOverlap(
@@ -76,8 +96,8 @@ struct CarbBarLayout: Equatable {
         let groups = labelGroups.enumerated().map { index, group in
             let x = centres[index]
             // No wider than the distance to the nearest neighbour or twice the
-            // distance to the lane's edge, so centred labels can never overlap.
-            var width = min(maxLabelWidth, 2 * x, 2 * (laneWidth - x))
+            // distance to the free space's edge, so centred labels can never overlap.
+            var width = min(maxLabelWidth, 2 * (x - minX + inset), 2 * (maxX + inset - x))
             if index > 0 { width = min(width, x - centres[index - 1]) }
             if index + 1 < centres.count { width = min(width, centres[index + 1] - x) }
 
@@ -91,9 +111,17 @@ struct CarbBarLayout: Equatable {
                     isUnquantified: isUnquantified
                 )
             }
-            return Group(markers: group, bars: bars, labelX: x, labelWidth: max(minLabelWidth, width))
+            return Group(markers: group, edge: nil, bars: bars, labelX: x, labelWidth: max(minLabelWidth, width))
         }
-        return CarbBarLayout(groups: groups)
+        return CarbBarLayout(
+            groups: edgeGroup(earlier, .earlier, x: inset) + groups + edgeGroup(later, .later, x: laneWidth - inset)
+        )
+    }
+
+    private static func edgeGroup(_ meals: [ConsolidatedMarkerGroup], _ edge: Edge, x: CGFloat) -> [Group] {
+        guard let first = meals.first else { return [] }
+        let markers = ConsolidatedMarkerGroup(id: first.id, time: first.time, markers: meals.flatMap(\.markers))
+        return [Group(markers: markers, edge: edge, bars: [], labelX: x, labelWidth: minLabelWidth)]
     }
 
     /// The group a tap at `x` means: the one whose bar or label centre is

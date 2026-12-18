@@ -105,7 +105,7 @@ struct ChartView: View {
                         ScrollViewReader { scrollViewProxy in
                             ScrollView(.horizontal, showsIndicators: false) {
                                 VStack(spacing: 0) {
-                                    if store.state.markerLanePosition == .top {
+                                    if store.state.markerLanePosition == .top, showsMarkerLane(available: chartAreaGeo.size.height) {
                                         EventMarkerLaneView(
                                             markerGroups: markerGroups,
                                             axis: timeAxis,
@@ -116,7 +116,8 @@ struct ChartView: View {
                                     }
 
                                     glucoseChart
-                                        .frame(width: timeAxis.totalWidth, height: chartHeight(available: chartAreaGeo.size.height))
+                                        // Leading: mmol/L labels are narrower, and centring would shift the curve off the lanes.
+                                        .frame(width: timeAxis.totalWidth, height: chartHeight(available: chartAreaGeo.size.height), alignment: .leading)
                                     .onChange(of: store.state.sensorGlucoseValues) {
                                         scrollToEnd(scrollViewProxy: scrollViewProxy)
 
@@ -137,14 +138,16 @@ struct ChartView: View {
                                         showUnsmoothedValues = !showUnsmoothedValues
                                     }
 
-                                    CarbBarLaneView(
-                                        meals: mealGroups,
-                                        axis: timeAxis,
-                                        scoredMealEntryIds: store.state.scoredMealEntryIds,
-                                        onTapGroup: onTapMarkerGroup
-                                    )
+                                    if showsCarbLane(available: chartAreaGeo.size.height) {
+                                        CarbBarLaneView(
+                                            meals: mealGroups,
+                                            axis: timeAxis,
+                                            scoredMealEntryIds: store.state.scoredMealEntryIds,
+                                            onTapGroup: onTapMarkerGroup
+                                        )
+                                    }
 
-                                    if store.state.markerLanePosition == .bottom {
+                                    if store.state.markerLanePosition == .bottom, showsMarkerLane(available: chartAreaGeo.size.height) {
                                         EventMarkerLaneView(
                                             markerGroups: markerGroups,
                                             axis: timeAxis,
@@ -174,7 +177,9 @@ struct ChartView: View {
     }
 
     var glucoseChart: some View {
-        Chart {
+        let timeRange = timeAxis.timeRange
+
+        return Chart {
             RuleMark(y: .value("Minimum High", chartMinimum))
                 .foregroundStyle(.clear)
 
@@ -261,7 +266,7 @@ struct ChartView: View {
                 .foregroundStyle(AmberTheme.cgaRed)
             }
 
-            ForEach(insulinSeries.filter { $0.type == .basal }) { value in
+            ForEach(insulinSeries.filter { $0.type == .basal && $0.starts <= $0.ends }) { value in
                 RectangleMark(
                     xStart: .value("Starts", value.starts),
                     xEnd: .value("Ends", value.ends),
@@ -327,10 +332,10 @@ struct ChartView: View {
                 }
             }
 
-            ForEach(exerciseSeries) { exercise in
+            ForEach(exerciseSeries.filter { $0.startTime < timeRange.upperBound && $0.endTime > timeRange.lowerBound }) { exercise in
                 RectangleMark(
-                    xStart: .value("Start", exercise.startTime),
-                    xEnd: .value("End", exercise.endTime),
+                    xStart: .value("Start", max(exercise.startTime, timeRange.lowerBound)),
+                    xEnd: .value("End", min(exercise.endTime, timeRange.upperBound)),
                     yStart: .value("Bottom", chartMinimum),
                     yEnd: .value("Top", chartMinimum * 0.95)
                 )
@@ -338,8 +343,9 @@ struct ChartView: View {
             }
 
             if store.state.showHeartRateOverlay {
-                ForEach(store.state.heartRateSeries.indices, id: \.self) { index in
-                    let point = store.state.heartRateSeries[index]
+                let heartRateSeries = store.state.heartRateSeries.filter { timeRange.contains($0.0) }
+                ForEach(heartRateSeries.indices, id: \.self) { index in
+                    let point = heartRateSeries[index]
                     LineMark(
                         x: .value("Time", point.0),
                         y: .value("HR", scaledHR(point.1)),
@@ -350,7 +356,7 @@ struct ChartView: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
 
-                if let last = store.state.heartRateSeries.last,
+                if let last = heartRateSeries.last,
                    Date().timeIntervalSince(last.0) < 10 * 60 {
                     PointMark(
                         x: .value("Time", last.0),
@@ -441,6 +447,10 @@ struct ChartView: View {
             }
         }
         .chartLegend(.hidden)
+        // Exactly the range and width the lanes use, so a bar or chip sits under
+        // its moment on the curve whatever marks or axis labels are drawn.
+        .chartXScale(domain: timeRange)
+        .chartPlotStyle { $0.frame(width: timeAxis.plotWidth) }
         .id(Config.chartID)
         .onChange(of: store.state.showSmoothedGlucose) {
             if shouldRefresh {
@@ -608,7 +618,9 @@ struct ChartView: View {
         static let insulinSymbolSizeRange: ClosedRange<Double> = 30...160
         static let spacerWidth: CGFloat = 50
         static let chartHeight: CGFloat = 250
+        /// Below this the lanes give way.
         static let minChartHeight: CGFloat = 140
+        static let smallestChartHeight: CGFloat = 80
         static let lineStyle: StrokeStyle = .init(lineWidth: 3, lineCap: .round)
         static let smoothLineStyle: StrokeStyle = .init(lineWidth: 3.5, lineCap: .round)
         static let rawLineStyle: StrokeStyle = .init(lineWidth: 3, lineCap: .round)
@@ -671,14 +683,29 @@ struct ChartView: View {
     /// is inserted above the chart, the chart compresses instead of pushing
     /// the quick-action buttons under the tab bar).
     private func chartHeight(available: CGFloat) -> CGFloat {
-        let forChart = available - Config.markerLaneHeight - CarbBarLaneView.laneHeight
-        return max(Config.minChartHeight, min(Config.chartHeight, forChart))
+        var lanes: CGFloat = 0
+        if showsMarkerLane(available: available) { lanes += Config.markerLaneHeight }
+        if showsCarbLane(available: available) { lanes += CarbBarLaneView.laneHeight }
+        return max(Config.smallestChartHeight, min(Config.chartHeight, available - lanes))
+    }
+
+    // On a small phone with the treatment banner open there isn't room for
+    // everything. The curve matters most: the carb bars go first, then the chips.
+
+    private func showsMarkerLane(available: CGFloat) -> Bool {
+        available >= Config.minChartHeight + Config.markerLaneHeight
+    }
+
+    private func showsCarbLane(available: CGFloat) -> Bool {
+        available >= Config.minChartHeight + Config.markerLaneHeight + CarbBarLaneView.laneHeight
     }
 
     private var timeAxis: ChartTimeAxis {
-        ChartTimeAxis(
+        let start = startMarker ?? Date()
+        return ChartTimeAxis(
             totalWidth: max(0, screenWidth, seriesWidth),
-            timeRange: (startMarker ?? Date())...(endMarker ?? Date())
+            // Never empty: a single reading still needs a drawable range.
+            timeRange: start...max(endMarker ?? start, start.addingTimeInterval(60))
         )
     }
 
@@ -744,7 +771,8 @@ private var startMarker: Date? {
 
     private var endMarker: Date? {
         if let lastTimestamp = lastTimestamp, store.state.selectedDate == nil {
-            return Calendar.current.date(byAdding: .minute, value: 15, to: lastTimestamp)
+            // Room for the 20-minute prediction line.
+            return Calendar.current.date(byAdding: .minute, value: 20, to: lastTimestamp)
         }
 
         return lastTimestamp

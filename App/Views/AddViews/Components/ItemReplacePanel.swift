@@ -146,7 +146,7 @@ struct ItemReplacePanel: View {
                     .foregroundStyle(AmberTheme.amber)
                     .lineLimit(1)
                 Spacer(minLength: DOSSpacing.xs)
-                Text("\(Int(candidate.carbsG.rounded()))g · \(candidate.source.label)")
+                Text("\(candidate.carbsG.formatted(.number.precision(.fractionLength(0...1))))g · \(candidate.source.label)")
                     .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.amberSoft)
             }
@@ -154,7 +154,7 @@ struct ItemReplacePanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(candidate.name), \(Int(candidate.carbsG.rounded())) grams carbs, \(candidate.source.label)")
+        .accessibilityLabel("\(candidate.name), \(candidate.carbsG.formatted(.number.precision(.fractionLength(0...1)))) grams carbs, \(candidate.source.label)")
     }
 
     @ViewBuilder

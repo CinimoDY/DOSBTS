@@ -66,7 +66,8 @@ struct CarbBarLaneView: View {
 
     private func label(for group: CarbBarLayout.Group) -> some View {
         let isScored = group.markers.markers.contains { scoredMealEntryIds.contains($0.sourceID) }
-        let top = (group.bars.map(\.height).max() ?? 0) + 2
+        // An edge label has no bar of its own, so it keeps clear of a neighbour's.
+        let top = (group.edge == nil ? group.bars.map(\.height).max() ?? 0 : Self.maxBarHeight) + 2
 
         return VStack(spacing: 0) {
             // ★ marks meals with a glycemic impact score
@@ -78,6 +79,7 @@ struct CarbBarLaneView: View {
                 .foregroundStyle(AmberTheme.amberSoft)
         }
         .lineLimit(1)
+        .minimumScaleFactor(0.7)
         .frame(width: group.labelWidth, height: Self.labelHeight, alignment: .top)
         .position(x: group.labelX, y: top + Self.labelHeight / 2)
         .accessibilityElement(children: .ignore)
@@ -88,9 +90,12 @@ struct CarbBarLaneView: View {
 
     private func accessibilityLabel(for group: CarbBarLayout.Group) -> String {
         let isUnquantified = group.markers.markers.allSatisfy(\.isUnquantified)
-        let carbs = isUnquantified
+        var carbs = isUnquantified
             ? "carbs not entered"
             : "\(Int(group.markers.markers.reduce(0) { $0 + $1.rawValue })) grams carbs"
+        if !isUnquantified, group.unknownCount > 0 {
+            carbs += ", plus \(group.unknownCount) without carbs entered"
+        }
         return "\(group.nameLabel), \(carbs), \(group.markers.time.toLocalTime())"
     }
 }
