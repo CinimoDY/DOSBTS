@@ -70,6 +70,9 @@ struct DigestView: View {
             Text(dateLabel)
                 .font(DOSTypography.bodyLarge)
                 .foregroundStyle(AmberTheme.amber)
+                // Same shortcut as the Log's SelectedDatePager.
+                .onTapGesture { showToday() }
+                .accessibilityAction(named: "Show today") { showToday() }
 
             Spacer()
 
@@ -271,6 +274,12 @@ struct DigestView: View {
         guard newDate <= Date() else { return }
         selectedDate = newDate
         store.dispatch(.loadDailyDigest(date: newDate))
+    }
+
+    private func showToday() {
+        guard !isToday else { return }
+        selectedDate = Date()
+        store.dispatch(.loadDailyDigest(date: selectedDate))
     }
 
 }

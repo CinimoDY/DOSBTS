@@ -7,6 +7,9 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+- Digest: tap the date to jump back to today, as in the Log
+
 ### Changed
 - Readings older than two hours now say how many hours or days old they are, instead of a long count of minutes
 
