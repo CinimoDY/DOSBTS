@@ -569,6 +569,32 @@ struct FoodWeekTests {
         #expect(cell(large, day: 6, startHour: 18).map(large.sideFraction) == 0.5)
     }
 
+    @Test("a logged 0 g still gets a mark, carbs that were not logged do not")
+    func zeroCarbs() {
+        let week = FoodWeek.build(endingOn: berlinDate(2026, 8, 12), meals: [
+            foodMeal(berlinDate(2026, 8, 12, 8), 0),
+            foodMeal(berlinDate(2026, 8, 12, 12), nil),
+        ], calendar: berlin)
+        #expect(cell(week, day: 6, startHour: 6).map(week.sideFraction) == FoodWeek.minSideFraction)
+        #expect(cell(week, day: 6, startHour: 12).map(week.sideFraction) == 0)
+    }
+
+    @Test("a slot with logged and unlogged carbs says it is incomplete")
+    func mixedSlot() {
+        let week = FoodWeek.build(endingOn: berlinDate(2026, 8, 12), meals: [
+            foodMeal(berlinDate(2026, 8, 12, 8), 30),
+            foodMeal(berlinDate(2026, 8, 12, 12), 72),
+            foodMeal(berlinDate(2026, 8, 12, 13), nil),
+        ], calendar: berlin)
+        let mixed = cell(week, day: 6, startHour: 12)
+        #expect(mixed?.carbs == 72)
+        #expect(mixed?.hasUnloggedCarbs == true)
+        #expect(cell(week, day: 6, startHour: 6)?.hasUnloggedCarbs == false)
+        #expect(mixed.flatMap { FoodDay.carbsLabel($0.meals) } == "72g+?")
+        let line = FoodWeek.summary(of: week.days[6], locale: Locale(identifier: "en_GB"), timeZone: berlin.timeZone)
+        #expect(line.hasSuffix("102 grams of carbs and some not logged. 6 to 9: 30 grams, 12 to 15: 72 grams and some not logged"))
+    }
+
     @Test("VoiceOver gets one sentence per day")
     func summary() {
         let week = FoodWeek.build(endingOn: berlinDate(2026, 8, 12), meals: [

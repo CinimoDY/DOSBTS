@@ -39,7 +39,7 @@ struct FoodWeekView: View {
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
                     Text("Square size = carbs in that slot.")
                     if hasUnloggedCell {
-                        Text("Empty outline = carbs not logged.")
+                        Text("? = carbs not logged.")
                     }
                     if selection == nil {
                         Text("Tap a square for its meals.")
@@ -101,10 +101,6 @@ struct FoodWeekView: View {
                     Rectangle()
                         .fill(AmberTheme.amber)
                         .frame(width: side, height: side)
-                } else if !cell.meals.isEmpty {
-                    Rectangle()
-                        .stroke(AmberTheme.amberSoft, lineWidth: 1)
-                        .frame(width: 12, height: 12)
                 }
                 if selection == target {
                     Rectangle()
@@ -112,6 +108,15 @@ struct FoodWeekView: View {
                 }
             }
             .frame(width: Self.cellSide, height: Self.cellSide)
+            .overlay(alignment: .topTrailing) {
+                if cell.hasUnloggedCarbs {
+                    Text(verbatim: "?")
+                        .font(DOSTypography.caption)
+                        .foregroundStyle(AmberTheme.amber)
+                        .frame(width: 14, height: 14)
+                        .background(AmberTheme.dosBlack)
+                }
+            }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 5)
             .contentShape(Rectangle())
@@ -122,7 +127,7 @@ struct FoodWeekView: View {
     }
 
     private var hasUnloggedCell: Bool {
-        week.days.contains { $0.cells.contains { !$0.meals.isEmpty && $0.carbs == nil } }
+        week.days.contains { $0.cells.contains(where: \.hasUnloggedCarbs) }
     }
 
     // MARK: Tapped square
@@ -133,7 +138,7 @@ struct FoodWeekView: View {
            let cell = week.days.first(where: { $0.date == selection.day })?.cells.first(where: { $0.slot == selection.slot }),
            !cell.meals.isEmpty {
             VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
-                Text(verbatim: "\(Self.dayLabel.string(from: selection.day)) \(selection.slot.label)")
+                Text(verbatim: "\(Self.dayLabel.string(from: selection.day)) \(selection.slot.label) · \(FoodDay.carbsLabel(cell.meals) ?? "NOT LOGGED")")
                     .dosHeader()
                 ForEach(cell.meals) { meal in
                     HStack(alignment: .firstTextBaseline, spacing: DOSSpacing.sm) {

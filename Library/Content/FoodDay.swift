@@ -100,6 +100,11 @@ struct FoodDay: Equatable {
         meals.contains { $0.carbsGrams == nil }
     }
 
+    /// `72g`, `72g+?` when some carbs are missing, nil when all are.
+    static func carbsLabel(_ meals: [MealEntry]) -> String? {
+        totalCarbs(meals).map { "\(Int($0.rounded()))g\(hasUnloggedCarbs(meals) ? "+?" : "")" }
+    }
+
     private static func rise(after meal: MealEntry, readings: [SensorGlucose], now: Date) -> Rise {
         let summary = ResponseKernel.summarize(.meal(at: meal.timestamp), readings: readings, now: now)
         if summary.isInProgress { return .inProgress }

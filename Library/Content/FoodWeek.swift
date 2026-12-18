@@ -23,6 +23,7 @@ struct FoodWeek: Equatable {
 
         /// nil when no meal here has carbs logged.
         var carbs: Double? { FoodDay.totalCarbs(meals) }
+        var hasUnloggedCarbs: Bool { FoodDay.hasUnloggedCarbs(meals) }
     }
 
     struct Day: Equatable, Identifiable {
@@ -38,6 +39,8 @@ struct FoodWeek: Equatable {
     static let daytime = stride(from: 6, to: 24, by: 3).map { Slot(startHour: $0, endHour: $0 + 3) }
     /// Carbs that fill a cell, unless a cell in this week holds more.
     static let fullCellCarbs: Double = 80
+    /// Smallest mark, so a logged 0 g still shows.
+    static let minSideFraction = 1.0 / 9
 
     let slots: [Slot]
     /// Oldest first; the last one is the shown date.
@@ -71,8 +74,10 @@ struct FoodWeek: Equatable {
     }
 
     /// Side of the cell's square as a share of the cell, so AREA follows carbs.
+    /// 0 when no carbs were logged there.
     func sideFraction(_ cell: Cell) -> Double {
-        ((cell.carbs ?? 0) / fullCarbs).squareRoot()
+        guard let carbs = cell.carbs else { return 0 }
+        return max(Self.minSideFraction, (carbs / fullCarbs).squareRoot())
     }
 
     /// One sentence per day for VoiceOver, instead of a stop per cell.
@@ -87,10 +92,14 @@ struct FoodWeek: Equatable {
         guard !eaten.isEmpty else { return "\(name): no meals logged" }
 
         let slots = eaten.map { cell in
-            let carbs = cell.carbs.map { "\(Int($0.rounded())) grams" } ?? "carbs not logged"
-            return "\(cell.slot.startHour) to \(cell.slot.endHour): \(carbs)"
+            "\(cell.slot.startHour) to \(cell.slot.endHour): \(spokenCarbs(cell.meals, unit: "grams"))"
         }
-        let total = FoodDay.totalCarbs(eaten.flatMap(\.meals)).map { "\(Int($0.rounded())) grams of carbs" } ?? "carbs not logged"
+        let total = spokenCarbs(eaten.flatMap(\.meals), unit: "grams of carbs")
         return "\(name): \(total). \(slots.joined(separator: ", "))"
+    }
+
+    private static func spokenCarbs(_ meals: [MealEntry], unit: String) -> String {
+        guard let carbs = FoodDay.totalCarbs(meals) else { return "carbs not logged" }
+        return "\(Int(carbs.rounded())) \(unit)\(FoodDay.hasUnloggedCarbs(meals) ? " and some not logged" : "")"
     }
 }
