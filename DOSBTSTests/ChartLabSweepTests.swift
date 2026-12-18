@@ -1140,6 +1140,9 @@ struct LabSweepLoadingTests {
         for live in [true, false] {
             var state = makeState()
             state.appState = .active
+            // Starts from no reading: this one is read from the app group store, where
+            // another test may have left one from the same minute.
+            state.latestSensorGlucose = nil
             state.labSweeps = LabSweepEvidence(
                 days: 30,
                 sweeps: [makeSweep(mealTime: fixedNow, carbs: 60, isInProgress: live)],

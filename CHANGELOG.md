@@ -9,6 +9,7 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ### Added
 
+- **Usual range band** behind the main chart: where your glucose usually sits at that time of day, from your last 30 days. Off by default, in Settings → Glucose & Display.
 - **Food day in the Digest.** Every meal with its carbs in 5 g blocks, how far glucose rose within 2 hours, and the day's carbs next to your usual. Sensor gaps show NO READINGS, and meals within 2 hours of each other are marked with *.
 - **Week grid in the Digest** of when and how much you eat. Tap a square for its meals. A ? means some carbs weren't logged.
 - **Hypo Recap** in the Log: how many lows you treated in the last 30 or 90 days, how long recovery took, how often you treated again, and what you used.
@@ -17,6 +18,7 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ### Changed
 
+- The Chart Lab keeps only the NIGHT tab. The meal sweep moved to Food Impact, the patterns became the usual range band, and the carb bars replace the MEALS tab.
 - Smaller app: seven alarm sounds take up less space, with the same length and loudness.
 - The recheck countdown after a low now starts when you ate, not when you logged it. If that was longer ago than your recheck time, the app rechecks once you close the food list, or reminds you after a minute, and does not mute the low alarm. If you eat again during the countdown, it counts from the food you ate last.
 - The icons above the chart now show insulin and exercise only. Meals moved to the bars. — DMNC-1783
