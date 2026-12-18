@@ -9,6 +9,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ### Added
 
+- **Food day in the Digest.** Every meal with its carbs in 5 g blocks, how far glucose rose within 2 hours, and the day's carbs next to your usual.
+- **Week grid in the Digest** of when and how much you eat. Tap a square for its meals.
 - **Hypo Recap** in the Log: how many lows you treated in the last 30 or 90 days, how long recovery took, how often you treated again, and what you used.
 - **Carb bars under the glucose curve.** Every meal is now a bar on the same time axis as your glucose: the taller the bar, the more carbs, with the amount and the meal's name below it. Tap a bar for the meal. Meals logged close together share one label until you zoom in. — DMNC-1783
 - Type a food and its carbs, like "popcorn 40", to log it with one tap. — DMNC-1784
@@ -22,6 +24,7 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ### Fixed
 
+- The AI insight in the Digest now uses your glucose unit. With mmol/L selected it was written in mg/dL. Older insights change when you tap REFRESH.
 - Low treatments logged from a notification are now always kept for the Hypo Recap.
 - The label above the chart now follows the 3h, 6h, 12h and 24h buttons. It always said 24 hours.
 
