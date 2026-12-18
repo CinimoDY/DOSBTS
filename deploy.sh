@@ -28,8 +28,21 @@ if [ -n "${ASC_APP_ID:-}" ] && [ -n "$LOCAL_BUILD" ]; then
   _JWT="$(python3 scripts/asc-jwt.py "$ASC_KEY_PATH" "$ASC_KEY_ID" "$ASC_ISSUER_ID" 300 2>/dev/null || true)"
   ASC_MAX=""
   if [ -n "$_JWT" ]; then
-    ASC_MAX="$(curl -fsS -H "Authorization: Bearer $_JWT" \
-      "$API_V1/builds?filter%5Bapp%5D=$ASC_APP_ID&sort=-uploadedDate&limit=1" 2>/dev/null \
+    # No -f: the error body carries the code that tells a pending agreement
+    # apart from a network or credentials failure.
+    _BUILDS="$(curl -sS -H "Authorization: Bearer $_JWT" \
+      "$API_V1/builds?filter%5Bapp%5D=$ASC_APP_ID&sort=-uploadedDate&limit=1" 2>/dev/null || true)"
+    # A pending agreement also fails the release-notes push, so stop here
+    # instead of archiving without the guard (DMNC-1667).
+    case "$_BUILDS" in
+      *REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED*)
+        echo "ERROR: App Store Connect is refusing API calls until a pending agreement is accepted." >&2
+        echo "       Check App Store Connect -> Business -> Agreements, and any banner asking for a declaration, then re-run." >&2
+        echo "       See docs/solutions/workflow-issues/asc-api-403-required-agreements-missing.md" >&2
+        exit 1
+        ;;
+    esac
+    ASC_MAX="$(printf '%s' "$_BUILDS" \
       | python3 -c 'import sys, json
 try:
     d = json.load(sys.stdin); data = d.get("data") or []
@@ -37,7 +50,7 @@ try:
 except Exception:
     print("")' 2>/dev/null || true)"
   fi
-  unset _JWT
+  unset _JWT _BUILDS
   if ! printf '%s' "$ASC_MAX" | grep -qE '^[0-9]+$'; then
     echo "    WARN: could not read the latest TestFlight build (creds/network?); proceeding without the guard." >&2
   elif [ "$LOCAL_BUILD" -le "$ASC_MAX" ]; then
