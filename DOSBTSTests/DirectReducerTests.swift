@@ -158,6 +158,52 @@ struct TreatmentCycleTests {
         #expect(stored.map(\.id) == [shown.id])
     }
 
+    @Test("the time picked in the low prompt is the logged meal's time")
+    func logTreatmentUsesPickedTime() throws {
+        let favorite = FavoriteFood(
+            mealDescription: "Juice",
+            carbsGrams: 15,
+            proteinGrams: nil,
+            fatGrams: nil,
+            calories: nil,
+            fiberGrams: nil,
+            sortOrder: 0,
+            isHypoTreatment: true
+        )
+        let picked = Date().addingTimeInterval(-12 * 60)
+        let state = makeState()
+        var stored: [MealEntry] = []
+        let middleware = treatmentCycleMiddleware()
+        let cancellable = middleware(
+            state,
+            .logHypoTreatment(favorite: favorite, alarmFiredAt: picked, overrideTimestamp: picked),
+            state
+        )?.sink(receiveCompletion: { _ in }, receiveValue: { emitted in
+            if case .addMealEntry(let meals) = emitted { stored += meals }
+        })
+        cancellable?.cancel()
+        // Removes the recheck notification the middleware just scheduled.
+        _ = middleware(state, .dismissTreatmentCycle, state)
+
+        // MealEntry stores whole minutes.
+        let logged = try #require(stored.first)
+        #expect(abs(logged.timestamp.timeIntervalSince(picked)) < 60)
+    }
+
+    @Test("a picked time is never in the future, and 23:50 after midnight is yesterday")
+    @MainActor
+    func pickedTimeResolution() throws {
+        let calendar = Calendar.current
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 0, minute: 10)))
+        let earlier = now.addingTimeInterval(-5 * 60)
+        #expect(TreatmentModalView.takenAt(picked: earlier, now: now) == earlier)
+
+        let lateEvening = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 23, minute: 50)))
+        #expect(TreatmentModalView.takenAt(picked: lateEvening, now: now) == now.addingTimeInterval(-20 * 60))
+
+        #expect(TreatmentModalView.takenAt(picked: now.addingTimeInterval(60 * 60), now: now) == now)
+    }
+
     @Test("a countdown counts as running only while a cycle is active and not expired (DMNC-1565)")
     func runningCountdown() {
         var state: DirectState = makeState()

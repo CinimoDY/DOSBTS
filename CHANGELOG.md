@@ -14,6 +14,7 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 - Readings older than two hours now say how many hours or days old they are, instead of a long count of minutes
 
 ### Fixed
+- Low-glucose prompt: the time you pick under "When did you take this?" is now kept when you tap Confirm, shown as "Taken at", and used as the time of the logged food. It was dropped and the food was logged as eaten just now
 - Missed-bolus reminder: holding a favourite again to log several servings now counts the full carbs. A 3g biscuit logged as 15× was still treated as 3g, so no reminder came — DMNC-1566
 - VoiceOver now names the alarm limit buttons and sliders, the day arrows in the Digest and the Log, and the button that ends a treatment countdown
 - Declining Apple Health access no longer reports that calendar access was declined

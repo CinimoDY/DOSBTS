@@ -13,8 +13,8 @@ func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
     return { state, action, _ in
         switch action {
         case .logHypoTreatment(favorite: let favorite, alarmFiredAt: let alarmFiredAt, overrideTimestamp: let overrideTimestamp, mealEntryId: let mealEntryId):
-            let mealEntry = favorite.toMealEntry(id: mealEntryId)
             let treatmentLoggedAt = overrideTimestamp ?? Date()
+            let mealEntry = favorite.toMealEntry(id: mealEntryId, timestamp: treatmentLoggedAt)
 
             let treatmentEvent = TreatmentEvent(
                 mealEntryId: mealEntry.id,
