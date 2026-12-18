@@ -53,6 +53,12 @@ enum MissedBolusDetector {
         guard !treatmentCycleActive else { return false }
         guard !isHypoTreatmentMeal else { return false }
         guard !nudgedMealIds.contains(meal.id) else { return false }
+        return needsBolus(meal: meal, deliveries: deliveries, now: now)
+    }
+
+    /// True when the meal has enough carbs and no bolus logged near it. An edit
+    /// that makes this false also cancels a nudge that is already pending.
+    static func needsBolus(meal: MealEntry, deliveries: [InsulinDelivery], now: Date) -> Bool {
         guard (meal.carbsGrams ?? 0) >= carbsThresholdGrams else { return false }
 
         let pairedUnits = deliveries

@@ -191,6 +191,12 @@ struct MissedBolusEditTests {
         #expect(shouldNudge(meal: meal, nudgedMealIds: [meal.id]) == false)
     }
 
+    @Test("undoing a count back to a small snack no longer needs a bolus")
+    func countUndone() {
+        #expect(MissedBolusDetector.needsBolus(meal: makeMeal(carbs: 45), deliveries: [], now: baseMealTime))
+        #expect(!MissedBolusDetector.needsBolus(meal: makeMeal(carbs: 3), deliveries: [], now: baseMealTime))
+    }
+
     @Test("correcting an old entry is not checked")
     func oldEntryIgnored() {
         let meal = makeMeal(carbs: 45)

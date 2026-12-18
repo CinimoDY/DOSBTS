@@ -67,7 +67,7 @@ struct GlucoseStatusBarModel: Equatable {
 
     /// R8 routing: filtered entry during a cycle, normal sheet otherwise.
     var mealSheet: ActiveSheet {
-        mealRoutesToHypoFiltered ? .filteredFoodEntry : .meal
+        mealRoutesToHypoFiltered ? .filteredFoodEntry(takenAt: nil) : .meal
     }
 }
 

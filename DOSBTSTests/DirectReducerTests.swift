@@ -202,21 +202,39 @@ struct TreatmentCycleTests {
         #expect(TreatmentModalView.takenAt(picked: lateEvening, now: now) == now.addingTimeInterval(-20 * 60))
 
         #expect(TreatmentModalView.takenAt(picked: now.addingTimeInterval(60 * 60), now: now) == now)
+
+        // Prompt opened before midnight: the wheel still carries yesterday's date.
+        let staleDate = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 0, minute: 1)))
+        #expect(TreatmentModalView.takenAt(picked: staleDate, now: now) == now.addingTimeInterval(-9 * 60))
     }
 
     @Test("a countdown counts as running only while a cycle is active and not expired (DMNC-1565)")
     func runningCountdown() {
         var state: DirectState = makeState()
         let now = Date()
-        #expect(!state.hasRunningTreatmentCountdown(at: now))
+        #expect(state.runningTreatmentExpiry(at: now) == nil)
 
         reduce(&state, .startTreatmentCycle)
-        #expect(state.hasRunningTreatmentCountdown(at: now))
+        #expect(state.runningTreatmentExpiry(at: now) == state.treatmentCycleCountdownExpiry)
 
         // Still low at the recheck: the countdown is over, so undoing the next
         // treatment must end the cycle instead of muting the low alarm.
         state.treatmentCycleCountdownExpiry = now.addingTimeInterval(-1)
-        #expect(!state.hasRunningTreatmentCountdown(at: now))
+        #expect(state.runningTreatmentExpiry(at: now) == nil)
+    }
+
+    @Test("undoing a second treatment puts the first countdown and alarm mute back")
+    func resumeEarlierCountdown() {
+        var state: DirectState = makeState()
+        reduce(&state, .startTreatmentCycle)
+        let loggedAt = Date().addingTimeInterval(-14 * 60)
+        let expiry = Date().addingTimeInterval(60)
+
+        reduce(&state, .resumeTreatmentCycle(loggedAt: loggedAt, expiry: expiry))
+        #expect(state.treatmentCycleActive)
+        #expect(state.treatmentLoggedAt == loggedAt)
+        #expect(state.treatmentCycleCountdownExpiry == expiry)
+        #expect(state.treatmentCycleSnoozeUntil == expiry)
     }
 }
 

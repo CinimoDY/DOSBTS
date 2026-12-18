@@ -251,11 +251,11 @@ private func promptCurrency(
 }
 
 extension DirectState {
-    /// True while a treatment's countdown has not expired yet. Undoing a later
-    /// treatment must not end the cycle in that case (DMNC-1565).
-    func hasRunningTreatmentCountdown(at now: Date) -> Bool {
-        guard treatmentCycleActive, let expiry = treatmentCycleCountdownExpiry else { return false }
-        return expiry > now
+    /// When the running treatment countdown ends, nil if none is running.
+    /// Undoing a later treatment goes back to this one (DMNC-1565).
+    func runningTreatmentExpiry(at now: Date) -> Date? {
+        guard treatmentCycleActive, let expiry = treatmentCycleCountdownExpiry, expiry > now else { return nil }
+        return expiry
     }
 
     /// Single source for the treatment-prompt currency check (DMNC-1560):

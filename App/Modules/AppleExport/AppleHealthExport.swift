@@ -90,7 +90,8 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
             
             service.value.deleteInsulinDelivery(insulinDelivery: insulinDelivery)
             
-        case .updateInsulinDelivery(insulinDelivery: let insulinDelivery):
+        case .updateInsulinDelivery(insulinDelivery: let insulinDelivery),
+             .restoreInsulinDelivery(insulinDelivery: let insulinDelivery):
             guard state.appleHealthExport else {
                 break
             }
@@ -133,6 +134,21 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
             }
 
             service.value.deleteMealNutrition(meal: mealEntry)
+
+        // Undo of a swipe-delete: the delete removed the sample, so put it back.
+        case .restoreBloodGlucose(glucose: let glucose):
+            guard state.appleHealthExport, service.value.healthStoreAvailable else {
+                break
+            }
+
+            service.value.addGlucose(glucoseValues: [glucose])
+
+        case .restoreSensorGlucose(glucose: let glucose):
+            guard state.appleHealthExport, service.value.healthStoreAvailable else {
+                break
+            }
+
+            service.value.addGlucose(glucoseValues: [glucose])
 
         case .addSensorGlucose(glucoseValues: let glucoseValues):
             guard state.appleHealthExport else {
@@ -471,10 +487,11 @@ private class AppleHealthExportService {
                                                                                                    allowedValues: [insulinDelivery.id.uuidString])) { success, numberDeleted, error in
                 if !success {
                     DirectLog.info("Guard: Deleting insulin data in apple health store failed, error: \(error?.localizedDescription)")
-                    return
+                } else {
+                    DirectLog.info("Deleted \(numberDeleted) insulin delivery records from HealthKit")
                 }
-                
-                DirectLog.info("Deleted \(numberDeleted) insulin delivery records from HealthKit")
+
+                // Also after a failure: a dose that was never exported must still be added.
                 completion()
             }
         }
