@@ -220,7 +220,8 @@ private class AppleHealthImportService {
 
     private func fetchNutritionSamples(dateRange: DateInterval, ownBundleID: String, excludedSources: Set<String> = []) async throws -> [MealEntry] {
         let carbType = HKQuantityType(.dietaryCarbohydrates)
-        let predicate = HKQuery.predicateForSamples(withStart: dateRange.start, end: dateRange.end)
+        // Wider by the fuzzy match, so a second app's copy of a meal at the edge is seen with it.
+        let predicate = HKQuery.predicateForSamples(withStart: dateRange.start.addingTimeInterval(-300), end: dateRange.end.addingTimeInterval(300))
 
         let descriptor = HKSampleQueryDescriptor(
             predicates: [.quantitySample(type: carbType, predicate: predicate)],
@@ -239,7 +240,7 @@ private class AppleHealthImportService {
         // From the database: `state.mealEntryValues` is still empty on a cold launch.
         // The margin covers the fuzzy match at the edges of the range.
         let existingMeals = try await DataStore.shared.getMealEntries(
-            in: DateInterval(start: dateRange.start.addingTimeInterval(-300), end: dateRange.end.addingTimeInterval(300)),
+            in: DateInterval(start: dateRange.start.addingTimeInterval(-600), end: dateRange.end.addingTimeInterval(600)),
             orWithIDs: externalSamples.map(\.uuid)
         )
 
@@ -389,6 +390,9 @@ extension HealthCarbs {
 func newImportedMeals(from samples: [HealthCarbs], existingMeals: [MealEntry]) -> [MealEntry] {
     let existingIDs = Set(existingMeals.map { $0.id.uuidString })
 
+    // Stored samples as Health has them: the meal may have been edited since, and a second
+    // app's copy would no longer match it.
+    let stored = samples.filter { existingIDs.contains($0.uuid.uuidString) }
     var accepted: [HealthCarbs] = []
     for sample in samples {
         if existingIDs.contains(sample.uuid.uuidString) { continue }
@@ -398,7 +402,7 @@ func newImportedMeals(from samples: [HealthCarbs], existingMeals: [MealEntry]) -
         if existingMeals.contains(where: { sample.matches(date: $0.timestamp, grams: $0.carbsGrams) }) { continue }
 
         // Two apps often both report one meal. Two alike from one app are two servings.
-        if accepted.contains(where: { $0.sourceID != sample.sourceID && sample.matches(date: $0.date, grams: $0.grams) }) { continue }
+        if (stored + accepted).contains(where: { $0.sourceID != sample.sourceID && sample.matches(date: $0.date, grams: $0.grams) }) { continue }
 
         accepted.append(sample)
     }

@@ -77,7 +77,7 @@ func treatmentCycleMiddleware(notifications: RecheckNotifications = .live) -> Mi
             // The "Trending Low" alert has been acted on (DMNC-1560).
             DirectNotifications.shared.removeNotification(identifier: predictiveLowNotificationIdentifier)
 
-            DirectLog.info("Treatment cycle: logged treatment '\(favorite.mealDescription)'")
+            DirectLog.info("Treatment cycle: logged treatment")
 
             // Cross-middleware: .addMealEntry also handled by mealEntryStoreMiddleware and favoriteFoodStoreMiddleware
             return Publishers.Merge3(

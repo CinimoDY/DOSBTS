@@ -73,8 +73,14 @@ private func logMiddleware(service: SendService) -> Middleware<DirectState, Dire
         case .analyzeFoodItem, .setFoodItemAnalysisResult, .setFoodItemAnalysisError:
             break
 
-        // Health data in bulk.
-        case .setUsualRange, .setLabSweeps:
+        // Privacy: meals and insulin doses, and health data in bulk.
+        case .updateMealEntry, .deleteMealEntry, .setMealEntryValues, .setRecentMealEntries,
+             .addFavoriteFoodValues, .updateFavoriteFood, .deleteFavoriteFood, .setFavoriteFoodValues, .logFavoriteFood, .reorderFavoriteFoods,
+             .setScoredPersonalFoods,
+             .logHypoTreatment, .addTreatmentEvent,
+             .addInsulinDelivery, .updateInsulinDelivery, .deleteInsulinDelivery, .restoreInsulinDelivery,
+             .setInsulinDeliveryValues, .setIOBDeliveries,
+             .setDailyDigest, .setDailyDigestEvents, .setRatioEvidence, .setLabWindow, .setUsualRange, .setLabSweeps:
             break
 
         case .startup:

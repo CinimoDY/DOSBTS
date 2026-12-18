@@ -180,15 +180,27 @@ func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>) -> Mid
 
 /// For a dose logged outside the store (Siri): puts the shared IOB into the running
 /// activities and leaves everything else in them as it was.
+@MainActor
 func refreshLiveActivityIOB() async {
-    for activity in Activity<SensorGlucoseActivityAttributes>.activities {
-        await activity.update(activity.content.state.withIOB(UserDefaults.shared.sharedIOBDoses?.iob(at: Date())).activityContent)
+    // After any update under way, or the glucose copied here could replace a newer one.
+    let previous = ActivityGlucoseService.lastUpdate
+    let update = Task {
+        await previous?.value
+
+        for activity in Activity<SensorGlucoseActivityAttributes>.activities {
+            await activity.update(activity.content.state.withIOB(UserDefaults.shared.sharedIOBDoses?.iob(at: Date())).activityContent)
+        }
     }
+    ActivityGlucoseService.lastUpdate = update
+    await update.value
 }
 
 // MARK: - ActivityGlucoseService
 
 class ActivityGlucoseService {
+    /// The end of the line of updates, shared with `refreshLiveActivityIOB`. Main thread only.
+    static var lastUpdate: Task<Void, Never>?
+
     // MARK: Lifecycle
 
     init() {
@@ -259,8 +271,8 @@ class ActivityGlucoseService {
 
         // In order, and from the values at that time: an update without the IOB must not
         // land after the one that brings it back.
-        let previous = lastUpdate
-        lastUpdate = Task {
+        let previous = Self.lastUpdate
+        Self.lastUpdate = Task {
             await previous?.value
 
             let updatedStatus = getStatus(alarmLow: alarmLow, alarmHigh: alarmHigh, sensorState: sensorState, connectionState: connectionState, glucose: glucose, glucoseUnit: glucoseUnit, profile: profile)
@@ -288,7 +300,6 @@ class ActivityGlucoseService {
     private var activityStart: Date?
     private var activityRestart: Date?
     private var activityStop: Date?
-    private var lastUpdate: Task<Void, Never>?
 
     private func getStatus() -> SensorGlucoseActivityAttributes.GlucoseStatus {
         return SensorGlucoseActivityAttributes.GlucoseStatus(alarmLow: 0, alarmHigh: 0)

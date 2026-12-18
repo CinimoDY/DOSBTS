@@ -78,7 +78,7 @@ private extension DataStore {
 
                     let readings = try SensorGlucose
                         .filter(Column(SensorGlucose.Columns.timestamp.name) >= day.addingTimeInterval(-ResponseKernel.mealLeadSeconds))
-                        .filter(Column(SensorGlucose.Columns.timestamp.name) <= endOfDay.addingTimeInterval(ResponseKernel.mealLagSeconds))
+                        .filter(Column(SensorGlucose.Columns.timestamp.name) <= endOfDay.addingTimeInterval(ResponseKernel.mealLagSeconds + FoodDay.lastReadingGrace))
                         .order(Column(SensorGlucose.Columns.timestamp.name))
                         .fetchAll(db)
 

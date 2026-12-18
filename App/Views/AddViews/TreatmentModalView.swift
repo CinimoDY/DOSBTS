@@ -102,10 +102,6 @@ struct TreatmentModalView: View {
                 store.dispatch(.dismissTreatmentCycle)
             }
         }
-        .onChange(of: store.state.treatmentCycleActive) { _, isActive in
-            // Glucose is back up and the cycle has ended: "STILL LOW" is no longer true.
-            if isRecheckMode, !isActive { dismiss() }
-        }
         .onChange(of: store.state.latestSensorGlucose) { _, newValue in
             // DMNC-1560: an open prompt closes itself once a new reading shows
             // actual recovery — at/above alarmLow for a low, at/above the

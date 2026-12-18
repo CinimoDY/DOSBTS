@@ -125,7 +125,7 @@ struct FoodDayView: View {
         case .measured:
             rise = "glucose did not rise within 2 hours"
         case .inProgress:
-            rise = "2 hours not over yet"
+            rise = "rise not known yet"
         case .noReadings:
             rise = "not enough glucose readings"
         }

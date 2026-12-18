@@ -91,6 +91,11 @@ struct RootSheetContent: View {
                 recheckGlucoseValue: glucoseValue
             )
             .environmentObject(store)
+            .onChange(of: store.state.treatmentCycleActive) { _, isActive in
+                // Glucose is back up and the cycle has ended: "STILL LOW" is no longer true.
+                // Checked by id, so it never closes a sheet that has taken this one's place.
+                if !isActive, sheets.activeSheet?.id == sheet.id { sheets.dismiss() }
+            }
 
         case .entryGroupReadOverlay(let group):
             EntryGroupListOverlay(

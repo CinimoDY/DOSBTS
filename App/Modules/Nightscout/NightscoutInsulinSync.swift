@@ -87,7 +87,12 @@ final class NightscoutInsulinSync {
             }
 
             for copy in copies where copy._id != kept._id {
-                try await self.deleteCopy(copy, of: delivery, keeping: kept, from: server)
+                // One by one: a copy that has to stay must not keep the others.
+                do {
+                    try await self.deleteCopy(copy, of: delivery, keeping: kept, from: server)
+                } catch {
+                    self.logError("Nightscout: removing an old copy of an insulin dose failed: \(error)")
+                }
             }
         }
     }
@@ -160,8 +165,12 @@ final class NightscoutInsulinSync {
 
         // A GET and a DELETE select alike, so look first what this would remove.
         let selected = try await fetch(query, from: server).map(\._id)
-        guard selected.contains(copy._id), !selected.contains(kept._id) else {
+        guard !selected.contains(kept._id) else {
             throw RequestError("old copy of an edited insulin dose cannot be told apart, kept")
+        }
+        // Gone with another copy of the same time and type.
+        guard selected.contains(copy._id) else {
+            return
         }
 
         do {

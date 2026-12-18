@@ -162,6 +162,17 @@ struct AppleHealthMealTests {
         #expect(newImportedMeals(from: [sample(carbs: 15), sample(carbs: 15, from: "Scale", minutes: 30)], existingMeals: []).count == 2)
     }
 
+    @Test("a second app's copy stays out after the imported meal was edited")
+    func twoSourcesAfterEdit() throws {
+        let samples = [sample(carbs: 30, from: "Scale"), sample(carbs: 30)]
+        let imported = try #require(newImportedMeals(from: samples, existingMeals: []).first)
+        let edited = MealEntry(id: imported.id, timestamp: time.addingTimeInterval(3600), mealDescription: "Lunch", carbsGrams: 55, isImported: true)
+        #expect(newImportedMeals(from: samples, existingMeals: [edited]).isEmpty)
+        #expect(newImportedMeals(from: samples.reversed(), existingMeals: [edited]).isEmpty)
+        // A second serving from the same app is still new.
+        #expect(newImportedMeals(from: samples + [sample(carbs: 30, from: "Scale")], existingMeals: [edited]).isEmpty == false)
+    }
+
     @Test("a logged meal is exported, an imported one never is")
     func importedMealsAreNotExported() throws {
         let logged = MealEntry(timestamp: time, mealDescription: "Toast", carbsGrams: 30, calories: 150)
@@ -427,6 +438,18 @@ struct NightscoutInsulinSyncTests {
             try doc(original, id: "00000000000000000000000a"),
             try doc(edited(units: 4), id: "00000000000000000000000b"),
             try doc(edited(units: 5, minutes: 60), id: "00000000000000000000000c")
+        ])
+        await sync.replace(edited(), on: server).value
+        expectOnly(edited())
+    }
+
+    @Test("two leftovers at the same old time do not keep a third one alive", arguments: FakeNightscout.Version.allCases)
+    fileprivate func leftoversSharingATime(version: FakeNightscout.Version) async throws {
+        FakeNightscout.reset(version, docs: [
+            try doc(original, id: "00000000000000000000000a"),
+            try doc(edited(units: 5, minutes: 60), id: "00000000000000000000000b"),
+            try doc(edited(units: 6, minutes: 60), id: "00000000000000000000000c"),
+            try doc(edited(units: 7, minutes: 90), id: "00000000000000000000000d")
         ])
         await sync.replace(edited(), on: server).value
         expectOnly(edited())
