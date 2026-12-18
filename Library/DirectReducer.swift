@@ -44,6 +44,14 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.latestSensorGlucose = glucoseValues.last
         state.connectionError = nil
         state.connectionErrorTimestamp = nil
+        // If the clock was set back, the mute must still end within one wait from now.
+        if state.treatmentCycleActive, let expiry = state.treatmentCycleCountdownExpiry {
+            let latestExpiry = treatmentRecheckExpiry(eatenAt: nil, now: Date(), waitMinutes: state.hypoTreatmentWaitMinutes)
+            if expiry > latestExpiry {
+                state.treatmentCycleCountdownExpiry = latestExpiry
+                state.treatmentCycleSnoozeUntil = latestExpiry
+            }
+        }
         
     case .addSensorError(errorValues: let errorValues):
         state.latestSensorError = errorValues.last
@@ -422,7 +430,12 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         }
 
     case .logHypoTreatment(favorite: _, alarmFiredAt: _, overrideTimestamp: let overrideTimestamp, mealEntryId: _):
-        state.treatmentLoggedAt = overrideTimestamp ?? Date()
+        // While a cycle is active the wait counts from the food eaten last: an earlier
+        // one added afterwards must not cut the later food's wait short.
+        let now = Date()
+        let eatenAt = min(overrideTimestamp ?? now, now)
+        let runningSince = state.treatmentCycleActive ? state.treatmentLoggedAt : nil
+        state.treatmentLoggedAt = max(eatenAt, runningSince ?? eatenAt)
         state.showTreatmentPrompt = false
         state.recheckDispatched = false
         // Clear stale countdown expiry to prevent race: next addSensorGlucose arriving before
@@ -432,7 +445,12 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .startTreatmentCycle:
         state.treatmentCycleActive = true
         state.recheckDispatched = false
-        state.treatmentCycleCountdownExpiry = Date().addingTimeInterval(Double(state.hypoTreatmentWaitMinutes * 60))
+        // treatmentLoggedAt was set by .logHypoTreatment: the time the user last ate.
+        state.treatmentCycleCountdownExpiry = treatmentRecheckExpiry(
+            eatenAt: state.treatmentLoggedAt,
+            now: Date(),
+            waitMinutes: state.hypoTreatmentWaitMinutes
+        )
         state.treatmentCycleSnoozeUntil = state.treatmentCycleCountdownExpiry
 
     case .resumeTreatmentCycle(loggedAt: let loggedAt, expiry: let expiry):
@@ -535,7 +553,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
             state.selectedReportType = .glucose
         }
 
-    // MARK: LAB: SWEEP (DMNC-1503)
+    // MARK: Meal sweep (DMNC-1503)
     case .setLabSweeps(evidence: let evidence):
         state.labSweeps = evidence
 
@@ -603,6 +621,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         }
         state.labWindow = snapshot
 
+    // MARK: Hypo Recap
+    case .setHypoLows(lows: let lows):
+        state.hypoLows = lows
+
     // MARK: Ratio Lab
     case .setRatioEvidence(evidence: let evidence):
         state.ratioEvidence = evidence
@@ -610,19 +632,17 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setConfirmedICR(icr: let icr):
         state.confirmedICR = icr
 
-    // MARK: Chart Lab — LAB: PATTERNS (DMNC-1503)
-    case .setLabPatterns(evidence: let evidence):
-        // A window the user has moved on from is not evidence. Two loads can be
-        // in flight at once (the tab's `onAppear` and a day-chip change, or an
-        // app-active re-trigger), and `Store.dispatch` never cancels in-flight
-        // publishers — so the answer to the OLD question can land last. The
-        // evidence carries the window it answered, exactly as `MealHistoryResults`
-        // carries its query; anything that does not match the live window is
-        // dropped rather than trusted to arrive in order.
-        if let evidence, evidence.days != LabPatternEvidence.cappedDays(state.statisticsDays) {
-            break
+    // MARK: Usual range band
+    case .setShowUsualRange(enabled: let enabled):
+        state.showUsualRange = enabled
+        if !enabled {
+            state.usualRange = nil
         }
-        state.labPatterns = evidence
+
+    case .setUsualRange(evidence: let evidence):
+        // A read that was still running when the band was switched off.
+        guard state.showUsualRange else { break }
+        state.usualRange = evidence
 
     // MARK: Meal Impact
     case .setScoredMealEntryIds(scoredMealEntryIds: let ids):
@@ -652,6 +672,12 @@ func directReducer(state: inout DirectState, action: DirectAction) {
 
     case .setDailyDigestEvents(events: let events):
         state.dailyDigestEvents = events
+
+    case .setDigestFood(food: let food, events: let events):
+        state.digestFood = food
+        if let events {
+            state.dailyDigestEvents = events
+        }
 
     case .setAIConsentDailyDigestV2(enabled: let enabled):
         state.aiConsentDailyDigestV2 = enabled

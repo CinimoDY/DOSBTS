@@ -158,7 +158,6 @@ private class AppleHealthImportService {
         isSyncing = true
 
         let dateRange = dateInterval(for: state)
-        let existingMeals = state.mealEntryValues
         let existingExercises = state.exerciseEntryValues
         let ownBundleID = Bundle.main.bundleIdentifier ?? ""
         let date = state.selectedDate ?? Date()
@@ -172,7 +171,7 @@ private class AppleHealthImportService {
 
             // Nutrition sync
             do {
-                let meals = try await fetchNutritionSamples(dateRange: dateRange, existingMeals: existingMeals, ownBundleID: ownBundleID, excludedSources: excludedSources)
+                let meals = try await fetchNutritionSamples(dateRange: dateRange, ownBundleID: ownBundleID, excludedSources: excludedSources)
                 if !meals.isEmpty {
                     publisher.send(.addMealEntry(mealEntryValues: meals))
                 }
@@ -219,9 +218,10 @@ private class AppleHealthImportService {
 
     // MARK: - Private: Nutrition Fetch
 
-    private func fetchNutritionSamples(dateRange: DateInterval, existingMeals: [MealEntry], ownBundleID: String, excludedSources: Set<String> = []) async throws -> [MealEntry] {
+    private func fetchNutritionSamples(dateRange: DateInterval, ownBundleID: String, excludedSources: Set<String> = []) async throws -> [MealEntry] {
         let carbType = HKQuantityType(.dietaryCarbohydrates)
-        let predicate = HKQuery.predicateForSamples(withStart: dateRange.start, end: dateRange.end)
+        // Wider by the fuzzy match, so a second app's copy of a meal at the edge is seen with it.
+        let predicate = HKQuery.predicateForSamples(withStart: dateRange.start.addingTimeInterval(-300), end: dateRange.end.addingTimeInterval(300))
 
         let descriptor = HKSampleQueryDescriptor(
             predicates: [.quantitySample(type: carbType, predicate: predicate)],
@@ -235,38 +235,16 @@ private class AppleHealthImportService {
                 && !excludedSources.contains(sample.sourceRevision.source.name)
         }
 
-        // Build set of existing sync IDs for dedup
-        let existingIDs = Set(existingMeals.map { $0.id.uuidString })
+        guard !externalSamples.isEmpty else { return [] }
 
-        var meals: [MealEntry] = []
-        for sample in externalSamples {
-            // Skip if we already have this sample via sync identifier
-            if let syncID = sample.metadata?[HKMetadataKeySyncIdentifier] as? String,
-               existingIDs.contains(syncID) {
-                continue
-            }
+        // From the database: `state.mealEntryValues` is still empty on a cold launch.
+        // The margin covers the fuzzy match at the edges of the range.
+        let existingMeals = try await DataStore.shared.getMealEntries(
+            in: DateInterval(start: dateRange.start.addingTimeInterval(-600), end: dateRange.end.addingTimeInterval(600)),
+            orWithIDs: externalSamples.map(\.uuid)
+        )
 
-            let carbs = sample.quantity.doubleValue(for: .gram())
-
-            // Skip if timestamp + carbs fuzzy match with existing entry (within 5 minutes)
-            let sampleDate = sample.startDate
-            let isDuplicate = existingMeals.contains { existing in
-                abs(existing.timestamp.timeIntervalSince(sampleDate)) < 300
-                    && existing.carbsGrams != nil
-                    && abs(existing.carbsGrams! - carbs) < 0.1
-            }
-            if isDuplicate { continue }
-
-            let sourceName = sample.sourceRevision.source.name
-
-            meals.append(MealEntry(
-                timestamp: sample.startDate,
-                mealDescription: sourceName,
-                carbsGrams: carbs
-            ))
-        }
-
-        return meals
+        return newImportedMeals(from: externalSamples.map(HealthCarbs.init), existingMeals: existingMeals)
     }
 
     // MARK: - Private: Exercise Fetch
@@ -373,6 +351,64 @@ private class AppleHealthImportService {
             let start = end.addingTimeInterval(-Double(DirectConfig.lastChartHours) * 3600)
             return DateInterval(start: start, end: end)
         }
+    }
+}
+
+// MARK: - Imported meals
+
+/// What an import needs from a carb sample. A struct because the source of an
+/// `HKQuantitySample` cannot be set, so tests could not tell two apps apart.
+struct HealthCarbs {
+    let uuid: UUID
+    let syncIdentifier: String?
+    let sourceID: String
+    let sourceName: String
+    let date: Date
+    let grams: Double
+
+    /// The same food as far as Health can tell: within 5 minutes and 0.1 g.
+    func matches(date otherDate: Date, grams otherGrams: Double?) -> Bool {
+        guard let otherGrams else { return false }
+        return abs(otherDate.timeIntervalSince(date)) < 300 && abs(otherGrams - grams) < 0.1
+    }
+}
+
+extension HealthCarbs {
+    init(_ sample: HKQuantitySample) {
+        uuid = sample.uuid
+        syncIdentifier = sample.metadata?[HKMetadataKeySyncIdentifier] as? String
+        sourceID = sample.sourceRevision.source.bundleIdentifier
+        sourceName = sample.sourceRevision.source.name
+        date = sample.startDate
+        grams = sample.quantity.doubleValue(for: .gram())
+    }
+}
+
+/// Turns carb samples from other apps into meals, skipping those already stored.
+/// The meal takes the sample's UUID, so an imported meal is still recognised after
+/// the user changes its carbs or time.
+func newImportedMeals(from samples: [HealthCarbs], existingMeals: [MealEntry]) -> [MealEntry] {
+    let existingIDs = Set(existingMeals.map { $0.id.uuidString })
+
+    // Stored samples as Health has them: the meal may have been edited since, and a second
+    // app's copy would no longer match it.
+    let stored = samples.filter { existingIDs.contains($0.uuid.uuidString) }
+    var accepted: [HealthCarbs] = []
+    for sample in samples {
+        if existingIDs.contains(sample.uuid.uuidString) { continue }
+
+        if let syncID = sample.syncIdentifier, existingIDs.contains(syncID) { continue }
+
+        if existingMeals.contains(where: { sample.matches(date: $0.timestamp, grams: $0.carbsGrams) }) { continue }
+
+        // Two apps often both report one meal. Two alike from one app are two servings.
+        if (stored + accepted).contains(where: { $0.sourceID != sample.sourceID && sample.matches(date: $0.date, grams: $0.grams) }) { continue }
+
+        accepted.append(sample)
+    }
+
+    return accepted.map {
+        MealEntry(id: $0.uuid, timestamp: $0.date, mealDescription: $0.sourceName, carbsGrams: $0.grams, isImported: true)
     }
 }
 

@@ -82,6 +82,7 @@ private enum Keys: String {
     case showMissedBolusNudge = "libre-direct.settings.show-missed-bolus-nudge"
     case showHeartRateOverlay = "libre-direct.settings.show-heart-rate-overlay"
     case showChartLab = "libre-direct.settings.show-chart-lab"
+    case showUsualRange = "libre-direct.settings.show-usual-range"
     case markerLanePosition = "libre-direct.settings.marker-lane-position"
     case bolusInsulinPreset = "libre-direct.settings.bolus-insulin-preset"
     case basalDIAMinutes = "libre-direct.settings.basal-dia-minutes"
@@ -118,7 +119,8 @@ private enum Keys: String {
 
     // Widget shared data (App Group)
     case sharedTIR = "glucosedirect--tir"
-    case sharedIOB = "glucosedirect--iob"
+    case sharedIOBDoses = "glucosedirect--iob-doses"
+    case unloadedDoses = "glucosedirect--unloaded-doses"
     case sharedLastMealDescription = "glucosedirect--last-meal-description"
     case sharedLastMealCarbs = "glucosedirect--last-meal-carbs"
     case sharedLastMealTimestamp = "glucosedirect--last-meal-timestamp"
@@ -615,16 +617,25 @@ extension UserDefaults {
         }
     }
 
-    var sharedIOB: Double? {
+    var sharedIOBDoses: SharedIOBDoses? {
         get {
-            return object(forKey: Keys.sharedIOB.rawValue) as? Double
+            return getObject(forKey: Keys.sharedIOBDoses.rawValue)
         }
         set {
             if let newValue = newValue {
-                set(newValue, forKey: Keys.sharedIOB.rawValue)
+                setObject(newValue, forKey: Keys.sharedIOBDoses.rawValue)
             } else {
-                removeObject(forKey: Keys.sharedIOB.rawValue)
+                removeObject(forKey: Keys.sharedIOBDoses.rawValue)
             }
+        }
+    }
+
+    var unloadedDoses: [InsulinDelivery] {
+        get {
+            return getObject(forKey: Keys.unloadedDoses.rawValue) ?? []
+        }
+        set {
+            setObject(newValue, forKey: Keys.unloadedDoses.rawValue)
         }
     }
 
@@ -1130,6 +1141,11 @@ extension UserDefaults {
             return false
         }
         set { set(newValue, forKey: Keys.showChartLab.rawValue) }
+    }
+
+    var showUsualRange: Bool {
+        get { bool(forKey: Keys.showUsualRange.rawValue) }
+        set { set(newValue, forKey: Keys.showUsualRange.rawValue) }
     }
 
     var markerLanePosition: MarkerLanePosition {

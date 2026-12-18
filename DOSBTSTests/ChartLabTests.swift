@@ -3,7 +3,7 @@
 //  DOSBTSTests
 //
 //  Chart Lab P0 (DMNC-1504 / DMNC-1500): the lab gate, the lab report types,
-//  the overlay seam P1–P5 fill, and the pure series builder behind
+//  the overlay seam the tabs fill, and the pure series builder behind
 //  `LabChartView`. Everything here is pure — no view instantiation, no GRDB.
 //
 
@@ -47,8 +47,8 @@ struct ChartLabReducerTests {
     func offResetsLabSelection() {
         var state: DirectState = makeState()
         reduce(&state, .setShowChartLab(enabled: true))
-        reduce(&state, .setSelectedReportType(reportType: .labMeals))
-        #expect(state.selectedReportType == .labMeals)
+        reduce(&state, .setSelectedReportType(reportType: .labNight))
+        #expect(state.selectedReportType == .labNight)
 
         reduce(&state, .setShowChartLab(enabled: false))
         #expect(state.selectedReportType == .glucose)
@@ -80,54 +80,37 @@ struct ChartLabReportTypeTests {
         #expect(ReportType.visible(labEnabled: false) == [.glucose, .timeInRange, .statistics])
     }
 
-    @Test("the lab tabs follow the three shipping tabs, in order")
+    @Test("NIGHT follows the three shipping tabs")
     func visibleWithLabOn() {
         let visible = ReportType.visible(labEnabled: true)
-        #expect(visible.prefix(3) == [.glucose, .timeInRange, .statistics])
-        #expect(Array(visible.suffix(4)) == [.labMeals, .labNight, .labSweep, .labPatterns])
-        #expect(visible.count == 7)
+        #expect(visible == [.glucose, .timeInRange, .statistics, .labNight])
     }
 
     @Test("lab raw values are stable persistence keys")
     func rawValuesRoundTrip() {
-        #expect(ReportType(rawValue: "labMeals") == .labMeals)
         #expect(ReportType(rawValue: "labNight") == .labNight)
-        #expect(ReportType(rawValue: "labSweep") == .labSweep)
-        #expect(ReportType(rawValue: "labPatterns") == .labPatterns)
-        #expect(ReportType.labMeals.rawValue == "labMeals")
         #expect(ReportType.labNight.rawValue == "labNight")
-        #expect(ReportType.labSweep.rawValue == "labSweep")
-        #expect(ReportType.labPatterns.rawValue == "labPatterns")
     }
 
-    @Test("isLab marks exactly the four experimental tabs")
+    @Test("isLab marks exactly the experimental tabs")
     func isLabPerCase() {
         #expect(ReportType.glucose.isLab == false)
         #expect(ReportType.timeInRange.isLab == false)
         #expect(ReportType.statistics.isLab == false)
-        #expect(ReportType.labMeals.isLab == true)
         #expect(ReportType.labNight.isLab == true)
-        #expect(ReportType.labSweep.isLab == true)
-        #expect(ReportType.labPatterns.isLab == true)
     }
 
     @Test("usesDayWindow picks the day chips for the aggregate tabs only")
     func usesDayWindowPerCase() {
         #expect(ReportType.glucose.usesDayWindow == false)
-        #expect(ReportType.labMeals.usesDayWindow == false)
         #expect(ReportType.labNight.usesDayWindow == false)
         #expect(ReportType.timeInRange.usesDayWindow == true)
         #expect(ReportType.statistics.usesDayWindow == true)
-        #expect(ReportType.labSweep.usesDayWindow == true)
-        #expect(ReportType.labPatterns.usesDayWindow == true)
     }
 
     @Test("labels are the on-screen tab text")
     func labels() {
-        #expect(ReportType.labMeals.label == "LAB: MEALS")
         #expect(ReportType.labNight.label == "LAB: NIGHT")
-        #expect(ReportType.labSweep.label == "LAB: SWEEP")
-        #expect(ReportType.labPatterns.label == "LAB: PATTERNS")
     }
 }
 
@@ -142,21 +125,10 @@ struct ChartLabOverlayTests {
         #expect(ReportType.statistics.labOverlays.isEmpty)
     }
 
-    @Test("LAB: SWEEP layers nothing on the lab chart (it draws its own surface)")
-    func sweepHasNoOverlays() {
-        #expect(ReportType.labSweep.labOverlays.isEmpty)
-    }
-
-    @Test("LAB: MEALS claims the meal-shaped overlays")
-    func mealsClaimsMealOverlays() {
-        #expect(ReportType.labMeals.labOverlays.contains(.carbSizedMeals))
-        #expect(ReportType.labMeals.labOverlays.contains(.mealResponseRibbons))
-    }
-
     // `LabOverlayMarks.marks(for:series:yMax:)` switches exhaustively, so the
     // compiler already guarantees every case has an arm. What a test can add is
     // that no case is orphaned from the UI: each one must be claimed by at least
-    // one lab tab, or a P1–P5 worker fills an arm nothing ever switches on.
+    // one lab tab, or an arm exists that nothing ever switches on.
     @Test("every overlay case is claimed by at least one lab tab")
     func everyOverlayIsReachable() {
         let claimed = ReportType.allCases.reduce(into: Set<ChartLabOverlay>()) { acc, type in
@@ -504,14 +476,6 @@ struct LabChartMathTests {
         #expect(LabChartMath.chartHeight(available: 220, minimum: 140, maximum: 310) == 220)
     }
 
-    @Test("an unknown zoom level falls back, a known one passes through")
-    func visibleHoursFallback() {
-        #expect(LabChartMath.visibleHours(zoomLevel: 6, fallback: 3) == 6)
-        #expect(LabChartMath.visibleHours(zoomLevel: 24, fallback: 3) == 24)
-        #expect(LabChartMath.visibleHours(zoomLevel: 5, fallback: 3) == 3)
-        #expect(LabChartMath.visibleHours(zoomLevel: 0, fallback: 3) == 3)
-    }
-
     @Test("hour labels thin out with the window, mirroring ChartView.Config.zoomLevels")
     func labelEvery() {
         #expect(LabChartMath.labelEvery(visibleHours: 3) == 1)
@@ -528,43 +492,6 @@ struct LabChartMathTests {
         // A hyper above the floor must stay visible — SensorGlucose clamps at 501.
         #expect(LabChartMath.yMax(floor: 300, plotted: [80, 412.4]) == 413)
         #expect(LabChartMath.yMax(floor: 18, plotted: [4.2, 22.7]) == 23)
-    }
-
-    @Test("the follow edge is the leading edge, clamped to the domain start")
-    func followEdge() {
-        #expect(LabChartMath.followEdge(domainStart: at(0), domainEnd: at(600), visibleDuration: 3600) == at(540))
-        // A domain shorter than the window cannot scroll behind its own start.
-        #expect(LabChartMath.followEdge(domainStart: at(0), domainEnd: at(30), visibleDuration: 3600) == at(0))
-    }
-
-    @Test("follow is on while the newest reading is in view")
-    func isFollowing() {
-        let end = at(600)
-        #expect(LabChartMath.isFollowing(scrollPosition: at(540), domainEnd: end, visibleDuration: 3600, slack: 60))
-        #expect(LabChartMath.isFollowing(scrollPosition: at(539), domainEnd: end, visibleDuration: 3600, slack: 60))
-        #expect(!LabChartMath.isFollowing(scrollPosition: at(400), domainEnd: end, visibleDuration: 3600, slack: 60))
-    }
-
-    // The bug this pins: the store hands the chart a ROLLING 24 h window
-    // (SensorGlucoseStore.swift:328, `datetime('now','-24 hours')`), so in steady
-    // state one reading enters as one ages out and an array-length delta is 0
-    // forever — the nub would never appear. Count by timestamp instead.
-    @Test("unseen readings are counted by timestamp, not by array length")
-    func unseenSurvivesTheRollingWindow() {
-        let before = [at(0), at(5), at(10), at(15)]
-        let after = [at(5), at(10), at(15), at(20)]   // one in, one out — same count
-
-        let newestSeen = before.last
-        #expect(before.count == after.count, "the fixture must roll, not grow")
-        #expect(LabChartMath.unseenCount(readingTimes: after, newerThan: newestSeen) == 1)
-    }
-
-    @Test("unseen counts every reading past the mark, and none before it")
-    func unseenCounting() {
-        let times = [at(0), at(5), at(10), at(15)]
-        #expect(LabChartMath.unseenCount(readingTimes: times, newerThan: at(5)) == 2)
-        #expect(LabChartMath.unseenCount(readingTimes: times, newerThan: at(15)) == 0)
-        #expect(LabChartMath.unseenCount(readingTimes: times, newerThan: nil) == 0, "no mark yet means nothing is unseen")
     }
 
     @Test("the A→B minimum is a screen distance, not a fixed duration")
@@ -610,24 +537,6 @@ struct LabDetentTests {
     func nightGate() {
         #expect(LabDetent.feedback(newKey: "meal-1", previousKey: nil, isNight: true) == nil)
         #expect(LabDetent.feedback(newKey: "low", previousKey: nil, isNight: true) == nil)
-    }
-}
-
-// MARK: - Lab follow status
-
-@Suite("Lab follow status")
-struct LabFollowStatusTests {
-    @Test("following carries no unseen count")
-    func following() {
-        #expect(LabFollowStatus.following.isFollowing)
-        #expect(LabFollowStatus.following.unseen == 0)
-    }
-
-    @Test("detached carries its own n")
-    func detached() {
-        let status = LabFollowStatus.detached(unseen: 3)
-        #expect(!status.isFollowing)
-        #expect(status.unseen == 3)
     }
 }
 
@@ -725,8 +634,8 @@ struct ChartLabGateTests {
         var state: DirectState = AppState(defaults: defaults)
 
         reduce(&state, .setShowChartLab(enabled: true))
-        reduce(&state, .setSelectedReportType(reportType: .labMeals))
-        #expect(defaults.selectedReportType == .labMeals)
+        reduce(&state, .setSelectedReportType(reportType: .labNight))
+        #expect(defaults.selectedReportType == .labNight)
 
         reduce(&state, .setShowChartLab(enabled: false))
         #expect(defaults.selectedReportType == .glucose, "a relaunch must not restore a tab the row no longer shows")
@@ -736,7 +645,7 @@ struct ChartLabGateTests {
     @Test("a lab report type cannot be selected while the gate is off")
     func labSelectionRefusedWhileGateOff() {
         var state: DirectState = makeState()
-        reduce(&state, .setSelectedReportType(reportType: .labMeals))
+        reduce(&state, .setSelectedReportType(reportType: .labNight))
         #expect(state.selectedReportType == .glucose)
 
         reduce(&state, .setShowChartLab(enabled: true))
@@ -747,7 +656,7 @@ struct ChartLabGateTests {
     @Test("launch normalises a lab selection stranded by a gate that is off")
     func initNormalisesStrandedSelection() {
         let defaults = makeTestDefaults()
-        defaults.selectedReportType = .labMeals
+        defaults.selectedReportType = .labNight
         defaults.showChartLab = false
 
         let state = AppState(defaults: defaults)
@@ -758,11 +667,45 @@ struct ChartLabGateTests {
     @Test("launch leaves a lab selection alone while the gate is on")
     func initKeepsValidLabSelection() {
         let defaults = makeTestDefaults()
-        defaults.selectedReportType = .labSweep
+        defaults.selectedReportType = .labNight
         defaults.showChartLab = true
 
         let state = AppState(defaults: defaults)
-        #expect(state.selectedReportType == .labSweep)
+        #expect(state.selectedReportType == .labNight)
+    }
+}
+
+// MARK: - Removed tabs
+
+@Suite("Removed Chart Lab tabs")
+struct RemovedLabTabTests {
+    /// The key `selectedReportType` is stored under, as a build that still had the
+    /// tab would have written it.
+    private static let key = "libre-direct.settings.selected-report-type"
+
+    @Test("a stored tab that no longer exists opens on GLUCOSE, lab on or off",
+          arguments: ["labMeals", "labSweep", "labPatterns"], [true, false])
+    func removedTabFallsBack(rawValue: String, labOn: Bool) {
+        let defaults = makeTestDefaults()
+        // Written through the accessor first, so a renamed key fails here instead of
+        // passing on a key nobody reads.
+        defaults.selectedReportType = .statistics
+        #expect(defaults.string(forKey: Self.key) == "statistics")
+        defaults.set(rawValue, forKey: Self.key)
+        defaults.showChartLab = labOn
+
+        let state = AppState(defaults: defaults)
+        #expect(state.selectedReportType == .glucose)
+        #expect(ReportType.visible(labEnabled: labOn).contains(state.selectedReportType))
+    }
+
+    @Test("NIGHT is still offered and selectable with the lab on")
+    func nightStays() {
+        var state: DirectState = makeState()
+        reduce(&state, .setShowChartLab(enabled: true))
+        #expect(ReportType.visible(labEnabled: state.showChartLab).contains(.labNight))
+        reduce(&state, .setSelectedReportType(reportType: .labNight))
+        #expect(state.selectedReportType == .labNight)
     }
 }
 

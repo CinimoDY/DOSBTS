@@ -126,10 +126,10 @@ protocol DirectState {
     /// default; nothing in the lab is dosing advice.
     var showChartLab: Bool { get set }
 
-    // MARK: LAB: SWEEP (DMNC-1503)
-    /// Transient — loaded on demand when the sweep tab appears, and again when
-    /// the day window or the meal log changes under it. Not persisted; `nil` is
-    /// the view's loading state, exactly as `ratioEvidence` is for the Ratio Lab.
+    // MARK: Meal sweep (DMNC-1503)
+    /// Transient — loaded on demand when Food Impact's MEAL SWEEP opens, and again
+    /// when its window or the log changes under it. Not persisted; `nil` is the
+    /// view's loading state, exactly as `ratioEvidence` is for the Ratio Lab.
     var labSweeps: LabSweepEvidence? { get set }
 
     // MARK: Marker Lane Position (DMNC-848 D7)
@@ -174,22 +174,31 @@ protocol DirectState {
     /// interval is not this one is stale and is dropped. Transient.
     var labWindowRequest: DateInterval? { get set }
 
+    // MARK: Hypo Recap
+    /// Transient, loaded on demand when the Hypo Recap opens. nil = loading.
+    var hypoLows: [HypoLow]? { get set }
+
     // MARK: Ratio Lab
     /// Transient — loaded on demand when Ratio Lab screen opens. Not persisted.
     var ratioEvidence: RatioEvidence? { get set }
     /// Persisted confirmed ICR (g/U) chosen by the user as their reference. nil = not set.
     var confirmedICR: Double? { get set }
 
-    // MARK: Chart Lab — LAB: PATTERNS (DMNC-1503)
-    /// Transient — the personal hourly band + its raw readings, loaded on
-    /// demand when `LAB: PATTERNS` appears. Not persisted; `nil` = loading.
-    var labPatterns: LabPatternEvidence? { get set }
+    // MARK: Usual range band
+    /// Shades the usual range for the time of day behind the main chart. Off by
+    /// default; descriptive only.
+    var showUsualRange: Bool { get set }
+    /// Transient — loaded only while `showUsualRange` is on, `nil` while it is off
+    /// or still loading.
+    var usualRange: UsualRangeEvidence? { get set }
 
     // MARK: Daily Digest
     var currentDailyDigest: DailyDigest? { get set }
     var dailyDigestLoading: Bool { get set }
     var dailyDigestInsightLoading: Bool { get set }
     var dailyDigestEvents: DailyDigestEvents? { get set }
+    /// Transient: food day and week grid for one Digest date. nil = not loaded yet.
+    var digestFood: DigestFood? { get set }
     /// Daily-digest reminder time. nil hour OR nil minute = reminder is off.
     /// Two stored ints rather than a Date so the value is locale-independent
     /// and survives time-zone changes cleanly (same shape the night-window

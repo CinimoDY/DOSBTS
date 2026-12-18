@@ -38,7 +38,7 @@ private struct ChartTabButton: View {
 
 // MARK: - ChartReportTypeRow
 
-/// Top selector: GLUCOSE · TIME IN RANGE · STATISTICS, plus the four LAB tabs
+/// Top selector: GLUCOSE · TIME IN RANGE · STATISTICS, plus LAB: NIGHT
 /// when the Chart Lab is switched on (DMNC-1500). Sits above the chart.
 struct ChartReportTypeRow: View {
     @EnvironmentObject var store: DirectStore
@@ -46,7 +46,7 @@ struct ChartReportTypeRow: View {
     var body: some View {
         Group {
             if store.state.showChartLab {
-                // Seven tabs overflow phone width, so the row scrolls and
+                // The extra tab overflows phone width, so the row scrolls and
                 // follows the selection. The shipping three-tab layout is
                 // untouched when the lab is off.
                 ScrollViewReader { proxy in
@@ -108,9 +108,9 @@ struct ChartZoomRow: View {
     var body: some View {
         Group {
             switch store.state.selectedReportType {
-            case .glucose, .labMeals:
+            case .glucose:
                 hoursRow
-            case .timeInRange, .statistics, .labSweep, .labPatterns:
+            case .timeInRange, .statistics:
                 daysRow
             case .labNight:
                 // The night window is fixed (20:00 → 10:00): there is nothing

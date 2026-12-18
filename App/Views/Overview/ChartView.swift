@@ -24,10 +24,7 @@ struct ChartView: View {
                 TimeInRangeReportView()
             case .statistics:
                 StatisticsReportView()
-            case .labMeals: LabMealsView()
             case .labNight: LabNightView()
-            case .labSweep: LabSweepView()
-            case .labPatterns: LabPatternsView()
             }
         }
     }
@@ -57,7 +54,8 @@ struct ChartView: View {
                             if let selectedDate = store.state.selectedDate {
                                 Text(verbatim: selectedDate.toLocalDate())
                             } else {
-                                Text("\(DirectConfig.lastChartHours.description) hours")
+                                // The zoom, not the 24 loaded hours you can scroll through.
+                                Text("\(store.state.chartZoomLevel.description) hours")
                             }
                         }
                         .monospacedDigit()
@@ -79,49 +77,49 @@ struct ChartView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, DOSSpacing.sm)
+                    // An overlay, so the band never takes height from the chart.
+                    .overlay(alignment: .trailing) { usualRangeLegend }
 
-                    HStack {
-                        Spacer()
-                        if store.state.showHeartRateOverlay && !store.state.heartRateSeries.isEmpty {
-                            HStack(spacing: 3) {
-                                Canvas { context, size in
-                                    var path = Path()
-                                    path.move(to: CGPoint(x: 0, y: size.height / 2))
-                                    path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
-                                    context.stroke(path, with: .color(AmberTheme.cgaMagenta.opacity(0.4)),
-                                                   style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                                }
-                                .frame(width: 16, height: 8)
-                                Text("HR")
-                                    .font(DOSTypography.mono(size: 9, weight: .medium))
-                                    .foregroundStyle(AmberTheme.cgaMagenta.opacity(0.5))
+                    // The unit is in the header, next to the reading.
+                    if store.state.showHeartRateOverlay && !store.state.heartRateSeries.isEmpty {
+                        HStack(spacing: 3) {
+                            Spacer()
+                            Canvas { context, size in
+                                var path = Path()
+                                path.move(to: CGPoint(x: 0, y: size.height / 2))
+                                path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                                context.stroke(path, with: .color(AmberTheme.cgaMagenta.opacity(0.4)),
+                                               style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                             }
-                            .padding(.trailing, 4)
+                            .frame(width: 16, height: 8)
+                            Text("HR")
+                                .font(DOSTypography.mono(size: 9, weight: .medium))
+                                .foregroundStyle(AmberTheme.cgaMagenta.opacity(0.5))
                         }
-                        Text(store.state.glucoseUnit.localizedDescription)
-                            .font(DOSTypography.mono(size: 9, weight: .medium))
-                            .foregroundStyle(AmberTheme.amberSoft)
+                        .padding(.trailing, 4)
                     }
 
                     GeometryReader { chartAreaGeo in
+                    // Adapts to the space actually available so the Overview VStack never
+                    // overflows the screen when the treatment banner is inserted above.
+                    let budget = ChartLaneBudget(available: chartAreaGeo.size.height)
                     ZStack(alignment: .topLeading) {
                         ScrollViewReader { scrollViewProxy in
                             ScrollView(.horizontal, showsIndicators: false) {
                                 VStack(spacing: 0) {
-                                    if store.state.markerLanePosition == .top {
+                                    if store.state.markerLanePosition == .top, budget.showsChips {
                                         EventMarkerLaneView(
                                             markerGroups: markerGroups,
-                                            totalWidth: max(0, screenWidth, seriesWidth),
-                                            timeRange: (startMarker ?? Date())...(endMarker ?? Date()),
-                                            scoredMealEntryIds: store.state.scoredMealEntryIds,
+                                            axis: timeAxis,
                                             onTapGroup: onTapMarkerGroup
                                         )
-                                        .frame(width: max(0, screenWidth, seriesWidth), height: Config.markerLaneHeight)
+                                        .frame(width: timeAxis.totalWidth, height: ChartLaneBudget.chipLane)
                                         .id("lane-\(store.state.markerLanePosition.rawValue)")
                                     }
 
                                     glucoseChart
-                                        .frame(width: max(0, screenWidth, seriesWidth), height: chartHeight(available: chartAreaGeo.size.height))
+                                        // Leading: mmol/L labels are narrower, and centring would shift the curve off the lanes.
+                                        .frame(width: timeAxis.totalWidth, height: budget.chartHeight, alignment: .leading)
                                     .onChange(of: store.state.sensorGlucoseValues) {
                                         scrollToEnd(scrollViewProxy: scrollViewProxy)
 
@@ -142,15 +140,22 @@ struct ChartView: View {
                                         showUnsmoothedValues = !showUnsmoothedValues
                                     }
 
-                                    if store.state.markerLanePosition == .bottom {
-                                        EventMarkerLaneView(
-                                            markerGroups: markerGroups,
-                                            totalWidth: max(0, screenWidth, seriesWidth),
-                                            timeRange: (startMarker ?? Date())...(endMarker ?? Date()),
+                                    if budget.showsCarbs {
+                                        CarbBarLaneView(
+                                            meals: mealGroups,
+                                            axis: timeAxis,
                                             scoredMealEntryIds: store.state.scoredMealEntryIds,
                                             onTapGroup: onTapMarkerGroup
                                         )
-                                        .frame(width: max(0, screenWidth, seriesWidth), height: Config.markerLaneHeight)
+                                    }
+
+                                    if store.state.markerLanePosition == .bottom, budget.showsChips {
+                                        EventMarkerLaneView(
+                                            markerGroups: markerGroups,
+                                            axis: timeAxis,
+                                            onTapGroup: onTapMarkerGroup
+                                        )
+                                        .frame(width: timeAxis.totalWidth, height: ChartLaneBudget.chipLane)
                                         .id("lane-\(store.state.markerLanePosition.rawValue)")
                                     }
                                 } // VStack
@@ -173,8 +178,23 @@ struct ChartView: View {
         }
     }
 
+    @ViewBuilder
+    private var usualRangeLegend: some View {
+        if let label = UsualRangeBuilder.accessibilityLabel(for: usualRangeBand, glucoseUnit: store.state.glucoseUnit) {
+            Text(verbatim: "▒ USUAL RANGE")
+                .font(DOSTypography.mono(size: 9, weight: .medium))
+                .foregroundStyle(AmberTheme.amberSoft)
+                // Clear of the ">" that appears on a past day.
+                .padding(.trailing, DOSSpacing.sm + 32)
+                .allowsHitTesting(false)
+                .accessibilityLabel(label)
+        }
+    }
+
     var glucoseChart: some View {
-        Chart {
+        let timeRange = timeAxis.timeRange
+
+        return Chart {
             RuleMark(y: .value("Minimum High", chartMinimum))
                 .foregroundStyle(.clear)
 
@@ -183,6 +203,19 @@ struct ChartView: View {
                 yEnd: .value("High", alarmHigh)
             )
             .foregroundStyle(AmberTheme.cgaGreen.opacity(0.08))
+
+            // Under everything that carries a number: limits, IOB, glucose, prediction.
+            ForEach(usualRangeBand) { point in
+                AreaMark(
+                    x: .value("Time", point.time),
+                    yStart: .value("Usual low", point.low),
+                    yEnd: .value("Usual high", point.high),
+                    series: .value("Series", "usual-range-\(point.run)")
+                )
+                .foregroundStyle(AmberTheme.amber.opacity(Config.usualRangeOpacity))
+                // The legend speaks for the whole band.
+                .accessibilityHidden(true)
+            }
 
             RuleMark(y: .value("Lower limit", alarmLow))
                 .foregroundStyle(AmberTheme.cgaRed)
@@ -261,10 +294,10 @@ struct ChartView: View {
                 .foregroundStyle(AmberTheme.cgaRed)
             }
 
-            ForEach(insulinSeries.filter { $0.type == .basal }) { value in
+            ForEach(insulinSeries.filter { $0.type == .basal && $0.starts <= $0.ends && $0.starts <= timeRange.upperBound && $0.ends >= timeRange.lowerBound }) { value in
                 RectangleMark(
-                    xStart: .value("Starts", value.starts),
-                    xEnd: .value("Ends", value.ends),
+                    xStart: .value("Starts", max(value.starts, timeRange.lowerBound)),
+                    xEnd: .value("Ends", min(value.ends, timeRange.upperBound)),
                     yStart: .value("Units", 0),
                     yEnd: .value("Units", value.value.map(from: 0...20, to: 0...Double(alarmLow)))
                 )
@@ -282,6 +315,8 @@ struct ChartView: View {
             }
 
             // MARK: - IOB decay curve
+            // Computed when doses change, so drop samples the range has moved past.
+            let iobSeries = iobSeries.filter { timeRange.contains($0.date) }
             if !iobSeries.isEmpty {
                 let maxIOB = iobSeries.map(\.total).max() ?? 1.0
                 let iobCeiling = max(maxIOB, 1.0)
@@ -327,10 +362,10 @@ struct ChartView: View {
                 }
             }
 
-            ForEach(exerciseSeries) { exercise in
+            ForEach(exerciseSeries.filter { $0.startTime < timeRange.upperBound && $0.endTime > timeRange.lowerBound }) { exercise in
                 RectangleMark(
-                    xStart: .value("Start", exercise.startTime),
-                    xEnd: .value("End", exercise.endTime),
+                    xStart: .value("Start", max(exercise.startTime, timeRange.lowerBound)),
+                    xEnd: .value("End", min(exercise.endTime, timeRange.upperBound)),
                     yStart: .value("Bottom", chartMinimum),
                     yEnd: .value("Top", chartMinimum * 0.95)
                 )
@@ -338,8 +373,9 @@ struct ChartView: View {
             }
 
             if store.state.showHeartRateOverlay {
-                ForEach(store.state.heartRateSeries.indices, id: \.self) { index in
-                    let point = store.state.heartRateSeries[index]
+                let heartRateSeries = store.state.heartRateSeries.filter { timeRange.contains($0.0) }
+                ForEach(heartRateSeries.indices, id: \.self) { index in
+                    let point = heartRateSeries[index]
                     LineMark(
                         x: .value("Time", point.0),
                         y: .value("HR", scaledHR(point.1)),
@@ -350,7 +386,7 @@ struct ChartView: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
 
-                if let last = store.state.heartRateSeries.last,
+                if let last = heartRateSeries.last,
                    Date().timeIntervalSince(last.0) < 10 * 60 {
                     PointMark(
                         x: .value("Time", last.0),
@@ -414,11 +450,6 @@ struct ChartView: View {
                 .foregroundStyle(AmberTheme.cgaRed)
             }
 
-            if let endMarker = endMarker {
-                RuleMark(
-                    x: .value("", endMarker)
-                ).foregroundStyle(.clear)
-            }
         }
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour, count: labelEvery)) { _ in
@@ -441,6 +472,10 @@ struct ChartView: View {
             }
         }
         .chartLegend(.hidden)
+        // Exactly the range and width the lanes use, so a bar or chip sits under
+        // its moment on the curve whatever marks or axis labels are drawn.
+        .chartXScale(domain: timeRange)
+        .chartPlotStyle { $0.frame(width: timeAxis.plotWidth) }
         .id(Config.chartID)
         .onChange(of: store.state.showSmoothedGlucose) {
             if shouldRefresh {
@@ -456,7 +491,10 @@ struct ChartView: View {
 
                 debounceSeriesMetadata()
                 updateSensorSeries()
+                // The IOB curve spans the loaded readings.
+                updateInsulinSeries()
                 updateSmoothedMinuteChange()
+                updateUsualRangeBand()
             }
 
         }.onChange(of: store.state.bloodGlucoseValues) {
@@ -465,7 +503,12 @@ struct ChartView: View {
 
                 debounceSeriesMetadata()
                 updateBloodSeries()
+                updateInsulinSeries()
+                updateUsualRangeBand()
             }
+
+        }.onChange(of: store.state.usualRange) {
+            updateUsualRangeBand()
 
         }.onChange(of: store.state.insulinDeliveryValues) {
             if shouldRefresh {
@@ -550,6 +593,7 @@ struct ChartView: View {
             updateHeartRateLookup()
             updateSmoothedMinuteChange()
             updateMarkerGroups()
+            updateUsualRangeBand()
 
         }.chartOverlay { overlayProxy in
             GeometryReader { geometryProxy in
@@ -607,8 +651,6 @@ struct ChartView: View {
         static let mealSymbolSize: CGFloat = 120
         static let insulinSymbolSizeRange: ClosedRange<Double> = 30...160
         static let spacerWidth: CGFloat = 50
-        static let chartHeight: CGFloat = 250
-        static let minChartHeight: CGFloat = 140
         static let lineStyle: StrokeStyle = .init(lineWidth: 3, lineCap: .round)
         static let smoothLineStyle: StrokeStyle = .init(lineWidth: 3.5, lineCap: .round)
         static let rawLineStyle: StrokeStyle = .init(lineWidth: 3, lineCap: .round)
@@ -623,7 +665,7 @@ struct ChartView: View {
             ZoomLevel(level: 12, name: LocalizedString("12h"), visibleHours: 12, labelEvery: 3),
             ZoomLevel(level: 24, name: LocalizedString("24h"), visibleHours: 24, labelEvery: 4)
         ]
-        static let markerLaneHeight: CGFloat = 60
+        static let usualRangeOpacity: Double = 0.14
     }
 
     @State private var showUnsmoothedValues: Bool = false
@@ -648,9 +690,15 @@ struct ChartView: View {
     @State private var selectedHeartRate: Int? = nil
     @State private var heartRatePointInfos: [Date: Int] = [:]
 
+    /// Insulin and exercise, for the chip lane.
     @State private var markerGroups: [ConsolidatedMarkerGroup] = []
+    /// Meals, for the carb bars.
+    @State private var mealGroups: [ConsolidatedMarkerGroup] = []
 
     @State private var smoothedMinuteChange: Double? = nil
+
+    /// Empty unless the setting is on and enough days are behind it.
+    @State private var usualRangeBand: [UsualRangePoint] = []
 
     private let calculationQueue = DispatchQueue(label: "libre-direct.chart-calculation", qos: .utility)
 
@@ -663,13 +711,18 @@ struct ChartView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(100), execute: task)
     }
 
-    /// Chart height adapts to the space actually available so the Overview
-    /// VStack never overflows the screen (e.g. when the treatment banner
-    /// is inserted above the chart, the chart compresses instead of pushing
-    /// the quick-action buttons under the tab bar).
-    private func chartHeight(available: CGFloat) -> CGFloat {
-        let forChart = available - Config.markerLaneHeight
-        return max(Config.minChartHeight, min(Config.chartHeight, forChart))
+    private var timeAxis: ChartTimeAxis {
+        ChartTimeAxis(totalWidth: max(0, screenWidth, seriesWidth), timeRange: visibleRange)
+    }
+
+    private var visibleRange: ClosedRange<Date> {
+        ChartTimeAxis.range(
+            first: firstTimestamp,
+            last: lastTimestamp,
+            selectedDate: store.state.selectedDate,
+            visibleHours: zoomLevel?.visibleHours ?? 24,
+            now: Date()
+        )
     }
 
     private var screenWidth: CGFloat {
@@ -726,18 +779,6 @@ struct ChartView: View {
         // For mmol/L users, convert through the same path the glucose values
         // take (80 mg/dL → 4.4 mmol/L) so the line stays on the visible axis.
         convertToRequired(mgdLValue: Int(bpm.rounded()))
-    }
-
-private var startMarker: Date? {
-        return firstTimestamp
-    }
-
-    private var endMarker: Date? {
-        if let lastTimestamp = lastTimestamp, store.state.selectedDate == nil {
-            return Calendar.current.date(byAdding: .minute, value: 15, to: lastTimestamp)
-        }
-
-        return lastTimestamp
     }
 
     private var shouldRefresh: Bool {
@@ -895,11 +936,10 @@ private var startMarker: Date? {
         let iobDeliveries = store.state.iobDeliveries
         let firstTS = firstTimestamp
         let lastTS = lastTimestamp
-        let startDate = startMarker ?? Date()
-        let endDate = endMarker ?? Date()
+        let range = visibleRange
 
         calculationQueue.async {
-            let insulinSeries = insulinDeliveryValues.map { $0.toDatapoint(minDate: startDate, maxDate: endDate) }.compactMap { $0 }
+            let insulinSeries = insulinDeliveryValues.map { $0.toDatapoint(minDate: range.lowerBound, maxDate: range.upperBound) }.compactMap { $0 }
 
             var iobPoints: [(date: Date, total: Double, mealSnack: Double, corrBasal: Double)] = []
 
@@ -954,7 +994,9 @@ private var startMarker: Date? {
                 type: .meal,
                 label: label,
                 rawValue: meal.carbsGrams ?? 0,
-                sourceID: meal.id
+                sourceID: meal.id,
+                name: meal.mealDescription,
+                isUnquantified: meal.carbsGrams == nil
             ))
         }
 
@@ -988,9 +1030,11 @@ private var startMarker: Date? {
         // consolidation authority — merge by zoom. Keep the "group-" id prefix
         // so merged visual groups inherit the first member's id, preserving
         // stable sheet identity across re-renders.
-        markerGroups = allMarkers.map {
+        let groups = allMarkers.map {
             ConsolidatedMarkerGroup(id: "group-\($0.id)", time: $0.time, markers: [$0])
         }
+        mealGroups = groups.filter { $0.markers.first?.type == .meal }
+        markerGroups = groups.filter { $0.markers.first?.type != .meal }
     }
 
     private func updateSmoothedMinuteChange() {
@@ -1002,6 +1046,21 @@ private var startMarker: Date? {
         }
         let sum = last3.compactMap(\.minuteChange).reduce(0, +)
         smoothedMinuteChange = sum / Double(last3.count)
+    }
+
+    /// A handful of points per day, built once per new reading, never in `body`.
+    private func updateUsualRangeBand() {
+        guard let evidence = store.state.usualRange, let firstTimestamp, let lastTimestamp else {
+            if !usualRangeBand.isEmpty { usualRangeBand = [] }
+            return
+        }
+        usualRangeBand = UsualRangeBuilder.build(
+            evidence: evidence,
+            from: firstTimestamp,
+            to: lastTimestamp,
+            glucoseUnit: store.state.glucoseUnit,
+            ceiling: chartMinimum
+        )
     }
 
     private func updateHeartRateLookup() {
@@ -1031,7 +1090,7 @@ private var startMarker: Date? {
 
     private func populateValues(glucoseValues: [InsulinDelivery]) -> [InsulinDatapoint] {
         glucoseValues.map { value in
-            value.toDatapoint(minDate: startMarker ?? Date(), maxDate: endMarker ?? Date())
+            value.toDatapoint(minDate: visibleRange.lowerBound, maxDate: visibleRange.upperBound)
         }
         .compactMap { $0 }
     }

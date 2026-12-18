@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import GRDB
 import Testing
 @testable import DOSBTSApp
 
@@ -319,5 +320,138 @@ struct IOBComputationTests {
         #expect(result.total >= 0)
         #expect(result.mealSnackIOB >= 0)
         #expect(result.correctionBasalIOB >= 0)
+    }
+}
+
+// MARK: - IOB Delivery Request Tests
+
+@Suite("IOB delivery request")
+struct IOBRequestTests {
+    private let diaMinutes = 24 * 60
+    private let now: Date
+    private let dayStart: Date
+    private let nextDayStart: Date
+
+    private let tooOld: InsulinDelivery
+    private let basalBefore: InsulinDelivery
+    private let bolusBefore: InsulinDelivery
+    private let onDay: InsulinDelivery
+    private let dayAfter: InsulinDelivery
+    private let recent: InsulinDelivery
+
+    init() throws {
+        // Noon, so no dose lands on a midnight or rounding edge.
+        now = try #require(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date()))
+        dayStart = try #require(Calendar.current.date(byAdding: .day, value: -5, to: now)).startOfDay
+        nextDayStart = try #require(Calendar.current.date(byAdding: .day, value: 1, to: dayStart))
+
+        func dose(_ date: Date, hours: Double, _ units: Double, _ type: InsulinType) -> InsulinDelivery {
+            let starts = date.addingTimeInterval(hours * 60 * 60)
+            return InsulinDelivery(starts: starts, ends: starts, units: units, type: type)
+        }
+        tooOld = dose(dayStart, hours: -25, 20, .basal)
+        basalBefore = dose(dayStart, hours: -10, 12, .basal)
+        bolusBefore = dose(dayStart, hours: -1, 6, .mealBolus)
+        onDay = dose(dayStart, hours: 9, 4, .mealBolus)
+        dayAfter = dose(nextDayStart, hours: 1, 3, .mealBolus)
+        recent = dose(now, hours: -2, 5, .mealBolus)
+    }
+
+    private func fetch(selectedDate: Date?) throws -> [InsulinDelivery] {
+        try fetch([tooOld, basalBefore, bolusBefore, onDay, dayAfter, recent], diaMinutes: diaMinutes, selectedDate: selectedDate)
+    }
+
+    private func fetch(_ deliveries: [InsulinDelivery], diaMinutes: Int, selectedDate: Date?) throws -> [InsulinDelivery] {
+        let dbQueue = try DatabaseQueue()
+        return try dbQueue.write { db in
+            try db.create(table: InsulinDelivery.Table) { t in
+                t.column(InsulinDelivery.Columns.id.name, .text).primaryKey()
+                t.column(InsulinDelivery.Columns.starts.name, .date).notNull()
+                t.column(InsulinDelivery.Columns.ends.name, .date).notNull()
+                t.column(InsulinDelivery.Columns.units.name, .double).notNull()
+                t.column(InsulinDelivery.Columns.type.name, .text).notNull()
+                t.column(InsulinDelivery.Columns.timegroup.name, .date).notNull()
+            }
+            for delivery in deliveries {
+                try delivery.insert(db)
+            }
+            return try InsulinDelivery
+                .iobRequest(diaMinutes: diaMinutes, selectedDate: selectedDate, now: now)
+                .fetchAll(db)
+        }
+    }
+
+    private func iob(_ deliveries: [InsulinDelivery], basalDIA: Int? = nil, at date: Date) -> IOBResult {
+        computeIOB(deliveries: deliveries, bolusModel: .bolus(preset: .rapidActing), basalModel: .basal(diaMinutes: basalDIA ?? diaMinutes), at: date)
+    }
+
+    private func dose(minutesAgo: Int, _ type: InsulinType) -> InsulinDelivery {
+        let starts = now.addingTimeInterval(-TimeInterval(minutesAgo * 60))
+        return InsulinDelivery(starts: starts, ends: starts, units: 10, type: type)
+    }
+
+    @Test("without a selected day only doses that matter for the live chart load")
+    func liveOnly() throws {
+        #expect(try fetch(selectedDate: nil).map(\.id) == [recent.id])
+    }
+
+    @Test("IOB at the start of the live chart counts the insulin given before it")
+    func iobAtLiveChartStart() throws {
+        let chartStart = now.addingTimeInterval(-24 * 60 * 60)
+        let before = [dose(minutesAgo: 27 * 60, .basal), dose(minutesAgo: 25 * 60, .mealBolus)]
+        let expected = iob(before, basalDIA: 360, at: chartStart)
+        #expect(expected.mealSnackIOB > 5 && expected.correctionBasalIOB > 3)
+
+        let result = try iob(fetch(before, diaMinutes: 360, selectedDate: nil), basalDIA: 360, at: chartStart)
+        #expect(result.total == expected.total)
+    }
+
+    /// The Overview, the treatment banner (total) and the stacking warning
+    /// (bolus part, via `iobInputs`) all compute from the loaded list.
+    @Test("doses at or past the insulin duration load but leave every IOB now unchanged", arguments: [360, 720, 1440])
+    func olderDosesDoNotCountNow(basalDIA: Int) throws {
+        let active = [dose(minutesAgo: basalDIA - 1, .basal), dose(minutesAgo: 359, .correctionBolus), dose(minutesAgo: 60, .basal), dose(minutesAgo: 30, .mealBolus)]
+        let spent = [
+            dose(minutesAgo: basalDIA, .basal), dose(minutesAgo: basalDIA + 1, .basal), dose(minutesAgo: basalDIA + 600, .basal),
+            dose(minutesAgo: 360, .mealBolus), dose(minutesAgo: 361, .correctionBolus), dose(minutesAgo: 1000, .snackBolus),
+        ]
+        let loaded = try fetch(active + spent, diaMinutes: max(360, basalDIA), selectedDate: nil)
+        #expect(loaded.count == active.count + spent.count)
+
+        let before = iob(active.sorted { $0.starts < $1.starts }, basalDIA: basalDIA, at: now)
+        let after = iob(InsulinBatchBuilder.iobInputs(committed: loaded, staged: [], now: now), basalDIA: basalDIA, at: now)
+        #expect(before.mealSnackIOB > 0 && before.correctionBasalIOB > 0)
+        #expect(after.total == before.total)
+        #expect(after.mealSnackIOB == before.mealSnackIOB)
+        #expect(after.correctionBasalIOB == before.correctionBasalIOB)
+
+        // Nothing but spent insulin reads as zero, so the IOB line stays hidden.
+        #expect(iob(spent, basalDIA: basalDIA, at: now).total == 0)
+    }
+
+    @Test("a past day loads its own doses and the lead-in, nothing older and nothing from the next day")
+    func pastDayLeadIn() throws {
+        // selectedDate carries a time of day; the window is still the whole day.
+        let selected = dayStart.addingTimeInterval(15 * 60 * 60)
+        #expect(try fetch(selectedDate: selected).map(\.id) == [basalBefore.id, bolusBefore.id, onDay.id, recent.id])
+    }
+
+    @Test("IOB at the start of a past day counts the insulin given before midnight")
+    func iobAtStartOfDay() throws {
+        let result = try iob(fetch(selectedDate: dayStart), at: dayStart)
+        let expected = iob([basalBefore, bolusBefore], at: dayStart)
+        #expect(expected.mealSnackIOB > 4 && expected.correctionBasalIOB > 4)
+        #expect(result.mealSnackIOB == expected.mealSnackIOB)
+        #expect(result.correctionBasalIOB == expected.correctionBasalIOB)
+    }
+
+    @Test("selecting a past day leaves the IOB now unchanged")
+    func iobNowUnchanged() throws {
+        let live = try iob(fetch(selectedDate: nil), at: now)
+        #expect(live.total > 0)
+        #expect(try iob(fetch(selectedDate: dayStart), at: now).total == live.total)
+        // The day right before now overlaps the live window.
+        let yesterday = try #require(Calendar.current.date(byAdding: .day, value: -1, to: now))
+        #expect(try iob(fetch(selectedDate: yesterday), at: now).total == live.total)
     }
 }

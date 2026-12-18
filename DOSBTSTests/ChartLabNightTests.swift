@@ -442,8 +442,8 @@ struct NightSummaryTests {
 
     @Test("figures are stored in mg/dL whatever the display unit — the view converts")
     func figuresAreStoredInMgdL() {
-        // P5's `LabCaption` converts glucose-family figures at render. Storing a
-        // converted value here would make it convert a second time.
+        // The view converts at render. Storing a converted value here would make
+        // it convert a second time.
         for unit in [GlucoseUnit.mgdL, .mmolL] {
             let summary = NightSummary.make(sleep: Self.sleep, readings: Self.readings, unit: unit)
             #expect(summary.glucoseAtSleep?.unit == GlucoseUnit.mgdL.localizedDescription)

@@ -47,6 +47,135 @@ struct EventMarker: Identifiable, Equatable {
     let label: String
     let rawValue: Double
     let sourceID: UUID
+    /// Meal name, shown under its carb bar. Nil for insulin and exercise.
+    var name: String? = nil
+    /// A meal logged without a carb amount. `rawValue` is 0 then, which must not
+    /// read as "0g of carbs".
+    var isUnquantified: Bool = false
+}
+
+// MARK: - ChartTimeAxis
+
+/// Time → x mapping shared by the lanes above and below the glucose chart, so a
+/// marker, a carb bar and the curve line up at every zoom level.
+struct ChartTimeAxis {
+    /// Space the chart's trailing y-axis labels take.
+    static let yAxisPadding: CGFloat = 30
+
+    let totalWidth: CGFloat
+    let timeRange: ClosedRange<Date>
+
+    var plotWidth: CGFloat { max(0, totalWidth - Self.yAxisPadding) }
+
+    func x(for time: Date) -> CGFloat {
+        let duration = timeRange.upperBound.timeIntervalSince(timeRange.lowerBound)
+        guard duration > 0 else { return 0 }
+        return time.timeIntervalSince(timeRange.lowerBound) / duration * plotWidth
+    }
+
+    /// The visible range: first to last reading. Today it runs 20 minutes on, for
+    /// the prediction line. Without readings it is the shown day, or the last
+    /// `visibleHours`, so entries still land on their real time. Never empty.
+    static func range(first: Date?, last: Date?, selectedDate: Date?, visibleHours: Int, now: Date, calendar: Calendar = .current) -> ClosedRange<Date> {
+        guard let first, let last else {
+            guard let selectedDate else {
+                return now.addingTimeInterval(-Double(max(1, visibleHours)) * 3600)...now
+            }
+            let day = calendar.startOfDay(for: selectedDate)
+            return day...(calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400))
+        }
+        let end = selectedDate == nil ? last.addingTimeInterval(20 * 60) : last
+        return first...max(end, first.addingTimeInterval(60))
+    }
+}
+
+// MARK: - ChartLaneBudget
+
+/// Shares out the height the Overview has for the chart. On a small phone with
+/// the treatment banner open there isn't room for everything. The curve matters
+/// most: the carb bars go first, then the chips.
+struct ChartLaneBudget: Equatable {
+    static let chipLane: CGFloat = 60
+    static let carbLane: CGFloat = 66
+    static let maxChart: CGFloat = 250
+    /// Below this the lanes give way.
+    static let comfortableChart: CGFloat = 140
+    static let minChart: CGFloat = 80
+
+    let showsChips: Bool
+    let showsCarbs: Bool
+    let chartHeight: CGFloat
+
+    init(available: CGFloat) {
+        showsChips = available >= Self.comfortableChart + Self.chipLane
+        showsCarbs = available >= Self.comfortableChart + Self.chipLane + Self.carbLane
+        let lanes = (showsChips ? Self.chipLane : 0) + (showsCarbs ? Self.carbLane : 0)
+        chartHeight = max(Self.minChart, min(Self.maxChart, available - lanes))
+    }
+}
+
+// MARK: - Entries outside the visible range
+
+/// Entries can lie before the first or after the last reading (a sensor gap).
+/// Both lanes show them at that edge, marked as such, so none goes missing.
+enum ChartEdge: String {
+    case earlier, later
+}
+
+extension ConsolidatedMarkerGroup {
+    /// How far past the edge still counts as on the curve: about a bar's width.
+    static let edgeTolerance: CGFloat = 12
+
+    static func splitByRange(
+        _ groups: [ConsolidatedMarkerGroup], width: CGFloat, xFor: (Date) -> CGFloat
+    ) -> (earlier: ConsolidatedMarkerGroup?, visible: [ConsolidatedMarkerGroup], later: ConsolidatedMarkerGroup?) {
+        func merged(_ groups: [ConsolidatedMarkerGroup]) -> ConsolidatedMarkerGroup? {
+            groups.first.map { ConsolidatedMarkerGroup(id: $0.id, time: $0.time, markers: groups.flatMap(\.markers)) }
+        }
+        let earlier = groups.filter { xFor($0.time) < -edgeTolerance }
+        let later = groups.filter { xFor($0.time) > width + edgeTolerance }
+        let visible = groups.filter { (-edgeTolerance...(width + edgeTolerance)).contains(xFor($0.time)) }
+        return (merged(earlier), visible, merged(later))
+    }
+
+    /// An edge chip has a fixed place, so a chip it would cover joins it: a dose must
+    /// never be hidden. Repeats, because the edge chip grows with what joins it.
+    static func foldIntoEdge(
+        _ group: ConsolidatedMarkerGroup?, _ edge: ChartEdge, visible: [ConsolidatedMarkerGroup],
+        width: CGFloat, xFor: (Date) -> CGFloat, minGap: CGFloat
+    ) -> (edge: ChartEdgeGroup?, visible: [ConsolidatedMarkerGroup]) {
+        guard let group else { return (nil, visible) }
+        var folded = ChartEdgeGroup(group: group, edge: edge, includesVisible: false)
+        var rest = visible
+
+        while let index = rest.firstIndex(where: { other in
+            let x = xFor(other.time)
+            let reach = folded.estimatedWidth + minGap + other.estimatedChipWidth(isScored: false) / 2
+            return edge == .earlier ? x < reach : x > width - reach
+        }) {
+            let markers = folded.group.markers + rest.remove(at: index).markers
+            folded = ChartEdgeGroup(
+                group: ConsolidatedMarkerGroup(id: group.id, time: group.time, markers: markers.sorted { $0.time < $1.time }),
+                edge: edge, includesVisible: true
+            )
+        }
+        return (folded, rest)
+    }
+}
+
+/// The chip at a chart edge, with everything it stands for.
+struct ChartEdgeGroup: Equatable {
+    let group: ConsolidatedMarkerGroup
+    let edge: ChartEdge
+    /// Also holds entries from the visible range, so "later" alone would be wrong.
+    let includesVisible: Bool
+
+    var label: String { includesVisible ? "incl. \(edge.rawValue)" : edge.rawValue }
+
+    /// The label is 9pt, so about 6pt a character.
+    var estimatedWidth: CGFloat {
+        max(group.estimatedChipWidth(isScored: false), CGFloat(label.count) * 6 + 2 * ConsolidatedMarkerGroup.chipHorizontalPadding)
+    }
 }
 
 // MARK: - ConsolidatedMarkerGroup
@@ -228,7 +357,8 @@ extension ConsolidatedMarkerGroup {
         _ groups: [ConsolidatedMarkerGroup],
         xFor: (Date) -> CGFloat,
         estimatedWidth: (ConsolidatedMarkerGroup) -> CGFloat,
-        minGap: CGFloat = 4
+        minGap: CGFloat = 4,
+        minDistance: CGFloat = minMergeDistance
     ) -> [ConsolidatedMarkerGroup] {
         var visual: [ConsolidatedMarkerGroup] = []
 
@@ -238,7 +368,7 @@ extension ConsolidatedMarkerGroup {
                 let groupX = xFor(group.time)
                 let mergeDistance = max(
                     (estimatedWidth(last) + estimatedWidth(group)) / 2 + minGap,
-                    Self.minMergeDistance
+                    minDistance
                 )
                 if groupX - lastX < mergeDistance {
                     let merged = last.markers + group.markers

@@ -8,7 +8,7 @@ import Foundation
 import GRDB
 
 func treatmentEventStoreMiddleware() -> Middleware<DirectState, DirectAction> {
-    return { state, action, _ in
+    return { _, action, _ in
         switch action {
         case .startup:
             DataStore.shared.createTreatmentEventTable()
@@ -16,10 +16,8 @@ func treatmentEventStoreMiddleware() -> Middleware<DirectState, DirectAction> {
             return Empty().eraseToAnyPublisher()
 
         case .addTreatmentEvent(treatmentEvent: let treatmentEvent):
-            guard state.appState == .active else {
-                return Empty().eraseToAnyPublisher()
-            }
-
+            // Not gated on .active: TREAT NOW / EAT NOW on a notification can log
+            // before the app is active, and the Hypo Recap needs those too.
             DataStore.shared.insertTreatmentEvent(treatmentEvent)
 
             return Empty().eraseToAnyPublisher()

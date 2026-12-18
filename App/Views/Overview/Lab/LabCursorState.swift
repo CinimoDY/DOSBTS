@@ -69,17 +69,6 @@ struct LabCursorState: Equatable {
         sessionActive = false
     }
 
-    /// Put the cursor somewhere without a gesture — how a tapped fact card
-    /// moves the instrument to what it is talking about. Whatever was standing
-    /// is replaced (a range from an earlier measurement would otherwise survive
-    /// under the new cursor), and the next press measures from here.
-    mutating func place(at date: Date) {
-        cursor = date
-        range = nil
-        anchor = nil
-        sessionActive = false
-    }
-
     // MARK: Private
 
     /// A while B is being dragged.
@@ -95,25 +84,6 @@ struct LabCursorState: Equatable {
     }
 }
 
-// MARK: - LabFollowStatus
-
-/// Whether the chart is pinned to the newest reading, and how many readings
-/// have landed since it stopped being. Hoisted out of `LabChartView` so the
-/// legend can say the same thing the `◂ N NEW` nub does.
-enum LabFollowStatus: Equatable {
-    case following
-    case detached(unseen: Int)
-
-    var isFollowing: Bool {
-        self == .following
-    }
-
-    var unseen: Int {
-        if case .detached(let count) = self { return count }
-        return 0
-    }
-}
-
 // MARK: - LabChartMath
 
 /// Pure geometry and bookkeeping for the lab chart.
@@ -123,10 +93,6 @@ enum LabChartMath {
 
     static func chartHeight(available: CGFloat, minimum: CGFloat, maximum: CGFloat) -> CGFloat {
         max(minimum, min(maximum, available))
-    }
-
-    static func visibleHours(zoomLevel: Int, fallback: Int) -> Int {
-        zoomLabelEvery[zoomLevel] == nil ? fallback : zoomLevel
     }
 
     /// Hour-label stride. The four zoom chips have hand-picked values; an
@@ -143,33 +109,6 @@ enum LabChartMath {
     /// real hyper off the chart.
     static func yMax(floor: Double, plotted: [Double]) -> Double {
         max(floor, (plotted.max() ?? 0).rounded(.up))
-    }
-
-    /// `chartScrollPosition(x:)` binds the LEADING edge of the visible window.
-    static func followEdge(domainStart: Date, domainEnd: Date, visibleDuration: TimeInterval) -> Date {
-        max(domainStart, domainEnd.addingTimeInterval(-visibleDuration))
-    }
-
-    static func isFollowing(
-        scrollPosition: Date,
-        domainEnd: Date,
-        visibleDuration: TimeInterval,
-        slack: TimeInterval
-    ) -> Bool {
-        scrollPosition >= domainEnd.addingTimeInterval(-visibleDuration - slack)
-    }
-
-    /// Readings newer than the newest one the user has already seen.
-    ///
-    /// Counted by TIMESTAMP on purpose. The store hands the chart a rolling
-    /// 24-hour window (`SensorGlucoseStore.swift:328`), so in steady state one
-    /// reading enters as one ages out: an array-length delta is zero forever and
-    /// the `◂ N NEW` nub would never appear.
-    static func unseenCount(readingTimes: [Date], newerThan: Date?) -> Int {
-        guard let newerThan else { return 0 }
-        return readingTimes.reduce(into: 0) { count, time in
-            if time > newerThan { count += 1 }
-        }
     }
 
     /// The smallest gap that counts as a measurement rather than a re-scrub,

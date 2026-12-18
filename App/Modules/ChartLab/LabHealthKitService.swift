@@ -23,6 +23,7 @@
 
 import Foundation
 import HealthKit
+import os
 
 final class LabHealthKitService {
     // MARK: Lifecycle
@@ -99,11 +100,15 @@ final class LabHealthKitService {
         return try await withCheckedThrowingContinuation { continuation in
             // `initialResultsHandler` fires exactly once for a non-long-running
             // query, but the guard costs nothing and a double-resume traps.
-            var resumed = false
+            // A lock because HealthKit calls the handler on its own queue.
+            let resumed = OSAllocatedUnfairLock(initialState: false)
 
             query.initialResultsHandler = { _, results, error in
-                guard !resumed else { return }
-                resumed = true
+                let isFirst = resumed.withLock { resumed in
+                    defer { resumed = true }
+                    return !resumed
+                }
+                guard isFirst else { return }
 
                 if let error {
                     continuation.resume(throwing: error)

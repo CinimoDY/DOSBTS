@@ -24,7 +24,8 @@ func iobMiddleware() -> Middleware<DirectState, DirectAction> {
                 .setFailureType(to: DirectError.self)
                 .eraseToAnyPublisher()
 
-        case .setBolusInsulinPreset, .setBasalDIAMinutes:
+        // The chart draws IOB from the same list, so a past day needs its own doses.
+        case .setBolusInsulinPreset, .setBasalDIAMinutes, .setSelectedDate:
             return Just(DirectAction.loadIOBDeliveries)
                 .setFailureType(to: DirectError.self)
                 .eraseToAnyPublisher()
@@ -45,7 +46,7 @@ func iobMiddleware() -> Middleware<DirectState, DirectAction> {
 
             let maxDIAMinutes = max(state.bolusInsulinPreset.diaMinutes, state.basalDIAMinutes)
 
-            return DataStore.shared.getIOBDeliveries(diaMinutes: maxDIAMinutes).map { deliveries in
+            return DataStore.shared.getIOBDeliveries(diaMinutes: maxDIAMinutes, selectedDate: state.selectedDate).map { deliveries in
                 DirectAction.setIOBDeliveries(deliveries: deliveries)
             }.eraseToAnyPublisher()
 

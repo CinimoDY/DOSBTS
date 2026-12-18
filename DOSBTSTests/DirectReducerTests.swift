@@ -208,19 +208,22 @@ struct TreatmentCycleTests {
         #expect(TreatmentModalView.takenAt(picked: staleDate, now: now) == now.addingTimeInterval(-9 * 60))
     }
 
-    @Test("a countdown counts as running only while a cycle is active and not expired (DMNC-1565)")
-    func runningCountdown() {
+    @Test("UNDO of a later treatment keeps an earlier one until its recheck has a verdict (DMNC-1565)")
+    func pendingRecheck() {
         var state: DirectState = makeState()
-        let now = Date()
-        #expect(state.runningTreatmentExpiry(at: now) == nil)
+        #expect(state.pendingRecheckExpiry == nil)
 
         reduce(&state, .startTreatmentCycle)
-        #expect(state.runningTreatmentExpiry(at: now) == state.treatmentCycleCountdownExpiry)
+        #expect(state.pendingRecheckExpiry == state.treatmentCycleCountdownExpiry)
 
-        // Still low at the recheck: the countdown is over, so undoing the next
-        // treatment must end the cycle instead of muting the low alarm.
-        state.treatmentCycleCountdownExpiry = now.addingTimeInterval(-1)
-        #expect(state.runningTreatmentExpiry(at: now) == nil)
+        // The wait is over but no reading has been judged yet.
+        let past = Date().addingTimeInterval(-60)
+        state.treatmentCycleCountdownExpiry = past
+        #expect(state.pendingRecheckExpiry == past)
+
+        // Still low at the recheck: undoing the next treatment ends the cycle.
+        reduce(&state, .treatmentCycleStillLow(glucoseValue: 60))
+        #expect(state.pendingRecheckExpiry == nil)
     }
 
     @Test("undoing a second treatment puts the first countdown and alarm mute back")
@@ -235,6 +238,264 @@ struct TreatmentCycleTests {
         #expect(state.treatmentLoggedAt == loggedAt)
         #expect(state.treatmentCycleCountdownExpiry == expiry)
         #expect(state.treatmentCycleSnoozeUntil == expiry)
+    }
+
+    // MARK: Countdown starts when the user ate
+
+    private static let juice = FavoriteFood(
+        mealDescription: "Juice",
+        carbsGrams: 15,
+        proteinGrams: nil,
+        fatGrams: nil,
+        calories: nil,
+        fiberGrams: nil,
+        sortOrder: 0,
+        isHypoTreatment: true
+    )
+
+    /// Runs a log the way the store does: log, then the start it triggers.
+    private func logTreatment(_ state: inout DirectState, eatenAt: Date?) {
+        reduce(&state, .logHypoTreatment(favorite: Self.juice, alarmFiredAt: Date(), overrideTimestamp: eatenAt))
+        reduce(&state, .startTreatmentCycle)
+    }
+
+    private func emitted(
+        _ action: DirectAction,
+        _ state: DirectState,
+        lastState: DirectState? = nil,
+        notifications: RecheckNotifications = RecheckNotifications(schedule: { _ in }, cancelPending: {})
+    ) -> [DirectAction] {
+        let middleware = treatmentCycleMiddleware(notifications: notifications)
+        var actions: [DirectAction] = []
+        let cancellable = middleware(state, action, lastState ?? state)?
+            .sink(receiveCompletion: { _ in }, receiveValue: { actions.append($0) })
+        cancellable?.cancel()
+        return actions
+    }
+
+    private func reading(_ value: Int, at timestamp: Date) -> SensorGlucose {
+        SensorGlucose(timestamp: timestamp, rawGlucoseValue: value, intGlucoseValue: value)
+    }
+
+    @Test("recheck time: full wait from now, or from when the user ate; never later than from now")
+    func recheckExpiry() {
+        let now = Date()
+        func minutes(_ eatenAt: Date?) -> Double {
+            treatmentRecheckExpiry(eatenAt: eatenAt, now: now, waitMinutes: 15).timeIntervalSince(now) / 60
+        }
+        #expect(minutes(nil) == 15)
+        #expect(minutes(now) == 15)
+        #expect(minutes(now.addingTimeInterval(-5 * 60)) == 10)
+        #expect(minutes(now.addingTimeInterval(-20 * 60)) == -5)
+        #expect(minutes(now.addingTimeInterval(30 * 60)) == 15)
+    }
+
+    @Test("countdown and alarm mute both end one wait after the picked time", arguments: [(nil, 15.0), (-5.0, 10.0), (-20.0, -5.0), (30.0, 15.0)] as [(Double?, Double)])
+    func countdownFromPickedTime(eatenMinutes: Double?, remainingMinutes: Double) throws {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 15
+        logTreatment(&state, eatenAt: eatenMinutes.map { Date().addingTimeInterval($0 * 60) })
+
+        let expiry = try #require(state.treatmentCycleCountdownExpiry)
+        #expect(abs(expiry.timeIntervalSinceNow - remainingMinutes * 60) < 5)
+        #expect(state.treatmentCycleSnoozeUntil == expiry)
+    }
+
+    @Test("eaten longer ago than the wait: a fresh reading is judged once the sheets are closed, not while logging")
+    func overdueRecheckIsImmediate() {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 15
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-20 * 60))
+
+        state.latestSensorGlucose = reading(state.alarmLow - 5, at: Date().addingTimeInterval(-60))
+        #expect(emitted(.startTreatmentCycle, state).isEmpty)
+        let low = emitted(.recheckOverdueTreatment, state)
+        #expect(low.count == 1)
+        if case .treatmentCycleStillLow = low.first {} else { Issue.record("expected still low, got \(low)") }
+
+        state.latestSensorGlucose = reading(state.alarmLow, at: Date().addingTimeInterval(-60))
+        let recovered = emitted(.recheckOverdueTreatment, state)
+        #expect(recovered.count == 1)
+        if case .treatmentCycleRecovered = recovered.first {} else { Issue.record("expected recovered, got \(recovered)") }
+
+        // Only one verdict per cycle.
+        reduce(&state, .treatmentCycleRecovered(glucoseValue: 90))
+        #expect(emitted(.recheckOverdueTreatment, state).isEmpty)
+    }
+
+    @Test("an overdue recheck waits for the next reading when the latest is too old or from before the wait ended")
+    func overdueRecheckNeedsUsableReading() {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 15
+
+        // Wait ended 1 min ago, reading is 3 min old.
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-16 * 60))
+        state.latestSensorGlucose = reading(90, at: Date().addingTimeInterval(-3 * 60))
+        #expect(emitted(.recheckOverdueTreatment, state).isEmpty)
+
+        // Wait ended 45 min ago, reading is 10 min old.
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-60 * 60))
+        state.latestSensorGlucose = reading(90, at: Date().addingTimeInterval(-10 * 60))
+        #expect(emitted(.recheckOverdueTreatment, state).isEmpty)
+
+        state.latestSensorGlucose = nil
+        #expect(emitted(.recheckOverdueTreatment, state).isEmpty)
+
+        // The next reading decides.
+        #expect(emitted(.addSensorGlucose(glucoseValues: [reading(90, at: Date())]), state).count == 1)
+    }
+
+    @Test("an overdue recheck still notifies after a minute, until there is a verdict")
+    func overdueRecheckNotifies() throws {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 15
+        state.latestSensorGlucose = nil
+        var delays: [TimeInterval] = []
+        var cancels = 0
+        let notifications = RecheckNotifications(schedule: { delays.append($0) }, cancelPending: { cancels += 1 })
+
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-20 * 60))
+        _ = emitted(.startTreatmentCycle, state, notifications: notifications)
+        let expiry = try #require(state.treatmentCycleCountdownExpiry)
+        _ = emitted(.resumeTreatmentCycle(loggedAt: nil, expiry: expiry), state, notifications: notifications)
+        #expect(delays == [60, 60])
+
+        // A relaunch neither drops the pending one nor adds another.
+        _ = emitted(.setAppState(appState: .active), state, notifications: notifications)
+        #expect(delays.count == 2)
+        #expect(cancels == 0)
+
+        // Still low with the app in the background: nobody sees the sheet, so it stays.
+        state.appState = .background
+        _ = emitted(.treatmentCycleStillLow(glucoseValue: 60), state, notifications: notifications)
+        #expect(cancels == 0)
+
+        _ = emitted(.treatmentCycleRecovered(glucoseValue: 90), state, notifications: notifications)
+        #expect(cancels == 1)
+        state.appState = .active
+        _ = emitted(.treatmentCycleStillLow(glucoseValue: 60), state, notifications: notifications)
+        #expect(cancels == 2)
+
+        // A running countdown keeps its own time.
+        logTreatment(&state, eatenAt: nil)
+        _ = emitted(.startTreatmentCycle, state, notifications: notifications)
+        #expect(abs((delays.last ?? 0) - 15 * 60) < 5)
+    }
+
+    @Test("a judged cycle ends with the next reading that is not low, without the banner on screen")
+    func judgedCycleEnds() {
+        var state: DirectState = makeState()
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-60 * 60))
+        reduce(&state, .treatmentCycleRecovered(glucoseValue: state.alarmLow))
+
+        #expect(emitted(.addSensorGlucose(glucoseValues: [reading(state.alarmLow - 1, at: Date())]), state).isEmpty)
+        let actions = emitted(.addSensorGlucose(glucoseValues: [reading(state.alarmLow, at: Date())]), state)
+        #expect(actions.count == 1)
+        if case .endTreatmentCycle = actions.first {} else { Issue.record("expected the cycle to end, got \(actions)") }
+    }
+
+    @Test("with the clock set back, the mute still ends within one wait from now")
+    func clockSetBack() throws {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 15
+        reduce(&state, .resumeTreatmentCycle(loggedAt: nil, expiry: Date().addingTimeInterval(70 * 60)))
+        reduce(&state, .addSensorGlucose(glucoseValues: [reading(60, at: Date())]))
+        let expiry = try #require(state.treatmentCycleCountdownExpiry)
+        #expect(abs(expiry.timeIntervalSinceNow - 15 * 60) < 5)
+        #expect(state.treatmentCycleSnoozeUntil == expiry)
+
+        // A running countdown is left alone.
+        let running = Date().addingTimeInterval(5 * 60)
+        reduce(&state, .resumeTreatmentCycle(loggedAt: nil, expiry: running))
+        reduce(&state, .addSensorGlucose(glucoseValues: [reading(60, at: Date())]))
+        #expect(state.treatmentCycleCountdownExpiry == running)
+    }
+
+    @Test("a shorter wait chosen during the countdown also brings the notification forward")
+    func shorterWaitMovesNotification() {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 10
+        reduce(&state, .resumeTreatmentCycle(loggedAt: nil, expiry: Date().addingTimeInterval(25 * 60)))
+        let before = state
+        var delays: [TimeInterval] = []
+        let notifications = RecheckNotifications(schedule: { delays.append($0) }, cancelPending: {})
+        let action = DirectAction.addSensorGlucose(glucoseValues: [reading(60, at: Date())])
+
+        reduce(&state, action)
+        _ = emitted(action, state, lastState: before, notifications: notifications)
+        #expect(delays.count == 1)
+        #expect(abs((delays.first ?? 0) - 10 * 60) < 5)
+
+        _ = emitted(action, state, notifications: notifications)
+        #expect(delays.count == 1)
+    }
+
+    @Test("a delayed reading from before the wait ended is not judged, but a constant delay only postpones the recheck")
+    func delayedReadingIsNotJudged() {
+        var state: DirectState = makeState()
+        func verdicts(endedSecondsAgo: Double, lagSeconds: Double) -> Int {
+            reduce(&state, .resumeTreatmentCycle(loggedAt: nil, expiry: Date().addingTimeInterval(-endedSecondsAgo)))
+            let delayed = reading(90, at: Date().addingTimeInterval(-lagSeconds))
+            return emitted(.addSensorGlucose(glucoseValues: [delayed]), state).count
+        }
+        #expect(verdicts(endedSecondsAgo: 60, lagSeconds: 5 * 60) == 0)
+        #expect(verdicts(endedSecondsAgo: 6 * 60, lagSeconds: 5 * 60) == 1)
+        // Same minute as the end of the wait: the stamp has no seconds.
+        #expect(verdicts(endedSecondsAgo: 0, lagSeconds: 0) == 1)
+    }
+
+    @Test("a countdown from a picked time is judged when it ends, not before")
+    func runningCountdownIsNotJudged() throws {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 15
+        state.latestSensorGlucose = reading(90, at: Date())
+        let next = DirectAction.addSensorGlucose(glucoseValues: [reading(90, at: Date())])
+
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-14 * 60))
+        #expect(emitted(.recheckOverdueTreatment, state).isEmpty)
+        #expect(emitted(next, state).isEmpty)
+
+        // Two minutes more and the wait is over.
+        reduce(&state, .dismissTreatmentCycle)
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-16 * 60))
+        #expect(emitted(.recheckOverdueTreatment, state).count == 1)
+        #expect(emitted(next, state).count == 1)
+    }
+
+    @Test("a second treatment eaten earlier does not cut the wait of the later one short, and UNDO puts the first one back")
+    func undoAfterPickedTime() throws {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 15
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-8 * 60))
+        let firstExpiry = try #require(state.pendingRecheckExpiry)
+        let firstLoggedAt = state.treatmentLoggedAt
+
+        // Eaten 10 minutes before the first one.
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-18 * 60))
+        #expect(state.treatmentLoggedAt == firstLoggedAt)
+        #expect(state.treatmentCycleCountdownExpiry == firstExpiry)
+        #expect(state.treatmentCycleSnoozeUntil == firstExpiry)
+
+        // Eaten later than the first one: the wait starts again, at most in full from now.
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(30 * 60))
+        let laterExpiry = try #require(state.treatmentCycleCountdownExpiry)
+        #expect(abs(laterExpiry.timeIntervalSinceNow - 15 * 60) < 5)
+
+        reduce(&state, .resumeTreatmentCycle(loggedAt: firstLoggedAt, expiry: firstExpiry))
+        #expect(state.treatmentLoggedAt == firstLoggedAt)
+        #expect(state.treatmentCycleCountdownExpiry == firstExpiry)
+        #expect(state.treatmentCycleSnoozeUntil == firstExpiry)
+        #expect(state.recheckDispatched == false)
+    }
+
+    @Test("a time left over from an ended cycle does not count")
+    func endedCycleDoesNotExtend() throws {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 15
+        state.treatmentLoggedAt = Date()
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-5 * 60))
+        let expiry = try #require(state.treatmentCycleCountdownExpiry)
+        #expect(abs(expiry.timeIntervalSinceNow - 10 * 60) < 5)
     }
 }
 
@@ -406,6 +667,7 @@ struct IOBStateTests {
         #expect(reloadsIOB(.updateInsulinDelivery(insulinDelivery: delivery)))
         #expect(reloadsIOB(.restoreInsulinDelivery(insulinDelivery: delivery)))
         #expect(reloadsIOB(.deleteInsulinDelivery(insulinDelivery: delivery)))
+        #expect(reloadsIOB(.setSelectedDate(selectedDate: Date().addingTimeInterval(-3 * 24 * 60 * 60))))
         #expect(!reloadsIOB(.setShowSplitIOB(enabled: true)))
     }
 

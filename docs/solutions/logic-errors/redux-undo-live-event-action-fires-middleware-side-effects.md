@@ -62,6 +62,8 @@ case .deletedInsulin(let i):
 
 The reducer's `default: break` arm handles the new cases with no state mutation — the GRDB insert + list reload is the sole state update path, and it goes through the normal `load*` → `set*` action chain.
 
+**Update (2026-12-18):** "DB only" turned out too strict where the *delete* has an outside effect. `.restore*` now puts the Apple Health sample back, and `.restoreInsulinDelivery` puts the Nightscout treatment back, looking it up first so it cannot add a duplicate. The rule against reusing `add*` stands.
+
 ## Why This Works
 
 The root cause is action overloading: `add*` actions serve double duty as "new live event arrived" (sensor connector, form submission) and "restore historical entry" (undo). Middlewares cannot distinguish these two intents from the action alone — they fire unconditionally on the action case regardless of where the dispatch originated.

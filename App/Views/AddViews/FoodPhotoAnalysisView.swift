@@ -527,7 +527,7 @@ struct FoodPhotoAnalysisView: View {
                                             name: candidate.name,
                                             carbsG: candidate.carbsG,
                                             servingG: candidate.servingG,
-                                            source: .history
+                                            source: candidate.source == .typed ? .manual : .history
                                         )
                                         replacingItemID = nil
                                     },

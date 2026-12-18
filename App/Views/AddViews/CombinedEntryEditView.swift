@@ -17,6 +17,7 @@ struct CombinedEntryEditView: View {
 
     // Editable shadow state
     @State private var stagedItems: [EditableFoodItem] = []
+    @State private var carbsEdited: Bool = false
     @State private var description: String = ""
     @State private var time: Date = Date()
     @State private var endsTime: Date = Date()
@@ -52,6 +53,7 @@ struct CombinedEntryEditView: View {
             }
         }
         .onAppear { hydrateFromGroup() }
+        .onChange(of: totalCarbs) { carbsEdited = true }
         .confirmationDialog(
             "Discard changes?",
             isPresented: $showDiscardConfirm,
@@ -120,6 +122,25 @@ struct CombinedEntryEditView: View {
         }
     }
 
+    // MARK: - Carbs
+
+    private var totalCarbs: Double {
+        stagedItems.reduce(0) { $0 + $1.carbsG }
+    }
+
+    /// The editor shows carbs that were never logged as 0. Unless the carbs were
+    /// changed, that 0 is not an answer and must not be saved as one.
+    static func savedCarbs(original: Double?, total: Double, edited: Bool) -> Double? {
+        original == nil && total == 0 && !edited ? nil : total
+    }
+
+    /// Emptying a meal deletes it. One that had no name and no carbs to begin with
+    /// was not emptied: the user changed something else, like its time.
+    static func isCleared(_ original: MealEntry, description: String, total: Double) -> Bool {
+        let hadContent = !original.mealDescription.isEmpty || (original.carbsGrams ?? 0) > 0
+        return hadContent && description.isEmpty && total == 0
+    }
+
     // MARK: - isDirty / isSaveEnabled
 
     private var isDirty: Bool {
@@ -127,7 +148,7 @@ struct CombinedEntryEditView: View {
         if let m = originalMealEntry {
             if m.mealDescription != description { dirty = true }
             if abs(m.timestamp.timeIntervalSince(time)) > 1 { dirty = true }
-            if (m.carbsGrams ?? 0) != stagedItems.reduce(0, { $0 + $1.carbsG }) { dirty = true }
+            if m.carbsGrams != Self.savedCarbs(original: m.carbsGrams, total: totalCarbs, edited: carbsEdited) { dirty = true }
         }
         if let i = originalInsulinDelivery {
             if i.units != (units ?? 0) { dirty = true }
@@ -143,7 +164,6 @@ struct CombinedEntryEditView: View {
     private var isSaveEnabled: Bool {
         guard isDirty else { return false }
         if originalMealEntry != nil {
-            let totalCarbs = stagedItems.reduce(0.0, { $0 + $1.carbsG })
             if description.isEmpty && totalCarbs > 0 { return false }
         }
         return true
@@ -162,9 +182,8 @@ struct CombinedEntryEditView: View {
     private func save() {
         // MEAL update — id-preserving constructor (no `let` mutation)
         if let original = originalMealEntry {
-            let totalCarbs = stagedItems.reduce(0.0, { $0 + $1.carbsG })
             // Delete-via-empty: cleared description AND all carbs zero/empty
-            if description.isEmpty && totalCarbs == 0 {
+            if Self.isCleared(original, description: description, total: totalCarbs) {
                 store.dispatch(.deleteMealEntry(mealEntry: original))
             } else {
                 // Persist `description` as-typed. Empty strings trim to empty in the
@@ -174,12 +193,13 @@ struct CombinedEntryEditView: View {
                     id: original.id,
                     timestamp: time,
                     mealDescription: description,
-                    carbsGrams: totalCarbs,
+                    carbsGrams: Self.savedCarbs(original: original.carbsGrams, total: totalCarbs, edited: carbsEdited),
                     proteinGrams: original.proteinGrams,
                     fatGrams: original.fatGrams,
                     calories: original.calories,
                     fiberGrams: original.fiberGrams,
-                    analysisSessionId: original.analysisSessionId
+                    analysisSessionId: original.analysisSessionId,
+                    isImported: original.isImported
                 )
                 store.dispatch(.updateMealEntry(mealEntry: updated))
             }
@@ -218,7 +238,7 @@ struct CombinedEntryEditView: View {
                         .foregroundStyle(AmberTheme.cgaGreen)
                     Text("FOOD").font(DOSTypography.caption).foregroundStyle(AmberTheme.cgaGreen)
                     Spacer()
-                    Text("\(stagedItems.count) item\(stagedItems.count == 1 ? "" : "s") · \(Int(stagedItems.reduce(0, { $0 + $1.carbsG })))g")
+                    Text("\(stagedItems.count) item\(stagedItems.count == 1 ? "" : "s") · \(Int(totalCarbs))g")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
                 }

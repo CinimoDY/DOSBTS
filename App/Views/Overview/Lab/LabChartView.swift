@@ -2,11 +2,10 @@
 //  LabChartView.swift
 //  DOSBTS
 //
-//  Chart Lab (DMNC-1500) native chart platform. Mirrors the shipping GLUCOSE
-//  chart's marks, but scrolls the Health way — a native scrollable Chart with an
-//  explicit domain and hour snapping — and adds the instrument cursors: a scrub
-//  cursor that persists after release, an A→B range with a fixed readout strip,
-//  a detached-FOLLOW state with a `◂ N NEW` nub, and detent haptics.
+//  Chart Lab (DMNC-1500) native chart platform, drawn for LAB: NIGHT. Mirrors the
+//  shipping GLUCOSE chart's marks over one fixed window, and adds the instrument
+//  cursors: a scrub cursor that persists after release, an A→B range with a fixed
+//  readout strip, and detent haptics.
 //
 //  Deliberately NOT a copy of ChartView: no marker lane, no content-width zoom,
 //  no prediction line, no raw-trace toggle. The shipping chart body is untouched.
@@ -28,37 +27,16 @@ struct LabChartView: View {
 
     @EnvironmentObject var store: DirectStore
 
-    /// Mark-sets this lab tab layers on. P0 ships every arm empty.
+    /// Mark-sets this lab tab layers on.
     let overlays: Set<ChartLabOverlay>
 
-    /// Hoisted so the tab's legend can say what the nub says.
-    @Binding var followStatus: LabFollowStatus
-
-    /// Where the computed facts go. Optional and defaulted: a tab that draws no
-    /// pins (and every sibling lab tab) constructs this view unchanged.
-    var factsBinding: Binding<LabFactsSnapshot>?
-
-    /// Set by a tapped fact card: scroll to the anchor and drop a cursor on it.
-    var focusRequest: LabFocusRequest?
-    /// Optional extra chip on the unit row (P4's `▒ YOUR 30-DAY BAND`).
-    /// Defaults to nil, so every existing call site is unchanged.
-    var unitRowLabel: String? = nil
-
-    /// Fires when the sticky scrub cursor moves or clears.
-    ///
-    /// P4's "hold an hour" drill reads THIS rather than adding a long-press of
-    /// its own: press-and-hold is already the scrub gesture (P0's arbitration),
-    /// and a second long-press on the same plot would fight it. Defaults to nil.
-    var onCursorChange: ((Date?) -> Void)? = nil
-    /// The whole-system window path (DMNC-1506). When set, the chart draws THIS
-    /// snapshot over its own interval instead of the store's day window, and the
-    /// visible domain is the whole window — a night is a thing you look at, not
-    /// a thing you scroll through.
-    var windowInputs: LabChartInputs? = nil
+    /// The snapshot to draw, over its own interval (DMNC-1506). The visible domain is
+    /// the whole window: a night is a thing you look at, not a thing you scroll through.
+    let inputs: LabChartInputs
 
     var body: some View {
         VStack(spacing: 0) {
-            LabDayPager(windowDate: isWindowed ? (store.state.selectedDate ?? Date()) : nil)
+            LabDayPager()
 
             unitRow
 
@@ -89,14 +67,11 @@ struct LabChartView: View {
         }
         .onAppear { rebuild() }
         .onChange(of: inputs) { rebuild() }
-        .onChange(of: store.state.chartZoomLevel) { reanchorAfterZoom() }
-        .onChange(of: focusRequest) { applyFocus() }
         .onChange(of: store.state.selectedDate) {
             // Another day's numbers under a cursor the user placed on this one
             // would read as `n=0 · G —` with nothing visible to explain it.
             cursors.clear()
             lastDetentKey = nil
-            followStatus = .following
         }
     }
 
@@ -118,19 +93,17 @@ struct LabChartView: View {
         static let cursorStyle: StrokeStyle = .init(lineWidth: 1, dash: [3, 3])
         static let axisStyle: StrokeStyle = .init(lineWidth: 0.3, dash: [2, 3])
         static let tickStyle: StrokeStyle = .init(lineWidth: 4)
-        static let visibleHoursFallback = 3
         /// A cursor within this of an event is "on" it, for the detent tick.
         static let detentWindow: TimeInterval = 2 * 60
         /// Two presses closer together than this ON SCREEN are a re-scrub, not
         /// an A→B measurement.
         static let minRangePoints: CGFloat = 12
-        /// Follow is "on" while the leading edge is within a minute of the end.
-        static let followSlack: TimeInterval = 60
         /// Shorter than this, with no movement, is a tap (clear) — not a scrub.
         static let tapMaxDuration: TimeInterval = 0.35
         static let tapMaxDistance: CGFloat = 10
-        static let plotSideInset: CGFloat = 10
-        static let windowedPlotSideInset: CGFloat = 22
+        /// The FIRST and LAST hour labels are the two numbers that name the window
+        /// (20:00 → 10:00), so they get the room to render whole.
+        static let plotSideInset: CGFloat = 22
     }
 
     @State private var series: LabChartSeries = .empty
@@ -140,8 +113,6 @@ struct LabChartView: View {
     @State private var cursors = LabCursorState()
 
     @State private var scrollPosition: Date = Date()
-    /// The newest reading time at the moment the chart was last caught up.
-    @State private var lastSeenReadingTime: Date? = nil
     @State private var lastDetentKey: String? = nil
     /// When the current press began, so a tap can be told from a scrub.
     @State private var pressStartedAt: Date? = nil
@@ -156,11 +127,6 @@ struct LabChartView: View {
     private var unitRow: some View {
         HStack(spacing: DOSSpacing.xs) {
             Spacer()
-            if let unitRowLabel {
-                Text(unitRowLabel)
-                    .font(DOSTypography.mono(size: 9, weight: .medium))
-                    .foregroundStyle(AmberTheme.amberSoft)
-            }
             Text(store.state.glucoseUnit.localizedDescription)
                 .font(DOSTypography.mono(size: 9, weight: .medium))
                 .foregroundStyle(AmberTheme.amberSoft)
@@ -171,39 +137,15 @@ struct LabChartView: View {
 
     @ViewBuilder
     private func plotArea(height: CGFloat) -> some View {
-        if series.domainStart >= series.domainEnd {
-            // A day with one reading (or none at all) has no domain to plot. A
-            // loading pulse here would spin forever.
+        if series.isEmpty {
+            // The window is known up front, so "no rows" is a fact about it, not a
+            // load still in flight: a pulse here would spin forever.
             emptyState
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
-        } else if series.isEmpty {
-            // A WINDOWED chart knows its domain up front, so "no rows" is a
-            // fact about that window, not a load still in flight — a pulse here
-            // would spin forever, and (worse) the day pager above it would be
-            // the thing that vanished, stranding the user on the empty night
-            // with no way back.
-            if isWindowed {
-                emptyState
-                    .frame(maxWidth: .infinity)
-                    .frame(height: height)
-            } else {
-                VStack {
-                    Spacer()
-                    FiguresLoadingView.inline
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: height)
-            }
         } else {
             chart
                 .frame(height: height)
-                .overlay(alignment: .topTrailing) {
-                    if followStatus.unseen > 0 {
-                        followNub
-                    }
-                }
                 .accessibilityLabel("Lab chart")
         }
     }
@@ -226,13 +168,10 @@ struct LabChartView: View {
         }
     }
 
-    /// A windowed chart names the window it found nothing in — that is the
-    /// informative part. A day chart says what a day needs.
+    /// Names the window it found nothing in: that is the informative part.
     private var emptyCaption: String {
-        if let window = windowInputs?.domainOverride {
-            return "n=\(series.readingCount) · \(window.start.toLocalTime()) → \(window.end.toLocalTime())"
-        }
-        return "n=\(series.readingCount) · a day needs two readings before it has a shape"
+        guard let window = inputs.domainOverride else { return "n=\(series.readingCount)" }
+        return "n=\(series.readingCount) · \(window.start.toLocalTime()) → \(window.end.toLocalTime())"
     }
 
     // MARK: Chart
@@ -246,7 +185,7 @@ struct LabChartView: View {
             )
             .foregroundStyle(AmberTheme.cgaGreen.opacity(0.08))
 
-            // MARK: Lab overlays (under-layer; P1/P2/P4/P5 fill their own arm)
+            // MARK: Lab overlays (under-layer)
             ForEach(sortedOverlays, id: \.self) { overlay in
                 LabOverlayMarks.marks(for: overlay, series: series, yMax: yMax)
             }
@@ -423,20 +362,14 @@ struct LabChartView: View {
                 AxisGridLine(stroke: Config.axisStyle)
                 AxisTick(length: 4, stroke: Config.tickStyle)
                     .foregroundStyle(AmberTheme.amberDark)
-                // A windowed chart's labels are hours apart and cannot collide
-                // with each other — the only thing they "collide" with is the
-                // plot frame, and Charts resolves that by dropping the two that
-                // NAME the window. A scrolling chart keeps the default: its edge
-                // labels move constantly and overlapping them would be worse.
-                if isWindowed {
-                    AxisValueLabel(
-                        format: .dateTime.hour(.defaultDigits(amPM: .narrow)),
-                        anchor: .top,
-                        collisionResolution: .disabled
-                    )
-                } else {
-                    AxisValueLabel(format: .dateTime.hour(.defaultDigits(amPM: .narrow)), anchor: .top)
-                }
+                // The labels are hours apart and cannot collide with each other —
+                // the only thing they "collide" with is the plot frame, and Charts
+                // resolves that by dropping the two that NAME the window.
+                AxisValueLabel(
+                    format: .dateTime.hour(.defaultDigits(amPM: .narrow)),
+                    anchor: .top,
+                    collisionResolution: .disabled
+                )
             }
         }
         .chartYAxis {
@@ -457,7 +390,7 @@ struct LabChartView: View {
         // insetting the plot downwards pushes the x-axis labels out of frame —
         // the cursor labels get their headroom from `overflowResolution` instead.
         .chartPlotStyle { plotArea in
-            plotArea.padding(.horizontal, plotSideInset)
+            plotArea.padding(.horizontal, Config.plotSideInset)
         }
         // Simultaneous, so it never starves the scroll or the selection gesture.
         // A quick tap on empty plot clears the cursors; a press-and-hold (which
@@ -487,36 +420,14 @@ struct LabChartView: View {
                     }
                 }
         )
-        // The app's first AXChartDescriptor: the feature sheet IS the summary, and
-        // every cited fact is a labelled point in the audio-graph rotor.
         .accessibilityChartDescriptor(LabChartDescriptor(
             series: series,
-            facts: series.facts,
-            sheet: series.sheet,
             glucoseUnit: store.state.glucoseUnit
         ))
         .onChange(of: liveSelection) {
             cursors.apply(selection: liveSelection, minRange: minRangeSeconds)
         }
-        .onChange(of: scrollPosition) { updateFollowState() }
         .onChange(of: cursors.cursor) { fireDetentIfNeeded() }
-    }
-
-    private var followNub: some View {
-        Button(action: jumpToNow) {
-            Text("◂ \(followStatus.unseen) NEW")
-                .font(DOSTypography.micro)
-                .foregroundStyle(AmberTheme.amber)
-                .dosCard(.toast, padding: DOSSpacing.xxs)
-                // INSIDE the label: outside the Button it is a transparent hole
-                // that swallows the tap and hands it to the clear gesture.
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.trailing, DOSSpacing.lg)
-        .padding(.top, DOSSpacing.xxs)
-        .accessibilityLabel("Scroll to now, \(followStatus.unseen) new readings")
     }
 
     @ChartContentBuilder
@@ -550,49 +461,25 @@ struct LabChartView: View {
 
     // MARK: Derived values
 
-    private var inputs: LabChartInputs {
-        windowInputs ?? LabChartInputs(state: store.state, overlays: overlays)
-    }
-
-    /// A fixed window shows all of itself; the day chart shows a zoom chip's worth.
-    private var isWindowed: Bool {
-        windowInputs?.domainOverride != nil
-    }
-
     private var sortedOverlays: [ChartLabOverlay] {
         overlays.sorted { $0.drawOrder < $1.drawOrder }
     }
 
-    private var visibleHours: Int {
-        LabChartMath.visibleHours(zoomLevel: store.state.chartZoomLevel, fallback: Config.visibleHoursFallback)
-    }
-
     private var visibleDuration: TimeInterval {
-        if isWindowed {
-            return max(3600, series.domainEnd.timeIntervalSince(series.domainStart))
-        }
-        return TimeInterval(visibleHours * 3600)
+        max(3600, series.domainEnd.timeIntervalSince(series.domainStart))
     }
 
     private var labelEvery: Int {
         LabChartMath.labelEvery(visibleHours: Int((visibleDuration / 3600).rounded()))
     }
 
-    /// 12 pt of plot, whatever that is worth in time at this zoom.
+    /// 12 pt of plot, whatever that is worth in time.
     private var minRangeSeconds: TimeInterval {
         LabChartMath.minRangeSeconds(
             visibleDuration: visibleDuration,
-            plotWidth: plotWidth - 2 * plotSideInset,
+            plotWidth: plotWidth - 2 * Config.plotSideInset,
             points: Config.minRangePoints
         )
-    }
-
-    /// A windowed chart's FIRST and LAST hour labels are the two numbers that
-    /// name the window (20:00 → 10:00), so they get the room to render whole.
-    /// A scrolling chart's edge labels move constantly and are not worth the
-    /// plot width — P0's known nit, left as it is there.
-    private var plotSideInset: CGFloat {
-        isWindowed ? Config.windowedPlotSideInset : Config.plotSideInset
     }
 
     private var yAxisSteps: Double {
@@ -606,21 +493,14 @@ struct LabChartView: View {
     }
 
     private var yMax: Double {
-        LabChartMath.yMax(
-            floor: chartMinimum,
-            // The band is drawn on the SAME scale as the trace, so a p95 above
-            // today's maximum widens the floor instead of being clipped at it.
-            plotted: plottedValues + (series.patternBand?.maxValue.map { [$0] } ?? [])
-        )
+        LabChartMath.yMax(floor: chartMinimum, plotted: plottedValues)
     }
 
     /// Only what is actually ON the plot. The window path fetches a 4-hour lead
     /// so a meal keeps its pre-meal baseline — but a 19:00 spike must not lift
     /// the night's axis for a reading the user cannot see.
     private var plottedValues: [Double] {
-        let points = series.glucose + series.bloodGlucose
-        guard isWindowed else { return points.map(\.value) }
-        return points
+        (series.glucose + series.bloodGlucose)
             .filter { $0.time >= series.domainStart && $0.time <= series.domainEnd }
             .map(\.value)
     }
@@ -643,14 +523,6 @@ struct LabChartView: View {
         convertToRequired(mgdLValue: Int(bpm.rounded()))
     }
 
-    private var followEdge: Date {
-        LabChartMath.followEdge(
-            domainStart: series.domainStart,
-            domainEnd: series.domainEnd,
-            visibleDuration: visibleDuration
-        )
-    }
-
     // MARK: Series rebuild
 
     private func rebuild() {
@@ -659,90 +531,15 @@ struct LabChartView: View {
         guard store.state.appState == .active else { return }
 
         let snapshot = inputs
-        let wasFollowing = followStatus.isFollowing
-        let seen = lastSeenReadingTime
-        let visible = visibleDuration
 
         Self.calculationQueue.async {
             let built = LabChartSeriesBuilder.build(snapshot)
 
             DispatchQueue.main.async {
                 self.series = built
-                self.factsBinding?.wrappedValue = LabFactsSnapshot(facts: built.facts, sheet: built.sheet)
-
-                if wasFollowing {
-                    self.scrollPosition = LabChartMath.followEdge(
-                        domainStart: built.domainStart,
-                        domainEnd: built.domainEnd,
-                        visibleDuration: visible
-                    )
-                    self.markCaughtUp()
-                } else {
-                    // By timestamp, never by array length — the store's window rolls.
-                    self.followStatus = .detached(unseen: LabChartMath.unseenCount(
-                        readingTimes: built.glucose.map(\.time),
-                        newerThan: seen
-                    ))
-                }
+                self.scrollPosition = built.domainStart
             }
         }
-    }
-
-    /// Changing `chartXVisibleDomain` re-anchors the scroll unless the position
-    /// is co-set, so the leading edge is re-asserted after the new length lands —
-    /// and the follow state is recomputed, because re-asserting an equal value
-    /// fires no `.onChange`.
-    private func reanchorAfterZoom() {
-        let edge = followStatus.isFollowing ? followEdge : scrollPosition
-        DispatchQueue.main.async {
-            self.scrollPosition = edge
-            self.updateFollowState()
-        }
-    }
-
-    /// A tapped card moves the instrument: centre the anchor in the visible
-    /// window and leave a standing cursor on it, so the readout strip says the
-    /// same numbers the card does.
-    private func applyFocus() {
-        guard let focusRequest else { return }
-
-        let centred = focusRequest.date.addingTimeInterval(-visibleDuration / 2)
-        let clamped = min(max(series.domainStart, centred), followEdge)
-
-        withAnimation(AnimationTokens.snappy) {
-            scrollPosition = clamped
-        }
-        cursors.place(at: focusRequest.date)
-    }
-
-    private func updateFollowState() {
-        let following = LabChartMath.isFollowing(
-            scrollPosition: scrollPosition,
-            domainEnd: series.domainEnd,
-            visibleDuration: visibleDuration,
-            slack: Config.followSlack
-        )
-
-        if following {
-            markCaughtUp()
-        } else if followStatus.isFollowing {
-            followStatus = .detached(unseen: 0)
-            lastSeenReadingTime = series.glucose.last?.time
-        }
-    }
-
-    /// The newest reading is in view: nothing is unseen, and this is the mark
-    /// everything later counts against.
-    private func markCaughtUp() {
-        followStatus = .following
-        lastSeenReadingTime = series.glucose.last?.time
-    }
-
-    private func jumpToNow() {
-        withAnimation(AnimationTokens.snappy) {
-            scrollPosition = followEdge
-        }
-        markCaughtUp()
     }
 
     // MARK: Detents
@@ -753,7 +550,6 @@ struct LabChartView: View {
     private func fireDetentIfNeeded() {
         guard let cursor = cursors.cursor else {
             lastDetentKey = nil
-            onCursorChange?(nil)
             return
         }
 
@@ -769,7 +565,6 @@ struct LabChartView: View {
             isNight: store.state.activeAlarmProfile == .night
         )
         lastDetentKey = key
-        onCursorChange?(cursor)
 
         switch feedback {
         case .light: DirectNotifications.shared.hapticFeedback(.light)
@@ -785,10 +580,6 @@ struct LabChartView: View {
 /// (ChartView.swift:35-77) so the shipping file stays untouched.
 private struct LabDayPager: View {
     @EnvironmentObject var store: DirectStore
-
-    /// Non-nil when the chart is drawing a fixed window (the night). "24 hours"
-    /// would be a lie there — the window is 14, and it belongs to a DAY.
-    let windowDate: Date?
 
     var body: some View {
         HStack {
@@ -807,13 +598,8 @@ private struct LabDayPager: View {
             Spacer()
 
             Group {
-                if let selectedDate = store.state.selectedDate {
-                    Text(verbatim: selectedDate.toLocalDate())
-                } else if let windowDate {
-                    Text(verbatim: windowDate.toLocalDate())
-                } else {
-                    Text("\(DirectConfig.lastChartHours.description) hours")
-                }
+                // A date, never "24 hours": the window is 14, and it belongs to a DAY.
+                Text(verbatim: (store.state.selectedDate ?? Date()).toLocalDate())
             }
             .monospacedDigit()
             .onTapGesture {

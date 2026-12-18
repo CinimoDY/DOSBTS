@@ -33,6 +33,18 @@ public enum GlucoseStaleness: Equatable {
         return .fresh
     }
 
+    /// When a Live Activity showing this reading must be redrawn as stale.
+    public static func staleDate(readingTimestamp: Date) -> Date {
+        readingTimestamp.addingTimeInterval(TimeInterval(staleThresholdMinutes * 60))
+    }
+
+    /// A Live Activity is redrawn at its stale date, possibly a moment early, so the
+    /// system's `isStale` counts as at least the first tier.
+    public static func ofLiveActivity(readingTimestamp: Date, isStale: Bool, now: Date = Date()) -> GlucoseStaleness {
+        let staleness = of(readingTimestamp: readingTimestamp, now: now)
+        return isStale && staleness == .fresh ? .stale(minutes: staleThresholdMinutes) : staleness
+    }
+
     /// "X MIN AGO", then hours from 2 h and days from 48 h — nil while fresh.
     public var minutesAgoLabel: String? {
         switch self {

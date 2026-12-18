@@ -240,11 +240,35 @@ extension DataStore {
     }
 }
 
+extension InsulinDelivery {
+    /// Every dose that can still be active at some point on the live chart, plus,
+    /// for a selected past day, the same for that day. Both reach back
+    /// `diaMinutes` before their start.
+    ///
+    /// The past day is added, not swapped in: the Overview, the stacking warning
+    /// and the treatment banner compute the IOB "now" from this list. Doses older
+    /// than the insulin duration add nothing there.
+    static func iobRequest(diaMinutes: Int, selectedDate: Date?, now: Date = Date()) -> QueryInterfaceRequest<InsulinDelivery> {
+        let dia = TimeInterval(diaMinutes * 60)
+        let starts = Column(Columns.starts.name)
+        let chartStart = now.addingTimeInterval(-TimeInterval(DirectConfig.lastChartHours * 60 * 60))
+        var isRelevant = starts >= chartStart.addingTimeInterval(-dia)
+
+        if let selectedDate = selectedDate, let nextDate = Calendar.current.date(byAdding: .day, value: +1, to: selectedDate) {
+            let leadInStart = selectedDate.startOfDay.addingTimeInterval(-dia)
+            isRelevant = isRelevant || (starts >= leadInStart && starts < nextDate.startOfDay)
+        }
+
+        return filter(isRelevant).order(starts)
+    }
+}
+
 extension DataStore {
-    func getIOBDeliveries(diaMinutes: Int) -> Future<[InsulinDelivery], DirectError> {
+    func getIOBDeliveries(diaMinutes: Int, selectedDate: Date?) -> Future<[InsulinDelivery], DirectError> {
         return Future { promise in
             guard let dbQueue = self.dbQueue else {
-                promise(.success([]))
+                // Not an empty list: that would be shared with the widget as zero IOB.
+                promise(.failure(.withMessage("IOB deliveries: database unavailable")))
                 return
             }
 
@@ -252,8 +276,7 @@ extension DataStore {
                 do {
                     let db = try asyncDB.get()
                     let result = try InsulinDelivery
-                        .filter(sql: "\(InsulinDelivery.Columns.starts.name) >= datetime('now', '-\(diaMinutes) minutes') OR \(InsulinDelivery.Columns.ends.name) >= datetime('now', '-\(diaMinutes) minutes')")
-                        .order(Column(InsulinDelivery.Columns.starts.name))
+                        .iobRequest(diaMinutes: diaMinutes, selectedDate: selectedDate)
                         .fetchAll(db)
                     promise(.success(result))
                 } catch {

@@ -23,6 +23,11 @@ class DataStore {
         }
     }
 
+    /// A separate database, for tests.
+    init(dbQueue: DatabaseQueue) {
+        self.dbQueue = dbQueue
+    }
+
     deinit {
         do {
             try dbQueue?.close()
@@ -255,6 +260,7 @@ extension MealEntry: FetchableRecord, PersistableRecord {
         case fiberGrams
         case timegroup
         case analysisSessionId
+        case isImported
     }
 }
 

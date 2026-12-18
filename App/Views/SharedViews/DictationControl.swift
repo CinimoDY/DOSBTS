@@ -4,9 +4,8 @@
 //
 //  The one reusable dictation affordance (DMNC-1486, design doc §2 option A+C).
 //
-//  Three call sites share it: the Log Meal actions list (transcript → the search
-//  field, which arms the existing ASK AI row), the staging plate's CLARIFY field,
-//  and the journal note field. Every one of them is a plain `String` sink.
+//  Three call sites share it: `FoodInputField` (Log Meal and the plate's REPLACE
+//  panel), the staging plate's CLARIFY field, and the journal note field. Every one of them is a plain `String` sink.
 //
 //  THE RULE THAT MATTERS: committing a transcript puts text in the caller's
 //  field and *arms* the caller's confirm action. It NEVER dispatches. Every AI
@@ -44,6 +43,13 @@ struct DictationControl: View {
     /// source view's `onDisappear` lands, so the host asks first.
     var stopToken: Int = 0
 
+    /// Set when the host draws its own mic button (`FoodInputField`): every bump
+    /// is a tap on it, which starts listening or stops it. The control then shows
+    /// only what a tap leads to (listening, or why it can't) and stays invisible
+    /// otherwise. The transcript is already in the host's field, so there is no
+    /// HEARD panel either. Nil keeps the SPEAK row.
+    var micToken: Int?
+
     /// Called with the FULL current transcript whenever it changes in a
     /// committed way: once when the final result lands, on every subsequent edit
     /// in the ready state, and with `""` when the user taps CLEAR. The control
@@ -62,11 +68,13 @@ struct DictationControl: View {
         )
 
         return VStack(alignment: .leading, spacing: DOSSpacing.xs) {
-            #if targetEnvironment(simulator)
-            simulatorContent(model)
-            #else
-            content(model)
-            #endif
+            if isVisible(model) {
+                #if targetEnvironment(simulator)
+                simulatorContent(model)
+                #else
+                content(model)
+                #endif
+            }
         }
         .animation(AnimationTokens.easeStandard, value: model)
         .onAppear { prepareEngine() }
@@ -76,6 +84,10 @@ struct DictationControl: View {
         }
         .onChange(of: stopToken) { _, _ in
             teardown()
+            micTapped = false
+        }
+        .onChange(of: micToken) { _, _ in
+            handleMicTap()
         }
     }
 
@@ -96,6 +108,9 @@ struct DictationControl: View {
     /// When words last landed. Drives the meter's swell; see `DictationLevelMeter`.
     @State private var lastVoiceActivity = Date()
 
+    /// Host-drawn mic only: tapped, and not yet answered with a transcript.
+    @State private var micTapped = false
+
     #if targetEnvironment(simulator)
     @State private var simulatorText = ""
     #endif
@@ -110,6 +125,35 @@ struct DictationControl: View {
     private var isCommitted: Bool {
         if case .ready = phase { return true }
         return false
+    }
+
+    private func isVisible(_ model: DictationDisplayModel) -> Bool {
+        guard micToken != nil else { return true }
+        guard micTapped else { return false }
+        #if targetEnvironment(simulator)
+        return true
+        #else
+        return model.state != .idle
+        #endif
+    }
+
+    @MainActor
+    private func handleMicTap() {
+        switch phase {
+        case .listening:
+            stopListening()
+            return
+        case .requestingPermission, .finalizing:
+            return
+        case .idle, .ready, .failed:
+            break
+        }
+        #if targetEnvironment(simulator)
+        micTapped.toggle()
+        #else
+        micTapped = true
+        startListening()
+        #endif
     }
 
     // MARK: Private — rendering
@@ -145,10 +189,7 @@ struct DictationControl: View {
         }
     }
 
-    /// Deliberately the same shape as MANUAL / SCAN / PHOTO in
-    /// `UnifiedFoodEntryView.actionsSection`: caption icon, bodySmall label, one
-    /// amber `foregroundStyle` on the HStack. Voice is one more way to log, not
-    /// a special guest.
+    /// Caption icon, bodySmall label, one amber `foregroundStyle` on the HStack.
     private func speakRow(title: String) -> some View {
         Button {
             startListening()
@@ -517,7 +558,8 @@ struct DictationControl: View {
             return
         }
 
-        phase = .ready
+        phase = micToken == nil ? .ready : .idle
+        micTapped = false
         onTranscript(trimmed)
     }
 

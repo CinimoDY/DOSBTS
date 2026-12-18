@@ -17,7 +17,7 @@ func widgetCenterMiddleware() -> Middleware<DirectState, DirectAction> {
 /// Day/night alarm profile snapshot threaded through Live Activity ContentState.
 /// Live Activity views compute the active profile at render time using these
 /// values, avoiding push churn at the day/night boundary.
-private struct AlarmProfilePayload {
+struct AlarmProfilePayload {
     let dayAlarmHigh: Int
     let dayAlarmLow: Int
     let nightAlarmHigh: Int
@@ -43,7 +43,8 @@ private extension DirectState {
     }
 }
 
-private func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>) -> Middleware<DirectState, DirectAction> {
+// Internal (not private), with the service, so the tests can replace it.
+func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>) -> Middleware<DirectState, DirectAction> {
     return { state, action, _ in
         switch action {
         case .startup:
@@ -125,9 +126,14 @@ private func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>
                 service.value.update(alarmLow: state.dayAlarmLow, alarmHigh: state.dayAlarmHigh, sensorState: state.sensor?.state, connectionState: state.connectionState, glucose: state.latestSensorGlucose, glucoseUnit: state.glucoseUnit, profile: state.liveActivityAlarmProfilePayload)
             }
 
-        case .setDayAlarmHigh, .setDayAlarmLow,
+        case _ where action.changesIOBDoses,
+             .setIOBDeliveries,
+             .setDayAlarmHigh, .setDayAlarmLow,
              .setNightAlarmHigh, .setNightAlarmLow,
              .setNightScheduleStart, .setNightScheduleEnd:
+            // IOB: appGroupSharingMiddleware runs first. A changed dose or insulin setting
+            // takes the old IOB off the lock screen, and the loaded doses bring back the new.
+            //
             // Push the schedule + per-profile thresholds into the in-flight Live
             // Activity ContentState so users see settings changes without waiting
             // for the next sensor tick. Volume setters are intentionally excluded —
@@ -172,9 +178,29 @@ private func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>
     }
 }
 
+/// For a dose logged outside the store (Siri): puts the shared IOB into the running
+/// activities and leaves everything else in them as it was.
+@MainActor
+func refreshLiveActivityIOB() async {
+    // After any update under way, or the glucose copied here could replace a newer one.
+    let previous = ActivityGlucoseService.lastUpdate
+    let update = Task {
+        await previous?.value
+
+        for activity in Activity<SensorGlucoseActivityAttributes>.activities {
+            await activity.update(activity.content.state.withIOB(UserDefaults.shared.sharedIOBDoses?.iob(at: Date())).activityContent)
+        }
+    }
+    ActivityGlucoseService.lastUpdate = update
+    await update.value
+}
+
 // MARK: - ActivityGlucoseService
 
-private class ActivityGlucoseService {
+class ActivityGlucoseService {
+    /// The end of the line of updates, shared with `refreshLiveActivityIOB`. Main thread only.
+    static var lastUpdate: Task<Void, Never>?
+
     // MARK: Lifecycle
 
     init() {
@@ -224,7 +250,7 @@ private class ActivityGlucoseService {
 
                 activity = try Activity<SensorGlucoseActivityAttributes>.request(
                     attributes: activityAttributes,
-                    content: ActivityContent(state: initialContentState, staleDate: nil),
+                    content: initialContentState.activityContent,
                     pushType: nil
                 )
             } catch {
@@ -243,9 +269,14 @@ private class ActivityGlucoseService {
             return
         }
 
-        Task {
+        // In order, and from the values at that time: an update without the IOB must not
+        // land after the one that brings it back.
+        let previous = Self.lastUpdate
+        Self.lastUpdate = Task {
+            await previous?.value
+
             let updatedStatus = getStatus(alarmLow: alarmLow, alarmHigh: alarmHigh, sensorState: sensorState, connectionState: connectionState, glucose: glucose, glucoseUnit: glucoseUnit, profile: profile)
-            await activity.update(ActivityContent(state: updatedStatus, staleDate: nil))
+            await activity.update(updatedStatus.activityContent)
         }
     }
 
@@ -282,7 +313,7 @@ private class ActivityGlucoseService {
             connectionState: connectionState,
             glucose: glucose,
             glucoseUnit: glucoseUnit,
-            iob: UserDefaults.shared.sharedIOB,
+            iob: UserDefaults.shared.sharedIOBDoses?.iob(at: Date()),
             sparkline: UserDefaults.shared.sharedGlucoseSparkline,
             startDate: activityStart,
             restartDate: activityRestart,

@@ -26,7 +26,12 @@ private func nightscoutMiddleware(service: LazyService<NightscoutService>) -> Mi
                 service.value.deleteSensorGlucose(nightscoutURL: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1(), id: glucose.id.uuidString)
                 
             case .deleteInsulinDelivery(insulinDelivery: let insulinDeliveryValue):
-                service.value.deleteInsulinDelivery(nightscoutURL: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1(), id: insulinDeliveryValue.id.uuidString)
+                service.value.insulin.delete(insulinDeliveryValue, from: .init(url: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1()))
+
+            // Restore is the undo of a delete, which removed the treatment here too.
+            case .updateInsulinDelivery(insulinDelivery: let insulinDelivery),
+                 .restoreInsulinDelivery(insulinDelivery: let insulinDelivery):
+                service.value.insulin.replace(insulinDelivery, on: .init(url: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1()))
 
             case .clearBloodGlucoseValues:
                 service.value.clearBloodGlucoseValues(nightscoutURL: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1())
@@ -66,7 +71,7 @@ private func nightscoutMiddleware(service: LazyService<NightscoutService>) -> Mi
                     }
                 }
             case .addInsulinDelivery(insulinDeliveryValues: let insulinDeliveryValues):
-                service.value.addInsulinDelivery(nightscoutURL: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1(), insulinDeliveryValues: insulinDeliveryValues)
+                service.value.insulin.add(insulinDeliveryValues, to: .init(url: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1()))
 
             default:
                 break
@@ -87,6 +92,8 @@ private class NightscoutService {
     }
 
     // MARK: Internal
+
+    let insulin = NightscoutInsulinSync()
 
     func setSensorStart(nightscoutURL: String, apiSecret: String, sensor: Sensor) {
         let nightscoutValue = sensor.toNightscoutSensorStart()
@@ -112,17 +119,12 @@ private class NightscoutService {
 
         let task = session.uploadTask(with: request, from: nightscoutJson) { data, response, error in
             if let error = error {
-                DirectLog.info("Nightscout error: \(error)")
+                DirectLog.info("Nightscout error: \((error as NSError).code)")
                 return
             }
 
-            if let response = response as? HTTPURLResponse {
-                let status = response.statusCode
-
-                if status != 200, let data = data {
-                    let responseString = String(data: data, encoding: .utf8)
-                    DirectLog.info("Nightscout error: \(response.statusCode) \(responseString)")
-                }
+            if let response = response as? HTTPURLResponse, response.statusCode != 200 {
+                DirectLog.info("Nightscout error: \(response.statusCode)")
             }
         }
 
@@ -142,16 +144,12 @@ private class NightscoutService {
 
         let task = session.dataTask(with: request) { data, response, error in
             if let error = error {
-                DirectLog.info("Nightscout error: \(error)")
+                DirectLog.info("Nightscout error: \((error as NSError).code)")
                 return
             }
 
-            if let response = response as? HTTPURLResponse {
-                let status = response.statusCode
-                if status != 200, let data = data {
-                    let responseString = String(data: data, encoding: .utf8)
-                    DirectLog.info("Nightscout error: \(response.statusCode) \(responseString)")
-                }
+            if let response = response as? HTTPURLResponse, response.statusCode != 200 {
+                DirectLog.info("Nightscout error: \(response.statusCode)")
             }
         }
 
@@ -171,16 +169,12 @@ private class NightscoutService {
 
         let task = session.dataTask(with: request) { data, response, error in
             if let error = error {
-                DirectLog.info("Nightscout error: \(error)")
+                DirectLog.info("Nightscout error: \((error as NSError).code)")
                 return
             }
 
-            if let response = response as? HTTPURLResponse {
-                let status = response.statusCode
-                if status != 200, let data = data {
-                    let responseString = String(data: data, encoding: .utf8)
-                    DirectLog.info("Nightscout error: \(response.statusCode) \(responseString)")
-                }
+            if let response = response as? HTTPURLResponse, response.statusCode != 200 {
+                DirectLog.info("Nightscout error: \(response.statusCode)")
             }
         }
 
@@ -200,16 +194,12 @@ private class NightscoutService {
 
         let task = session.dataTask(with: request) { data, response, error in
             if let error = error {
-                DirectLog.info("Nightscout error: \(error)")
+                DirectLog.info("Nightscout error: \((error as NSError).code)")
                 return
             }
 
-            if let response = response as? HTTPURLResponse {
-                let status = response.statusCode
-                if status != 200, let data = data {
-                    let responseString = String(data: data, encoding: .utf8)
-                    DirectLog.info("Nightscout error: \(response.statusCode) \(responseString)")
-                }
+            if let response = response as? HTTPURLResponse, response.statusCode != 200 {
+                DirectLog.info("Nightscout error: \(response.statusCode)")
             }
         }
 
@@ -229,51 +219,18 @@ private class NightscoutService {
 
         let task = session.dataTask(with: request) { data, response, error in
             if let error = error {
-                DirectLog.info("Nightscout error: \(error)")
+                DirectLog.info("Nightscout error: \((error as NSError).code)")
                 return
             }
 
-            if let response = response as? HTTPURLResponse {
-                let status = response.statusCode
-                if status != 200, let data = data {
-                    let responseString = String(data: data, encoding: .utf8)
-                    DirectLog.info("Nightscout error: \(response.statusCode) \(responseString)")
-                }
+            if let response = response as? HTTPURLResponse, response.statusCode != 200 {
+                DirectLog.info("Nightscout error: \(response.statusCode)")
             }
         }
 
         task.resume()
     }
     
-    func deleteInsulinDelivery(nightscoutURL: String, apiSecret: String, id: String) {
-        let session = URLSession.shared
-
-        let urlString = "\(nightscoutURL)/api/v1/treatments?find[glucoseDirect]=\(id)"
-        guard let url = URL(string: urlString) else {
-            DirectLog.error("Nightscout, bad nightscout url")
-            return
-        }
-
-        let request = createRequest(url: url, method: "DELETE", apiSecret: apiSecret)
-
-        let task = session.dataTask(with: request) { data, response, error in
-            if let error = error {
-                DirectLog.info("Nightscout error: \(error)")
-                return
-            }
-
-            if let response = response as? HTTPURLResponse {
-                let status = response.statusCode
-                if status != 200, let data = data {
-                    let responseString = String(data: data, encoding: .utf8)
-                    DirectLog.info("Nightscout error: \(response.statusCode) \(responseString)")
-                }
-            }
-        }
-
-        task.resume()
-    }
-
     func addBloodGlucose(nightscoutURL: String, apiSecret: String, glucoseValues: [BloodGlucose]) {
         let nightscoutValues = glucoseValues.map { glucose in
             glucose.toNightscoutGlucose()
@@ -296,15 +253,12 @@ private class NightscoutService {
 
         let task = session.uploadTask(with: request, from: nightscoutJson) { data, response, error in
             if let error = error {
-                DirectLog.info("Nightscout error: \(error)")
+                DirectLog.info("Nightscout error: \((error as NSError).code)")
                 return
             }
 
-            if let response = response as? HTTPURLResponse {
-                if response.statusCode != 200, let data = data {
-                    let responseString = String(data: data, encoding: .utf8)
-                    DirectLog.info("Nightscout error: \(response.statusCode) \(responseString)")
-                }
+            if let response = response as? HTTPURLResponse, response.statusCode != 200 {
+                DirectLog.info("Nightscout error: \(response.statusCode)")
             }
         }
 
@@ -333,15 +287,12 @@ private class NightscoutService {
 
         let task = session.uploadTask(with: request, from: nightscoutJson) { data, response, error in
             if let error = error {
-                DirectLog.info("Nightscout error: \(error)")
+                DirectLog.info("Nightscout error: \((error as NSError).code)")
                 return
             }
 
-            if let response = response as? HTTPURLResponse {
-                if response.statusCode != 200, let data = data {
-                    let responseString = String(data: data, encoding: .utf8)
-                    DirectLog.info("Nightscout error: \(response.statusCode) \(responseString)")
-                }
+            if let response = response as? HTTPURLResponse, response.statusCode != 200 {
+                DirectLog.info("Nightscout error: \(response.statusCode)")
             }
         }
 
@@ -363,7 +314,7 @@ private class NightscoutService {
 
         let task = session.dataTask(with: request) { data, response, error in
             if let error = error {
-                DirectLog.info("Nightscout error: \(error)")
+                DirectLog.info("Nightscout error: \((error as NSError).code)")
 
                 completionHandler(nil)
                 return
@@ -372,59 +323,19 @@ private class NightscoutService {
             if let response = response as? HTTPURLResponse, let data = data {
                 let status = response.statusCode
                 if status != 200 {
-                    let responseString = String(data: data, encoding: .utf8)
-
-                    DirectLog.info("Nightscout error: \(response.statusCode) \(responseString)")
+                    DirectLog.info("Nightscout error: \(response.statusCode)")
                     completionHandler(nil)
                 } else {
                     do {
                         let results = try JSONDecoder().decode([Treatment].self, from: data)
                         completionHandler(!results.isEmpty)
                     } catch {
-                        DirectLog.info("Nightscout, json decode failed: \(error)")
+                        DirectLog.info("Nightscout, json decode failed")
                         completionHandler(nil)
                     }
                 }
             } else {
                 completionHandler(nil)
-            }
-        }
-
-        task.resume()
-    }
-    
-    
-    func addInsulinDelivery(nightscoutURL: String, apiSecret: String, insulinDeliveryValues: [InsulinDelivery]) {
-        let nightscoutValues = insulinDeliveryValues.map { insulinDelivery in
-            insulinDelivery.toNightscoutInsulinDelivery()
-        }.compactMap { $0 }
-
-        guard let nightscoutJson = try? JSONSerialization.data(withJSONObject: nightscoutValues) else {
-            DirectLog.error("Nightscout: failed to serialize insulin-delivery treatment payload (\(nightscoutValues.count) values) — upload skipped")
-            return
-        }
-
-        let session = URLSession.shared
-
-        let urlString = "\(nightscoutURL)/api/v1/treatments"
-        guard let url = URL(string: urlString) else {
-            DirectLog.error("Nightscout, bad nightscout url")
-            return
-        }
-
-        let request = createRequest(url: url, method: "POST", apiSecret: apiSecret)
-
-        let task = session.uploadTask(with: request, from: nightscoutJson) { data, response, error in
-            if let error = error {
-                DirectLog.info("Nightscout error: \(error)")
-                return
-            }
-
-            if let response = response as? HTTPURLResponse {
-                if response.statusCode != 200, let data = data {
-                    let responseString = String(data: data, encoding: .utf8)
-                    DirectLog.info("Nightscout error: \(response.statusCode) \(responseString)")
-                }
             }
         }
 
@@ -528,7 +439,7 @@ extension InsulinDelivery {
     }
 }
 
-private extension InsulinType {
+extension InsulinType {
     func toNightscoutEventType() -> String {
         switch self {
         case .mealBolus:

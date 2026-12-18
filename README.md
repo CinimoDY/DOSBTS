@@ -94,7 +94,7 @@ No obligation either way. Pull requests and issue reports are the most valuable 
 
 ## FAQ
 
-Most of the sensor / connection / LibreLinkUp content in upstream's [FAQ](https://github.com/creepymonster/GlucoseDirect/blob/main/FAQ.md) still applies.
+See [FAQ.md](FAQ.md) for supported sensors, connection problems, Libre 3 setup, notifications and the Apple Watch.
 
 ## License
 

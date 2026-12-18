@@ -24,6 +24,7 @@ struct DigestView: View {
                 } else if let digest = store.state.currentDailyDigest {
                     statsGrid(digest: digest)
                     aiInsightCard(digest: digest)
+                    foodSections
                     eventTimeline
                 } else {
                     noDataView
@@ -46,6 +47,32 @@ struct DigestView: View {
                 hasAppeared = true
                 store.dispatch(.loadDailyDigest(date: selectedDate))
             }
+            loadFood()
+        }
+        // The load is dropped while the app is not active, and meals can be
+        // logged from this tab's own bottom bar.
+        .onChange(of: store.state.appState) { _, appState in
+            if appState == .active { loadFood() }
+        }
+        .onChange(of: store.state.mealEntryValues) { loadFood() }
+        .onChange(of: store.state.insulinDeliveryValues) { loadFood() }
+        .onChange(of: selectedDate) { loadFood() }
+        // "Today" starts at another moment in the new zone.
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: DispatchQueue.main)) { _ in
+            loadFood()
+        }
+        // Reloads when the next 2-hour window closes, with each reading until its last one
+        // is in, and when that wait is over, so IN PROGRESS clears while the screen stays open.
+        .task(id: shownFood?.day.nextWindowEnd) {
+            guard let end = shownFood?.day.nextWindowEnd else { return }
+            for due in [end, end.addingTimeInterval(FoodDay.lastReadingGrace)] {
+                try? await Task.sleep(for: .seconds(max(0, due.timeIntervalSinceNow) + 1))
+                guard !Task.isCancelled else { return }
+                loadFood()
+            }
+        }
+        .onChange(of: store.state.latestSensorGlucose) {
+            if let end = shownFood?.day.nextWindowEnd, end <= Date() { loadFood() }
         }
         .onChange(of: store.state.dailyDigestLoading) { _, isLoading in
             if !isLoading, store.state.currentDailyDigest != nil {
@@ -89,7 +116,7 @@ struct DigestView: View {
             // with no digest data. Presents through the app's single
             // presentation root — never a local .sheet (R8a).
             Button {
-                sheets.present(.journalNote(prefill: nil))
+                sheets.present(.journalNote)
             } label: {
                 Image(systemName: "square.and.pencil")
                     .font(DOSTypography.body)
@@ -103,8 +130,17 @@ struct DigestView: View {
 
     // MARK: - Stats Grid
 
+    /// The stored digest is not recomputed when something is logged, so the food
+    /// day's own total wins as soon as it is there.
+    static func carbsCard(digest: DailyDigest, food: DigestFood.Content?) -> (value: String, help: String?) {
+        guard let food else { return ("\(Int(digest.totalCarbsGrams.rounded()))g", nil) }
+        let meals = food.day.meals.map(\.entry)
+        return FoodDay.carbsLabel(meals).map { ($0, nil) } ?? ("—", meals.isEmpty ? "No meals logged" : "Not logged")
+    }
+
     private func statsGrid(digest: DailyDigest) -> some View {
-        LazyVGrid(columns: [
+        let carbs = Self.carbsCard(digest: digest, food: shownFood)
+        return LazyVGrid(columns: [
             GridItem(.flexible(), spacing: DOSSpacing.sm),
             GridItem(.flexible(), spacing: DOSSpacing.sm),
             GridItem(.flexible(), spacing: DOSSpacing.sm),
@@ -133,12 +169,13 @@ struct DigestView: View {
             )
             StatCard(
                 label: "CARBS",
-                value: "\(Int(digest.totalCarbsGrams))g",
-                valueColor: AmberTheme.amber
+                value: carbs.value,
+                valueColor: AmberTheme.amber,
+                help: carbs.help
             )
             StatCard(
                 label: "INSULIN",
-                value: String(format: "%.1fU", digest.totalInsulinUnits),
+                value: String(format: "%.1fU", shownFood?.insulinUnits ?? digest.totalInsulinUnits),
                 valueColor: AmberTheme.amber
             )
         }
@@ -196,6 +233,54 @@ struct DigestView: View {
             }
         }
         .dosCard(.info)
+    }
+
+    // MARK: - Food
+
+    /// Another day's food is as good as none: never show it under this date.
+    private var foodForDate: DigestFood? {
+        store.state.digestFood.flatMap { $0.date == selectedDate.startOfDay ? $0 : nil }
+    }
+
+    private var shownFood: DigestFood.Content? { foodForDate?.content }
+
+    private func loadFood() {
+        store.dispatch(.loadDigestFood(date: selectedDate))
+    }
+
+    @ViewBuilder
+    private var foodSections: some View {
+        if let food = foodForDate {
+            if let content = food.content {
+                foodSection("FOOD DAY") {
+                    FoodDayView(day: content.day, glucoseUnit: store.state.glucoseUnit)
+                }
+                foodSection("FOOD, LAST 7 DAYS") {
+                    FoodWeekView(week: content.week)
+                        .id(food.date)
+                }
+            } else {
+                foodSection("FOOD DAY") { foodMessage("COULD NOT LOAD MEALS") }
+            }
+        } else {
+            foodSection("FOOD DAY") { foodMessage("LOADING...") }
+        }
+    }
+
+    private func foodSection(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: DOSSpacing.sm) {
+            Text(title)
+                .dosHeader(AmberTheme.amber)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, DOSSpacing.xs)
+    }
+
+    private func foodMessage(_ text: String) -> some View {
+        Text(text)
+            .font(DOSTypography.caption)
+            .foregroundStyle(AmberTheme.amber)
     }
 
     // MARK: - Event Timeline

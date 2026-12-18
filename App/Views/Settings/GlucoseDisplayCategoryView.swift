@@ -92,15 +92,28 @@ private struct DisplaySettingsSection: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    Text("Where the meal/insulin/exercise icons sit relative to the glucose chart.")
+                    Text("Where the insulin/exercise icons sit relative to the glucose chart. Meals are the bars under it.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
                 }
                 .padding(.vertical, 4)
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
+                    Toggle("Show usual range", isOn: showUsualRange).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    Text("Shades where your glucose usually sits at that time of day on the Overview chart: the middle half of your readings from the last \(UsualRangeEvidence.lookbackDays) days. Hours with fewer than \(UsualRangeEvidence.minDays) days of readings stay unshaded. It looks back. It is not a forecast or dosing advice.")
+                        .font(DOSTypography.caption)
+                        .foregroundStyle(AmberTheme.amber)
+                    if store.state.usualRange?.usableHours.isEmpty == true {
+                        Text("Not enough readings yet, so nothing is shaded.")
+                            .font(DOSTypography.caption)
+                            .foregroundStyle(AmberTheme.amberSoft)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
                     Toggle("Chart Lab", isOn: showChartLab).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
-                    Text("Experimental chart views appear as LAB tabs beside GLUCOSE on the Overview. Off by default. Nothing in the lab is dosing advice.")
+                    Text("Adds a LAB: NIGHT tab on the Overview: one night from 20:00 to 10:00, with sleep, heart rate and insulin. Experimental. Not dosing advice.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
                 }
@@ -137,6 +150,13 @@ private struct DisplaySettingsSection: View {
         Binding(
             get: { store.state.markerLanePosition },
             set: { store.dispatch(.setMarkerLanePosition(position: $0)) }
+        )
+    }
+
+    private var showUsualRange: Binding<Bool> {
+        Binding(
+            get: { store.state.showUsualRange },
+            set: { store.dispatch(.setShowUsualRange(enabled: $0)) }
         )
     }
 

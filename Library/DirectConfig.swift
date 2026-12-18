@@ -15,7 +15,7 @@ enum DirectConfig {
     static let upstreamDonateURL = URL(staticString: "https://www.paypal.me/creepymonstr")
     static let sponsorURL = URL(staticString: "https://github.com/sponsors/CinimoDY")
     static let expiredNotificationInterval: Double = 1 * 60 * 60 // in seconds
-    static let faqURL = URL(staticString: "https://github.com/creepymonster/GlucoseDirect/blob/main/FAQ.md#faq")
+    static let faqURL = URL(staticString: "https://github.com/CinimoDY/DOSBTS/blob/main/FAQ.md")
     static let githubURL = URL(staticString: "https://github.com/CinimoDY/DOSBTS")
     static let lastChartHours = 24
     static let libre2ID = "libre2"

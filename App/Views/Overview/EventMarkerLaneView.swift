@@ -8,55 +8,69 @@
 
 import SwiftUI
 
+/// Insulin and exercise chips. Meals are drawn under the curve instead
+/// (`CarbBarLaneView`, DMNC-1783).
 struct EventMarkerLaneView: View {
     let markerGroups: [ConsolidatedMarkerGroup]
-    let totalWidth: CGFloat
-    let timeRange: ClosedRange<Date>
-    let scoredMealEntryIds: Set<UUID>
+    let axis: ChartTimeAxis
     let onTapGroup: (ConsolidatedMarkerGroup) -> Void
 
-    private let laneHeight: CGFloat = 60
+    private let laneHeight = ChartLaneBudget.chipLane
+    private let edgeTargetHeight: CGFloat = 28
     private let touchTargetWidth: CGFloat = 88
     private let touchTargetHeight: CGFloat = 48
-    private let yAxisPadding: CGFloat = 30
-
     private let minChipGap: CGFloat = 4
 
     var body: some View {
         // Pixel-overlap is the SINGLE consolidation authority (DMNC-1415):
-        // `xPosition(for:)` scales with zoom (via totalWidth), and the chip
+        // the axis scales with zoom (via its width), and the chip
         // footprint is content-aware, so chips split when zoomed in and merge
         // only when they'd visually collide. The pure walk lives on the model.
-        let visualGroups = ConsolidatedMarkerGroup.consolidateByOverlap(
-            markerGroups,
-            xFor: { xPosition(for: $0) },
-            estimatedWidth: { $0.estimatedChipWidth(isScored: isGroupScored($0)) },
+        let split = ConsolidatedMarkerGroup.splitByRange(
+            markerGroups, width: axis.plotWidth, xFor: axis.x(for:)
+        )
+        let consolidated = ConsolidatedMarkerGroup.consolidateByOverlap(
+            split.visible,
+            xFor: axis.x(for:),
+            estimatedWidth: { $0.estimatedChipWidth(isScored: false) },
             minGap: minChipGap
+        )
+        let (earlier, remaining) = ConsolidatedMarkerGroup.foldIntoEdge(
+            split.earlier, .earlier, visible: consolidated, width: axis.plotWidth, xFor: axis.x(for:), minGap: minChipGap
+        )
+        let (later, visualGroups) = ConsolidatedMarkerGroup.foldIntoEdge(
+            split.later, .later, visible: remaining, width: axis.plotWidth, xFor: axis.x(for:), minGap: minChipGap
         )
 
         ZStack(alignment: .bottom) {
             ForEach(visualGroups, id: \.id) { group in
-                FlagView(
-                    group: group,
-                    isScored: isGroupScored(group)
-                )
+                FlagView(group: group)
                 .frame(width: touchTargetWidth, height: touchTargetHeight, alignment: .bottom)
                 .contentShape(Rectangle())
                 .onTapGesture { onTapGroup(group) }
-                .position(x: xPosition(for: group.time), y: laneHeight - touchTargetHeight / 2 - 2)
+                .position(x: axis.x(for: group.time), y: laneHeight - touchTargetHeight / 2 - 2)
                 .accessibilityLabel(accessibilityLabel(for: group))
                 .accessibilityAddTraits(.isButton)
             }
         }
         .frame(height: laneHeight)
-        .padding(.trailing, yAxisPadding)
+        // Above the other chips: these have no place on the curve.
+        .overlay(alignment: .topLeading) { if let earlier { edgeChip(earlier) } }
+        .overlay(alignment: .topTrailing) { if let later { edgeChip(later) } }
+        .padding(.trailing, ChartTimeAxis.yAxisPadding)
         .clipped()
     }
 
-    private func isGroupScored(_ group: ConsolidatedMarkerGroup) -> Bool {
-        group.markers.contains { marker in
-            marker.type == .meal && scoredMealEntryIds.contains(marker.sourceID)
-        }
+    private func edgeChip(_ edge: ChartEdgeGroup) -> some View {
+        FlagView(group: edge.group, edgeLabel: edge.label)
+            .fixedSize()
+            .frame(minHeight: edgeTargetHeight, alignment: .top)
+            .contentShape(Rectangle())
+            .onTapGesture { onTapGroup(edge.group) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(accessibilityLabel(for: edge.group)), \(edge.includesVisible ? "some " : "")\(edge.edge.rawValue) than the glucose curve")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onTapGroup(edge.group) }
     }
 
     private func accessibilityLabel(for group: ConsolidatedMarkerGroup) -> String {
@@ -71,14 +85,6 @@ struct EventMarkerLaneView: View {
         }
         return "\(group.markers.count) entries at \(group.time.toLocalTime())"
     }
-
-    private func xPosition(for time: Date) -> CGFloat {
-        let totalDuration = timeRange.upperBound.timeIntervalSince(timeRange.lowerBound)
-        guard totalDuration > 0 else { return 0 }
-        let offset = time.timeIntervalSince(timeRange.lowerBound)
-        let adjustedWidth = totalWidth - yAxisPadding
-        return (offset / totalDuration) * adjustedWidth
-    }
 }
 
 // MARK: - FlagView
@@ -90,15 +96,20 @@ struct EventMarkerLaneView: View {
 /// overflows the 60pt lane.
 private struct FlagView: View {
     let group: ConsolidatedMarkerGroup
-    let isScored: Bool
+    var edgeLabel: String?
 
     var body: some View {
         chip
     }
 
     private var chip: some View {
-        let rows = group.chipRows(isScored: isScored)
+        let rows = group.chipRows(isScored: false)
         return VStack(alignment: .leading, spacing: 1) {
+            if let edgeLabel {
+                Text(edgeLabel)
+                    .font(DOSTypography.micro)
+                    .foregroundStyle(AmberTheme.amberSoft)
+            }
             ForEach(rows.indices, id: \.self) { idx in
                 let row = rows[idx]
                 HStack(spacing: 4) {
@@ -118,7 +129,7 @@ private struct FlagView: View {
         .background(AmberTheme.dosBlack.opacity(0.92))
         .overlay(
             Rectangle()
-                .stroke(isScored ? AmberTheme.amber : AmberTheme.amberDark, lineWidth: 1)
+                .stroke(AmberTheme.amberDark, lineWidth: 1)
         )
     }
 

@@ -149,7 +149,8 @@ private func dailyDigestMiddleware(service: LazyService<ClaudeService>) -> Middl
                             digest: digest,
                             events: events,
                             glucoseSamples: glucoseSamples,
-                            recentDigests: recentDigests
+                            recentDigests: recentDigests,
+                            glucoseUnit: state.glucoseUnit
                         )
 
                         // Update GRDB cache

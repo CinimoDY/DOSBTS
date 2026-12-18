@@ -24,20 +24,6 @@ struct LabLegendItem: Identifiable {
         self.label = label
         self.color = color
     }
-
-    /// The legend half of the FOLLOW story — the `◂ N NEW` nub is the other.
-    static func follow(_ status: LabFollowStatus) -> LabLegendItem {
-        switch status {
-        case .following:
-            return LabLegendItem(glyph: "●", label: "FOLLOW", color: AmberTheme.amber)
-        case .detached(let unseen):
-            return LabLegendItem(
-                glyph: "○",
-                label: unseen > 0 ? "FOLLOW OFF · \(unseen) NEW" : "FOLLOW OFF",
-                color: AmberTheme.amberSoft
-            )
-        }
-    }
 }
 
 // MARK: - LabLegendRow
@@ -64,10 +50,12 @@ struct LabLegendRow: View {
 
 // MARK: - LabFooter
 
-/// On EVERY lab tab, without exception. The lab teaches; it never prescribes.
+/// On EVERY lab screen, without exception. The lab teaches; it never prescribes.
 struct LabFooter: View {
+    var text = "LAB · EXPERIMENTAL · NOT DOSE ADVICE"
+
     var body: some View {
-        Text("LAB · EXPERIMENTAL · NOT DOSE ADVICE")
+        Text(text)
             .font(DOSTypography.micro)
             .foregroundStyle(AmberTheme.amberSoft)
             .frame(maxWidth: .infinity)

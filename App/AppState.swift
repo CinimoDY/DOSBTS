@@ -145,6 +145,7 @@ struct AppState: DirectState {
         self.showMissedBolusNudge = defaults.showMissedBolusNudge
         self.showHeartRateOverlay = defaults.showHeartRateOverlay
         self.showChartLab = defaults.showChartLab
+        self.showUsualRange = defaults.showUsualRange
         self.markerLanePosition = defaults.markerLanePosition
         self.bolusInsulinPreset = defaults.bolusInsulinPreset
         self.basalDIAMinutes = defaults.basalDIAMinutes
@@ -315,7 +316,7 @@ struct AppState: DirectState {
     // MARK: Chart Lab (DMNC-1500)
     var showChartLab: Bool { didSet { defaults.showChartLab = showChartLab } }
 
-    // MARK: LAB: SWEEP (DMNC-1503)
+    // MARK: Meal sweep (DMNC-1503)
     var labSweeps: LabSweepEvidence? // transient — loaded on demand, not persisted
 
     // MARK: Marker Lane Position (DMNC-848 D7)
@@ -335,6 +336,7 @@ struct AppState: DirectState {
     var dailyDigestLoading: Bool = false
     var dailyDigestInsightLoading: Bool = false
     var dailyDigestEvents: DailyDigestEvents?
+    var digestFood: DigestFood? // transient, loaded on demand, not persisted
     // No migration from the V1 key by design — see UserDefaults.aiConsentDailyDigestV2.
     var aiConsentDailyDigestV2: Bool { didSet { defaults.aiConsentDailyDigestV2 = aiConsentDailyDigestV2 } }
     var dailyDigestReminderHour: Int? { didSet { defaults.dailyDigestReminderHour = dailyDigestReminderHour } }
@@ -364,12 +366,17 @@ struct AppState: DirectState {
     var labWindow: LabWindowSnapshot? // transient — loaded on demand, not persisted
     var labWindowRequest: DateInterval? // transient — the in-flight window request
 
+    // MARK: Hypo Recap
+    var hypoLows: [HypoLow]? // transient — loaded on demand, not persisted
+
     // MARK: Ratio Lab
     var ratioEvidence: RatioEvidence? // transient — loaded on demand, not persisted
     var confirmedICR: Double? { didSet { defaults.confirmedICR = confirmedICR } }
 
-    // MARK: Chart Lab — LAB: PATTERNS (DMNC-1503)
-    var labPatterns: LabPatternEvidence? // transient — loaded on demand, not persisted
+    // MARK: Usual range band
+    var showUsualRange: Bool { didSet { defaults.showUsualRange = showUsualRange } }
+    var usualRange: UsualRangeEvidence? // transient — loaded on demand, not persisted
+
     // MARK: View State Persistence (DMNC-1293)
     var selectedReportType: ReportType { didSet { defaults.selectedReportType = selectedReportType } }
     var listSectionExpanded: [String: Bool] { didSet { defaults.listSectionExpanded = listSectionExpanded } }

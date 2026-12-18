@@ -79,7 +79,7 @@ func missedBolusNudgeMiddleware() -> Middleware<DirectState, DirectAction> {
                     trigger: trigger
                 )
 
-                DirectLog.info("MissedBolus: scheduled nudge for '\(meal.mealDescription)' in 20 min")
+                DirectLog.info("MissedBolus: scheduled nudge in 20 min")
             }
 
         case .deleteMealEntry(mealEntry: let meal):
@@ -101,7 +101,7 @@ func missedBolusNudgeMiddleware() -> Middleware<DirectState, DirectAction> {
                     let identifier = "\(nudgeNotificationBase)-\(meal.id.uuidString)"
                     DirectNotifications.shared.removeNotification(identifier: identifier)
                     scheduledMealIds.remove(meal.id)
-                    DirectLog.info("MissedBolus: cancelled nudge for '\(meal.mealDescription)' — bolus paired")
+                    DirectLog.info("MissedBolus: cancelled nudge — bolus paired")
                 }
             }
 

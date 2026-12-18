@@ -102,8 +102,10 @@ struct ContentView: View {
                                 }
                             case .bloodGlucose(let g):
                                 store.dispatch(.deleteBloodGlucose(glucose: g))
-                            // Swipe-delete undo — restore actions skip the live-sensor
-                            // side effects (alarms, Nightscout) but put the Apple Health sample back.
+                            // Swipe-delete undo — restore actions skip the side effects of a
+                            // new entry (alarms, read-aloud, treatment cycle) but put back what
+                            // the delete removed: the Apple Health sample, and for insulin the
+                            // Nightscout treatment.
                             case .deletedBloodGlucose(let g):
                                 store.dispatch(.restoreBloodGlucose(glucose: g))
                             case .deletedInsulin(let i):
@@ -133,6 +135,7 @@ struct ContentView: View {
                 // means THAT sheet's own dismissal drains it instead.
                 if sheets.activeSheet == nil {
                     loggedEntryToast.showStagedIfAny()
+                    store.dispatch(.recheckOverdueTreatment)
                 }
             }) { sheet in
                 RootSheetContent(sheet: sheet)
@@ -147,6 +150,7 @@ struct ContentView: View {
                 // during launch). What's New is checked first so its alarm
                 // predicate sees the treatment flags before
                 // presentTreatmentSheetIfNeeded clears showTreatmentPrompt (R7).
+                store.dispatch(.recheckOverdueTreatment)
                 presentWhatsNewIfNeeded()
                 presentTreatmentSheetIfNeeded()
             }
@@ -154,6 +158,10 @@ struct ContentView: View {
                 // Foreground returns where the value transitions to .active
                 // (the cold-launch-already-active case is covered by onAppear).
                 if newValue == .active {
+                    // With a sheet up, its onDismiss does this instead.
+                    if sheets.activeSheet == nil {
+                        store.dispatch(.recheckOverdueTreatment)
+                    }
                     presentWhatsNewIfNeeded()
                     revalidateTreatmentModalOnForeground()
                     presentTreatmentSheetIfNeeded()

@@ -11,24 +11,38 @@ struct FoodImpactView: View {
     @EnvironmentObject var store: DirectStore
 
     var body: some View {
-        Group {
+        List {
+            Section {
+                NavigationLink {
+                    LabSweepView()
+                } label: {
+                    VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
+                        Text("MEAL SWEEP")
+                            .font(DOSTypography.body)
+                            .foregroundStyle(AmberTheme.amber)
+                        Text("Your meals laid over each other, all starting at the time you ate.")
+                            .font(DOSTypography.caption)
+                            .foregroundStyle(AmberTheme.amberSoft)
+                    }
+                    .padding(.vertical, DOSSpacing.xs)
+                }
+            }
+
             if scoredFoods.isEmpty {
                 DOSEmptyState(
                     title: "NO SCORED FOODS YET",
                     detail: "Scores accumulate automatically from clean meals — no correction bolus, exercise, or stacked meal in the 2 h post-meal window."
                 )
-                .padding(.top, DOSSpacing.lg)
+                .listRowSeparator(.hidden)
             } else {
-                List {
-                    Section(footer: footerView) {
-                        ForEach(scoredFoods) { food in
-                            FoodImpactRow(food: food, glucoseUnit: store.state.glucoseUnit)
-                        }
+                Section(footer: footerView) {
+                    ForEach(scoredFoods) { food in
+                        FoodImpactRow(food: food, glucoseUnit: store.state.glucoseUnit)
                     }
                 }
-                .listStyle(.plain)
             }
         }
+        .listStyle(.plain)
         .dosNavigationTitle("FOOD IMPACT")
         .onAppear {
             scoredFoods = store.state.scoredPersonalFoodValues

@@ -15,8 +15,8 @@ enum DataStaleness {
     case stale       // 5-14 min
     case veryStale   // 15+ min
 
-    init(since timestamp: Date) {
-        let minutes = Date().timeIntervalSince(timestamp) / 60
+    init(since timestamp: Date, now: Date = Date()) {
+        let minutes = now.timeIntervalSince(timestamp) / 60
         if minutes < 5 {
             self = .fresh
         } else if minutes < 15 {

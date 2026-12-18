@@ -23,6 +23,8 @@ struct FoodItemCandidate: Equatable, Identifiable {
         /// A past MealEntry — a WHOLE meal, so its carbs are the meal's, not
         /// a per-item figure. Labelled MEAL so the row says so.
         case meal
+        /// Typed into the field as "popcorn 40".
+        case typed
 
         /// Tag shown at the end of the candidate row.
         var label: String {
@@ -30,6 +32,7 @@ struct FoodItemCandidate: Equatable, Identifiable {
             case .favorite: return "FAV"
             case .personal: return "PERSONAL"
             case .meal: return "MEAL"
+            case .typed: return "TYPED"
             }
         }
     }

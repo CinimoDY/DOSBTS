@@ -162,6 +162,8 @@ enum DirectAction {
     case clearStaleTreatmentPrompt
     case logHypoTreatment(favorite: FavoriteFood, alarmFiredAt: Date, overrideTimestamp: Date?, mealEntryId: UUID = UUID())
     case startTreatmentCycle
+    /// No sheet is open any more: judge a treatment whose wait was already over when it was logged.
+    case recheckOverdueTreatment
     case resumeTreatmentCycle(loggedAt: Date?, expiry: Date)
     case endTreatmentCycle
     case dismissTreatmentCycle
@@ -208,9 +210,9 @@ enum DirectAction {
     // MARK: Chart Lab (DMNC-1500)
     case setShowChartLab(enabled: Bool)
 
-    // MARK: LAB: SWEEP (DMNC-1503)
-    /// On-demand, cold-path load for the sweep tab. `days` is clamped to 90 by
-    /// `LabSweepStore.effectiveDays` — the ALL chip's 9999 sentinel never reaches GRDB.
+    // MARK: Meal sweep (DMNC-1503)
+    /// On-demand, cold-path load for Food Impact's MEAL SWEEP. `days` is clamped to
+    /// 90 by `LabSweepStore.effectiveDays`.
     case loadLabSweeps(days: Int)
     case setLabSweeps(evidence: LabSweepEvidence?)
 
@@ -236,6 +238,10 @@ enum DirectAction {
     case setDailyDigestInsight(date: Date, insight: String)
     case setDailyDigestInsightError
     case setDailyDigestEvents(events: DailyDigestEvents)
+    case loadDigestFood(date: Date)
+    /// `events` refresh the timeline here rather than through
+    /// `.setDailyDigestEvents`, which starts a paid AI call when no insight is stored.
+    case setDigestFood(food: DigestFood, events: DailyDigestEvents?)
     case setAIConsentDailyDigestV2(enabled: Bool)
     case setDailyDigestReminderTime(hour: Int?, minute: Int?)
 
@@ -265,16 +271,19 @@ enum DirectAction {
     case loadLabWindow(interval: DateInterval, streams: Set<LabStream>)
     case setLabWindow(snapshot: LabWindowSnapshot?)
 
+    // MARK: Hypo Recap
+    case loadHypoLows
+    case setHypoLows(lows: [HypoLow])
+
     // MARK: Ratio Lab
     case loadRatioEvidence
     case setRatioEvidence(evidence: RatioEvidence?)
     case setConfirmedICR(icr: Double?)
 
-    // MARK: Chart Lab — LAB: PATTERNS (DMNC-1503)
-    /// On-demand: the tab appeared, or the day chips changed. `days` is capped
-    /// to `LabPatternEvidence.maxDays` by the middleware.
-    case loadLabPatterns(days: Int)
-    case setLabPatterns(evidence: LabPatternEvidence?)
+    // MARK: Usual range band
+    case setShowUsualRange(enabled: Bool)
+    case loadUsualRange
+    case setUsualRange(evidence: UsualRangeEvidence)
 
     case debugAlarm
     case debugNotification

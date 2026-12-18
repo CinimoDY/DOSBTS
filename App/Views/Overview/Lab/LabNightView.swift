@@ -47,8 +47,6 @@ struct LabNightView: View {
 
     // MARK: Private
 
-    @State private var followStatus: LabFollowStatus = .following
-
     /// The window the tab is asking for. Derived from the pager's selected day
     /// so `<` / `>` move the night; the DRAWN window is always the snapshot's
     /// own interval, so nothing flickers into a half-loaded state.
@@ -145,8 +143,7 @@ struct LabNightView: View {
     private func loadedWindow(_ snapshot: LabWindowSnapshot) -> some View {
         LabChartView(
             overlays: ReportType.labNight.labOverlays,
-            followStatus: $followStatus,
-            windowInputs: LabChartInputs(
+            inputs: LabChartInputs(
                 window: snapshot,
                 state: store.state,
                 overlays: ReportType.labNight.labOverlays
@@ -192,7 +189,7 @@ struct LabNightView: View {
     }
 
     /// `NightSummary` stores mg/dL — the storage unit — so this is the ONE
-    /// layer that converts, exactly as `LabCaption` does for P5's figures.
+    /// layer that converts.
     private func format(_ mgdL: Double) -> String {
         if store.state.glucoseUnit == .mmolL {
             return GlucoseFormatters.mmolLFormatter.string(from: mgdL.toMmolL() as NSNumber) ?? "—"

@@ -2,7 +2,7 @@
 //  MealSweep.swift
 //  DOSBTS
 //
-//  Pure model + statistics for `LAB: SWEEP` (DMNC-1503, Chart Lab P3). A sweep is
+//  Pure model + statistics for Food Impact's MEAL SWEEP (DMNC-1503). A sweep is
 //  one meal's glucose response re-plotted against minutes-since-the-meal and
 //  change-from-the-pre-meal-baseline, so every meal in the period can be laid over
 //  every other one at t=0. No UI, no Redux, no I/O — the same "pure logic,
@@ -37,7 +37,7 @@ import Foundation
 
 // MARK: - CarbBucket
 
-/// The meal-size chips on the sweep tab: `ALL · ≤15 · 16–45 · 46–80 · >80`.
+/// The meal-size chips on the sweep screen: `ALL · ≤15 · 16–45 · 46–80 · >80`.
 /// Edges are inclusive-upper (15 → `.upTo15`, 16 → `.from16to45`, …) so a meal
 /// never falls between two buckets.
 enum CarbBucket: String, CaseIterable, Equatable {
@@ -135,7 +135,7 @@ struct SweepBin: Equatable {
 
 // MARK: - LabSweepEvidence
 
-/// The transient payload `LAB: SWEEP` renders. Carries the window it answers so
+/// The transient payload MEAL SWEEP renders. Carries the window it answers so
 /// the view can tell "still loading the 90-day set" from "the 7-day set is what
 /// you are looking at".
 struct LabSweepEvidence: Equatable {
