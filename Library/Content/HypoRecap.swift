@@ -127,13 +127,17 @@ struct HypoRecap: Equatable {
                 start: start.addingTimeInterval(-maxGapMinutes * 60),
                 end: start.addingTimeInterval((maxRecoveryMinutes + holdMinutes + maxGapMinutes) * 60)
             )
-            let outcome = outcome(start: start, lowLimit: lowLimit(start), readings: try readings(window), now: now)
+            let limit = lowLimit(start)
+            let values = try readings(window)
+            let outcome = outcome(start: start, lowLimit: limit, readings: values, now: now)
 
             let lowMinutes: Double
             switch outcome {
             case .recovered(let minutes): lowMinutes = minutes + holdMinutes
             case .neverLow: lowMinutes = holdMinutes
-            case .noData, .ongoing: lowMinutes = maxRecoveryMinutes
+            case .noData, .ongoing:
+                // Recovery is unknown, but the low is over once the sensor shows it.
+                lowMinutes = firstHoldEnd(start: start, lowLimit: limit, readings: values) ?? maxRecoveryMinutes
             }
             let end = start.addingTimeInterval(lowMinutes * 60)
             let members = remaining.prefix { $0.eatenAt < end }
@@ -146,6 +150,29 @@ struct HypoRecap: Equatable {
     }
 
     // MARK: Private
+
+    /// Minutes until the first `holdMinutes` at or above the limit are complete, gaps skipped.
+    private static func firstHoldEnd(start: Date, lowLimit: Int, readings: [SensorGlucose]) -> Double? {
+        var previous = start
+        var backSince: Date?
+
+        for reading in readings where reading.timestamp >= start {
+            let time = reading.timestamp
+            if reading.glucoseValue < lowLimit || time.timeIntervalSince(previous) > maxGapMinutes * 60 {
+                backSince = nil
+            }
+            previous = time
+            guard reading.glucoseValue >= lowLimit else { continue }
+
+            let since = backSince ?? time
+            backSince = since
+            if time.timeIntervalSince(since) >= holdMinutes * 60 {
+                return (since.timeIntervalSince(start) / 60) + holdMinutes
+            }
+        }
+
+        return nil
+    }
 
     private static func outcome(start: Date, lowLimit: Int, readings: [SensorGlucose], now: Date) -> HypoLow.Outcome {
         var wasLow = readings.contains { $0.timestamp < start && $0.glucoseValue < lowLimit }

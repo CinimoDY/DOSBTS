@@ -141,6 +141,18 @@ struct HypoRecapTests {
         #expect(lows([treatment(0)], []).map(\.outcome) == [.noData])
     }
 
+    @Test("after a sensor gap, a later low with clean data stays its own low")
+    func gapDoesNotSwallowLaterLow() {
+        // Gap from 5 to 30, fine until 70, low again until 90.
+        let values = readings(-15 ... 5) { _ in 60 } + readings(30 ... 150) { $0 >= 70 && $0 < 90 ? 60 : 100 }
+        let result = lows([treatment(0), treatment(75, "Dextro")], values)
+        #expect(result.map(\.outcome) == [.noData, .recovered(minutes: 15)])
+
+        // Never seen back at the limit in between: still one low.
+        let stillLow = readings(-15 ... 5) { _ in 60 } + readings(30 ... 150) { $0 < 90 ? 60 : 100 }
+        #expect(lows([treatment(0), treatment(75)], stillLow).count == 1)
+    }
+
     @Test("a low that is still running is neither recovered nor unknown")
     func ongoing() {
         let result = lows([treatment(0)], readings(-15 ... 10) { _ in 60 }, now: at(12))
