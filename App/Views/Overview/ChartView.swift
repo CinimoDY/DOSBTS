@@ -24,7 +24,6 @@ struct ChartView: View {
                 TimeInRangeReportView()
             case .statistics:
                 StatisticsReportView()
-            case .labMeals: LabMealsView()
             case .labNight: LabNightView()
             case .labSweep: LabSweepView()
             case .labPatterns: LabPatternsView()

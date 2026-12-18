@@ -111,7 +111,7 @@ struct DigestView: View {
             // with no digest data. Presents through the app's single
             // presentation root — never a local .sheet (R8a).
             Button {
-                sheets.present(.journalNote(prefill: nil))
+                sheets.present(.journalNote)
             } label: {
                 Image(systemName: "square.and.pencil")
                     .font(DOSTypography.body)

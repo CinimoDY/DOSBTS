@@ -3,7 +3,7 @@
 //  DOSBTSTests
 //
 //  Chart Lab P0 (DMNC-1504 / DMNC-1500): the lab gate, the lab report types,
-//  the overlay seam P1–P5 fill, and the pure series builder behind
+//  the overlay seam the tabs fill, and the pure series builder behind
 //  `LabChartView`. Everything here is pure — no view instantiation, no GRDB.
 //
 
@@ -47,8 +47,8 @@ struct ChartLabReducerTests {
     func offResetsLabSelection() {
         var state: DirectState = makeState()
         reduce(&state, .setShowChartLab(enabled: true))
-        reduce(&state, .setSelectedReportType(reportType: .labMeals))
-        #expect(state.selectedReportType == .labMeals)
+        reduce(&state, .setSelectedReportType(reportType: .labNight))
+        #expect(state.selectedReportType == .labNight)
 
         reduce(&state, .setShowChartLab(enabled: false))
         #expect(state.selectedReportType == .glucose)
@@ -84,28 +84,25 @@ struct ChartLabReportTypeTests {
     func visibleWithLabOn() {
         let visible = ReportType.visible(labEnabled: true)
         #expect(visible.prefix(3) == [.glucose, .timeInRange, .statistics])
-        #expect(Array(visible.suffix(4)) == [.labMeals, .labNight, .labSweep, .labPatterns])
-        #expect(visible.count == 7)
+        #expect(Array(visible.suffix(3)) == [.labNight, .labSweep, .labPatterns])
+        #expect(visible.count == 6)
     }
 
     @Test("lab raw values are stable persistence keys")
     func rawValuesRoundTrip() {
-        #expect(ReportType(rawValue: "labMeals") == .labMeals)
         #expect(ReportType(rawValue: "labNight") == .labNight)
         #expect(ReportType(rawValue: "labSweep") == .labSweep)
         #expect(ReportType(rawValue: "labPatterns") == .labPatterns)
-        #expect(ReportType.labMeals.rawValue == "labMeals")
         #expect(ReportType.labNight.rawValue == "labNight")
         #expect(ReportType.labSweep.rawValue == "labSweep")
         #expect(ReportType.labPatterns.rawValue == "labPatterns")
     }
 
-    @Test("isLab marks exactly the four experimental tabs")
+    @Test("isLab marks exactly the experimental tabs")
     func isLabPerCase() {
         #expect(ReportType.glucose.isLab == false)
         #expect(ReportType.timeInRange.isLab == false)
         #expect(ReportType.statistics.isLab == false)
-        #expect(ReportType.labMeals.isLab == true)
         #expect(ReportType.labNight.isLab == true)
         #expect(ReportType.labSweep.isLab == true)
         #expect(ReportType.labPatterns.isLab == true)
@@ -114,7 +111,6 @@ struct ChartLabReportTypeTests {
     @Test("usesDayWindow picks the day chips for the aggregate tabs only")
     func usesDayWindowPerCase() {
         #expect(ReportType.glucose.usesDayWindow == false)
-        #expect(ReportType.labMeals.usesDayWindow == false)
         #expect(ReportType.labNight.usesDayWindow == false)
         #expect(ReportType.timeInRange.usesDayWindow == true)
         #expect(ReportType.statistics.usesDayWindow == true)
@@ -124,7 +120,6 @@ struct ChartLabReportTypeTests {
 
     @Test("labels are the on-screen tab text")
     func labels() {
-        #expect(ReportType.labMeals.label == "LAB: MEALS")
         #expect(ReportType.labNight.label == "LAB: NIGHT")
         #expect(ReportType.labSweep.label == "LAB: SWEEP")
         #expect(ReportType.labPatterns.label == "LAB: PATTERNS")
@@ -147,16 +142,10 @@ struct ChartLabOverlayTests {
         #expect(ReportType.labSweep.labOverlays.isEmpty)
     }
 
-    @Test("LAB: MEALS claims the meal-shaped overlays")
-    func mealsClaimsMealOverlays() {
-        #expect(ReportType.labMeals.labOverlays.contains(.carbSizedMeals))
-        #expect(ReportType.labMeals.labOverlays.contains(.mealResponseRibbons))
-    }
-
     // `LabOverlayMarks.marks(for:series:yMax:)` switches exhaustively, so the
     // compiler already guarantees every case has an arm. What a test can add is
     // that no case is orphaned from the UI: each one must be claimed by at least
-    // one lab tab, or a P1–P5 worker fills an arm nothing ever switches on.
+    // one lab tab, or an arm exists that nothing ever switches on.
     @Test("every overlay case is claimed by at least one lab tab")
     func everyOverlayIsReachable() {
         let claimed = ReportType.allCases.reduce(into: Set<ChartLabOverlay>()) { acc, type in
@@ -725,8 +714,8 @@ struct ChartLabGateTests {
         var state: DirectState = AppState(defaults: defaults)
 
         reduce(&state, .setShowChartLab(enabled: true))
-        reduce(&state, .setSelectedReportType(reportType: .labMeals))
-        #expect(defaults.selectedReportType == .labMeals)
+        reduce(&state, .setSelectedReportType(reportType: .labNight))
+        #expect(defaults.selectedReportType == .labNight)
 
         reduce(&state, .setShowChartLab(enabled: false))
         #expect(defaults.selectedReportType == .glucose, "a relaunch must not restore a tab the row no longer shows")
@@ -736,7 +725,7 @@ struct ChartLabGateTests {
     @Test("a lab report type cannot be selected while the gate is off")
     func labSelectionRefusedWhileGateOff() {
         var state: DirectState = makeState()
-        reduce(&state, .setSelectedReportType(reportType: .labMeals))
+        reduce(&state, .setSelectedReportType(reportType: .labNight))
         #expect(state.selectedReportType == .glucose)
 
         reduce(&state, .setShowChartLab(enabled: true))
@@ -747,7 +736,7 @@ struct ChartLabGateTests {
     @Test("launch normalises a lab selection stranded by a gate that is off")
     func initNormalisesStrandedSelection() {
         let defaults = makeTestDefaults()
-        defaults.selectedReportType = .labMeals
+        defaults.selectedReportType = .labNight
         defaults.showChartLab = false
 
         let state = AppState(defaults: defaults)

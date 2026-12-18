@@ -192,7 +192,7 @@ struct LabNightView: View {
     }
 
     /// `NightSummary` stores mg/dL — the storage unit — so this is the ONE
-    /// layer that converts, exactly as `LabCaption` does for P5's figures.
+    /// layer that converts.
     private func format(_ mgdL: Double) -> String {
         if store.state.glucoseUnit == .mmolL {
             return GlucoseFormatters.mmolLFormatter.string(from: mgdL.toMmolL() as NSNumber) ?? "—"

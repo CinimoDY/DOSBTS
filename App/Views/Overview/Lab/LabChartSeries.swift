@@ -48,9 +48,6 @@ struct LabChartInputs: Equatable {
     let iobDeliveries: [InsulinDelivery]
     let exercise: [ExerciseEntry]
     let heartRate: [HeartRateSample]
-    /// Journal notes are context for a fact, never a series: the Black Box card
-    /// states the tag that was standing when a hypo started.
-    let journalNotes: [JournalNote]
     let sleep: [SleepSample]
     /// The night window forces heart rate on; the day path follows the setting.
     let showHeartRate: Bool
@@ -84,7 +81,6 @@ struct LabChartInputs: Equatable {
         self.iobDeliveries = state.iobDeliveries
         self.exercise = state.exerciseEntryValues
         self.heartRate = state.heartRateSeries.map { HeartRateSample(time: $0.0, bpm: $0.1) }
-        self.journalNotes = state.journalNoteValues
         self.sleep = []
         self.showHeartRate = state.showHeartRateOverlay
         self.domainOverride = nil
@@ -121,7 +117,6 @@ struct LabChartInputs: Equatable {
         self.insulin = window.deliveries
         self.iobDeliveries = window.iobDeliveries
         self.exercise = window.exercise
-        self.journalNotes = window.notes
         // P4's band is a day-tab concern; the window path never asks for it.
         self.patternBand = nil
         self.heartRate = window.heartRate
@@ -155,7 +150,6 @@ struct LabChartInputs: Equatable {
         iobDeliveries: [InsulinDelivery],
         exercise: [ExerciseEntry],
         heartRate: [HeartRateSample],
-        journalNotes: [JournalNote] = [],
         sleep: [SleepSample] = [],
         showHeartRate: Bool = true,
         domainOverride: DateInterval? = nil,
@@ -177,7 +171,6 @@ struct LabChartInputs: Equatable {
         self.iobDeliveries = iobDeliveries
         self.exercise = exercise
         self.heartRate = heartRate
-        self.journalNotes = journalNotes
         self.sleep = sleep
         self.showHeartRate = showHeartRate
         self.domainOverride = domainOverride
@@ -288,22 +281,6 @@ struct LabChartSeries {
     var meals: [MealDatapoint]
     var exercise: [ExerciseDatapoint]
     var heartRate: [HeartRateSample]
-    // MARK: P2 (DMNC-1501) — built only when the owning overlay is switched on.
-    /// One two-hour response window per drawable meal.
-    var mealResponses: [MealResponseDatapoint] = []
-    /// Excursions with nothing logged against them.
-    var residuals: [ResidualSegment] = []
-    /// Tagged-note bands. Derived every build; never stored.
-    var regimes: [RegimeBand] = []
-    /// The display unit the labels format in. Carried here so
-    /// `LabOverlayMarks` stays a pure function of the series.
-    var glucoseUnit: GlucoseUnit = .mgdL
-    /// The cited facts for this window, ranked. Computed HERE — in the one pure
-    /// builder — so the pins, the sheet line, the cards and the accessibility
-    /// descriptor are all reading the same numbers. Empty unless the tab asked
-    /// for `.factPins`.
-    var facts: [ChartFact] = []
-    var sheet: ChartFeatureSheet?
     /// P4's ghost band, already positioned on this chart's domain and converted
     /// to the display unit. nil on every other tab.
     var patternBand: PatternBandLayer?
@@ -311,8 +288,7 @@ struct LabChartSeries {
     var showsHeartRate: Bool
     /// Filled only when `.nightContext` is one of the overlays.
     var nightContext: LabNightContext
-    /// Post-meal response ribbons carried across the window's left edge. P2 owns
-    /// `.mealResponseRibbons`; until it merges, the night arm draws these.
+    /// Post-meal response ribbons carried across the window's left edge.
     var mealRibbons: [LabMealRibbon]
 
     var readingCount: Int { glucose.count }
@@ -491,56 +467,6 @@ enum LabChartSeriesBuilder {
         }
         let iob = iobSamples(inputs, from: domainStart, to: domainEnd)
 
-        // Only the tab that draws pins pays for the detectors.
-        let wantsFacts = inputs.overlays.contains(.factPins)
-        let window = DateInterval(start: domainStart, end: max(domainStart, domainEnd))
-
-        // MARK: P2 overlays (DMNC-1501)
-        //
-        // Built only for the tabs that switched the overlay on, so a tab that
-        // draws none of this pays none of the cost. Regimes come before
-        // residuals: a regime IS an explanation, so it suppresses the `?`.
-
-        let wantsMealResponses = inputs.overlays.contains(.mealResponseRibbons)
-            || inputs.overlays.contains(.carbSizedMeals)
-        let wantsRegimes = inputs.overlays.contains(.regimeBands)
-        let wantsResiduals = inputs.overlays.contains(.residualMarks)
-
-        let mealResponses = wantsMealResponses
-            ? buildMealResponses(
-                meals: inputs.meals,
-                readings: inputs.sensorGlucose,
-                deliveries: inputs.insulin,
-                exercise: inputs.exercise,
-                domainStart: domainStart,
-                domainEnd: domainEnd,
-                now: now
-            )
-            : []
-
-        let regimes = (wantsRegimes || wantsResiduals)
-            ? RegimeDeriver.derive(
-                notes: inputs.journalNotes,
-                // `+ 24 h` is not the next midnight across a DST change.
-                dayEnd: endOfDay(for: inputs.selectedDate ?? now)
-            )
-            : []
-
-        let residuals = wantsResiduals
-            ? ResidualDetector.detect(
-                readings: inputs.sensorGlucose,
-                // Everything a user can log is an anchor: if any of it is near
-                // the excursion, the excursion is not unexplained.
-                anchors: ResidualDetector.anchors(
-                    meals: inputs.meals,
-                    insulin: inputs.insulin,
-                    exercise: inputs.exercise,
-                    notes: inputs.journalNotes
-                ),
-                regimes: regimes
-            )
-            : []
-
         return LabChartSeries(
             domainStart: domainStart,
             domainEnd: domainEnd,
@@ -554,33 +480,6 @@ enum LabChartSeriesBuilder {
             meals: inputs.meals.map { $0.toDatapoint() },
             exercise: inputs.exercise.map { $0.toDatapoint() },
             heartRate: inputs.heartRate.sorted { $0.time < $1.time },
-            mealResponses: mealResponses,
-            residuals: residuals,
-            regimes: regimes,
-            glucoseUnit: inputs.glucoseUnit,
-            facts: wantsFacts
-                ? ChartHighlights.facts(
-                    readings: inputs.sensorGlucose,
-                    deliveries: inputs.insulin,
-                    meals: inputs.meals,
-                    exercise: inputs.exercise,
-                    notes: inputs.journalNotes,
-                    iob: onsetIOBSamples(inputs, from: domainStart),
-                    heartRate: inputs.heartRate,
-                    windowStart: domainStart,
-                    now: now
-                )
-                : [],
-            sheet: wantsFacts
-                ? ChartHighlights.sheet(
-                    readings: inputs.sensorGlucose,
-                    meals: inputs.meals,
-                    deliveries: inputs.insulin,
-                    exercise: inputs.exercise,
-                    notes: inputs.journalNotes,
-                    window: window
-                )
-                : nil,
             patternBand: inputs.patternBand.flatMap { band in
                 PatternBandBuilder.build(
                     hourly: band.hourly,
@@ -595,58 +494,6 @@ enum LabChartSeriesBuilder {
             nightContext: nightContext(inputs, domain: DateInterval(start: domainStart, end: max(domainStart, domainEnd))),
             mealRibbons: mealRibbons(inputs, domainStart: domainStart, domainEnd: domainEnd)
         )
-    }
-
-    /// The next midnight, which is NOT `startOfDay + 24 h` on a DST boundary.
-    /// Shared with `LabMealsView` so the chart's bands and the `STILL <TAG>?`
-    /// row can never derive different days.
-    static func endOfDay(for date: Date, calendar: Calendar = .current) -> Date {
-        let start = calendar.startOfDay(for: date)
-        return calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(24 * 60 * 60)
-    }
-
-    /// IOB at each hypo onset, computed from the CHART's 24-hour delivery set
-    /// rather than from `state.iobDeliveries`.
-    ///
-    /// The Black Box's IOB is the card's most load-bearing number, so it is
-    /// computed at the onset from the deliveries the chart already has.
-    ///
-    /// Coverage is judged PER COMPONENT. A single `max(bolusDIA, basalDIA)`
-    /// guard is dominated by the long-acting side — with a 24-hour basal DIA it
-    /// can never be satisfied inside a 24-hour window, and every hypo would
-    /// print `IOB —` forever. When only the rapid-acting history is complete the
-    /// card states that half and says so (`BOLUS IOB`); when neither is, nothing
-    /// is emitted and the card prints `IOB —`.
-    ///
-    /// `state.iobDeliveries` now reaches back a full DIA before the chart
-    /// (`InsulinDelivery.iobRequest`), so reading it here would complete both
-    /// halves. Not switched over yet.
-    private static func onsetIOBSamples(_ inputs: LabChartInputs, from domainStart: Date) -> [LabOnsetIOB] {
-        let onsets = ClinicReportBuilder.hypoEpisodeIntervals(from: inputs.sensorGlucose).map(\.start)
-        guard !onsets.isEmpty, !inputs.insulin.isEmpty else { return [] }
-
-        let bolusModel = ExponentialInsulinModel.bolus(preset: inputs.bolusPreset)
-        let basalModel = ExponentialInsulinModel.basal(diaMinutes: inputs.basalDIAMinutes)
-        let bolusCoverage = TimeInterval(inputs.bolusPreset.diaMinutes * 60)
-        let basalCoverage = TimeInterval(inputs.basalDIAMinutes * 60)
-
-        return onsets.compactMap { onset in
-            guard onset.addingTimeInterval(-bolusCoverage) >= domainStart else { return nil }
-
-            let result = computeIOB(
-                deliveries: inputs.insulin,
-                bolusModel: bolusModel,
-                basalModel: basalModel,
-                at: onset
-            )
-            let basalComplete = onset.addingTimeInterval(-basalCoverage) >= domainStart
-
-            return LabOnsetIOB(
-                date: onset,
-                units: basalComplete ? result.total : result.mealSnackIOB,
-                coverage: basalComplete ? .full : .bolusOnly
-            )
-        }
     }
 
     /// Only the night tab pays for this — every other tab's `.nightContext` is

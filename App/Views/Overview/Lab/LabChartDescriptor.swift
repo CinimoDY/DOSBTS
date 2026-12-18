@@ -4,11 +4,8 @@
 //
 //  Chart Lab (DMNC-1500 / P5): the app's FIRST `AXChartDescriptor`.
 //
-//  The same facts that print as pins, a sheet line and cards are what VoiceOver
-//  reads — the sheet line IS the chart's summary, so a screen-reader user gets
-//  the cited numbers rather than "chart" and a wall of unlabelled points. The
-//  Audio Graph rotor gets the glucose trace as a continuous series and each
-//  cited fact as a labelled point.
+//  VoiceOver hears how many readings the chart holds, and the Audio Graph rotor
+//  gets the glucose trace as a continuous series.
 //
 
 import Accessibility
@@ -19,19 +16,9 @@ import SwiftUI
 enum LabChartAccessibility {
     /// What VoiceOver says when it lands on the chart. Pure, so the copy is
     /// pinned by tests.
-    static func summary(sheet: ChartFeatureSheet?, facts: [ChartFact], unit: GlucoseUnit) -> String {
-        guard let sheet, sheet.readings > 0 else {
-            return "Lab chart. No readings to plot."
-        }
-
-        let line = LabCaption.text(for: sheet.items(), unit: unit)
-        let cited: String
-        switch facts.count {
-        case 0: cited = "No cited facts."
-        case 1: cited = "1 cited fact."
-        default: cited = "\(facts.count) cited facts."
-        }
-        return "Lab chart. \(line). \(cited)"
+    static func summary(readings: Int) -> String {
+        guard readings > 0 else { return "Lab chart. No readings to plot." }
+        return "Lab chart. \(readings) glucose \(readings == 1 ? "reading" : "readings")."
     }
 }
 
@@ -39,12 +26,13 @@ enum LabChartAccessibility {
 
 struct LabChartDescriptor: AXChartDescriptorRepresentable {
     let series: LabChartSeries
-    let facts: [ChartFact]
-    let sheet: ChartFeatureSheet?
     let glucoseUnit: GlucoseUnit
 
     func makeChartDescriptor() -> AXChartDescriptor {
         let points = series.glucose
+        // The night fetches a few hours of lead for its meal baselines; only what
+        // is on the plot is counted.
+        let plotted = points.filter { $0.time >= series.domainStart && $0.time <= series.domainEnd }.count
         let times = points.map(\.time.timeIntervalSinceReferenceDate)
         let values = points.map(\.value)
 
@@ -64,44 +52,16 @@ struct LabChartDescriptor: AXChartDescriptorRepresentable {
             "\(value.formatted()) \(glucoseUnit.localizedDescription)"
         }
 
-        var descriptorSeries: [AXDataSeriesDescriptor] = [
-            AXDataSeriesDescriptor(
+        return AXChartDescriptor(
+            title: "Lab chart",
+            summary: LabChartAccessibility.summary(readings: plotted),
+            xAxis: xAxis,
+            yAxis: yAxis,
+            series: [AXDataSeriesDescriptor(
                 name: "Glucose",
                 isContinuous: true,
                 dataPoints: zip(times, values).map { AXDataPoint(x: $0, y: $1) }
-            )
-        ]
-
-        if !facts.isEmpty {
-            descriptorSeries.append(AXDataSeriesDescriptor(
-                name: "Cited facts",
-                isContinuous: false,
-                dataPoints: facts.map { fact in
-                    AXDataPoint(
-                        x: fact.anchor.timeIntervalSinceReferenceDate,
-                        y: series.nearestGlucose(at: fact.anchor)?.value,
-                        label: factLabel(fact)
-                    )
-                }
-            ))
-        }
-
-        return AXChartDescriptor(
-            title: "Lab chart",
-            summary: LabChartAccessibility.summary(sheet: sheet, facts: facts, unit: glucoseUnit),
-            xAxis: xAxis,
-            yAxis: yAxis,
-            series: descriptorSeries
+            )]
         )
-    }
-
-    // MARK: Private
-
-    /// The card, spoken: its title and every line it prints.
-    private func factLabel(_ fact: ChartFact) -> String {
-        ([LabCaption.text(for: fact.title, unit: glucoseUnit)]
-            + fact.lines.map { LabCaption.text(for: $0, unit: glucoseUnit) })
-            .filter { !$0.isEmpty }
-            .joined(separator: ". ")
     }
 }

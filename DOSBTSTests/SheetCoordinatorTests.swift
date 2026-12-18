@@ -271,27 +271,6 @@ extension TreatmentPresentDecisionTests {
         #expect(decision == nil)
     }
 
-    // MARK: Journal-note prefill (DMNC-1501)
-
-    @Test("a prefilled journal note is the SAME sheet as a bare one — the id is load-bearing")
-    func journalNotePrefillKeepsItsIdentity() {
-        #expect(ActiveSheet.journalNote(prefill: nil).id == "journalNote")
-        #expect(
-            ActiveSheet.journalNote(
-                prefill: JournalNotePrefill(timestamp: Date(), tag: .stressed)
-            ).id == "journalNote"
-        )
-    }
-
-    @Test("a second journal-note present de-dupes even when it carries a prefill")
-    func journalNotePrefillDeDupes() {
-        let c = SheetCoordinator()
-        c.present(.journalNote(prefill: nil))
-        c.present(.journalNote(prefill: JournalNotePrefill(timestamp: Date(), tag: .sick)))
-        #expect(c.activeSheet?.id == "journalNote")
-        #expect(c.pendingSheet == nil)
-    }
-
     @Test("recheck flags set, no glucose, prompt flag set presents nothing — no evidence of a low (DMNC-1560)")
     func recheckWithoutReadingPromptPresentsNothing() {
         let decision = SheetCoordinator.treatmentPresent(

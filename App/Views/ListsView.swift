@@ -77,7 +77,7 @@ struct ListsView: View {
 
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
-                        sheets.present(.journalNote(prefill: nil))
+                        sheets.present(.journalNote)
                     } label: {
                         Image(systemName: "square.and.pencil")
                             .accessibilityLabel("Add note")

@@ -76,8 +76,7 @@ struct NightSummary: Equatable {
     )
 
     /// Figures come out in **mg/dL**, tagged `mg/dL`, and the view converts at
-    /// render — the convention `LabCaption` (P5) expects. Storing a converted
-    /// value with a converted unit string would make that caption convert a
+    /// render. Storing a converted value would make the view convert it a
     /// second time. `unit` is kept in the signature because the plan names it
     /// and a future kind may need it.
     static func make(sleep: [SleepSample], readings: [SensorGlucose], unit: GlucoseUnit) -> NightSummary {
