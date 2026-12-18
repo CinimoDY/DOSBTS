@@ -537,6 +537,7 @@ struct IOBStateTests {
         #expect(reloadsIOB(.updateInsulinDelivery(insulinDelivery: delivery)))
         #expect(reloadsIOB(.restoreInsulinDelivery(insulinDelivery: delivery)))
         #expect(reloadsIOB(.deleteInsulinDelivery(insulinDelivery: delivery)))
+        #expect(reloadsIOB(.setSelectedDate(selectedDate: Date().addingTimeInterval(-3 * 24 * 60 * 60))))
         #expect(!reloadsIOB(.setShowSplitIOB(enabled: true)))
     }
 

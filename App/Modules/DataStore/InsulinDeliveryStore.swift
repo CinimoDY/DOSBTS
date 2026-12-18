@@ -240,8 +240,30 @@ extension DataStore {
     }
 }
 
+extension InsulinDelivery {
+    /// Every dose that can still be active now, plus, for a selected past day,
+    /// that day's doses and the ones given up to `diaMinutes` before it starts.
+    ///
+    /// The past day is added, not swapped in: the Overview, the stacking warning
+    /// and the treatment banner compute the IOB "now" from this list. The extra
+    /// doses are older than the insulin duration, so they add nothing there.
+    static func iobRequest(diaMinutes: Int, selectedDate: Date?, now: Date = Date()) -> QueryInterfaceRequest<InsulinDelivery> {
+        let dia = TimeInterval(diaMinutes * 60)
+        let starts = Column(Columns.starts.name)
+        let liveStart = now.addingTimeInterval(-dia)
+        var isRelevant = starts >= liveStart || Column(Columns.ends.name) >= liveStart
+
+        if let selectedDate = selectedDate, let nextDate = Calendar.current.date(byAdding: .day, value: +1, to: selectedDate) {
+            let leadInStart = selectedDate.startOfDay.addingTimeInterval(-dia)
+            isRelevant = isRelevant || (starts >= leadInStart && starts < nextDate.startOfDay)
+        }
+
+        return filter(isRelevant).order(starts)
+    }
+}
+
 extension DataStore {
-    func getIOBDeliveries(diaMinutes: Int) -> Future<[InsulinDelivery], DirectError> {
+    func getIOBDeliveries(diaMinutes: Int, selectedDate: Date?) -> Future<[InsulinDelivery], DirectError> {
         return Future { promise in
             guard let dbQueue = self.dbQueue else {
                 promise(.success([]))
@@ -252,8 +274,7 @@ extension DataStore {
                 do {
                     let db = try asyncDB.get()
                     let result = try InsulinDelivery
-                        .filter(sql: "\(InsulinDelivery.Columns.starts.name) >= datetime('now', '-\(diaMinutes) minutes') OR \(InsulinDelivery.Columns.ends.name) >= datetime('now', '-\(diaMinutes) minutes')")
-                        .order(Column(InsulinDelivery.Columns.starts.name))
+                        .iobRequest(diaMinutes: diaMinutes, selectedDate: selectedDate)
                         .fetchAll(db)
                     promise(.success(result))
                 } catch {
