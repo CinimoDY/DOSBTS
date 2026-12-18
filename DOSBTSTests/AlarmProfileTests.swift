@@ -3,6 +3,7 @@
 //  DOSBTSTests
 //
 
+import AVFoundation
 import Foundation
 import Testing
 @testable import DOSBTSApp
@@ -231,5 +232,48 @@ struct DirectStateAlarmOverlayTests {
         #expect(state.alarmHigh == 200)
         #expect(state.alarmLow == state.nightAlarmLow)
         #expect(state.alarmVolume == state.nightAlarmVolume)
+    }
+}
+
+// MARK: - Alarm sound files
+
+@Suite("Alarm sound files")
+struct AlarmSoundFileTests {
+    /// `.vibration` and `.none` have no file; `mute` is played by `DirectNotifications`.
+    private static let names = NotificationSound.allCases
+        .filter { $0 != .vibration && $0 != .none }
+        .map(\.rawValue) + ["mute"]
+
+    /// The only formats `UNNotificationSound` plays. Anything else, or a sound of
+    /// 30 s or more, silently becomes the default sound.
+    private static let allowedFormats: Set<AudioFormatID> = [
+        kAudioFormatLinearPCM, kAudioFormatAppleIMA4, kAudioFormatULaw, kAudioFormatALaw,
+    ]
+
+    @Test("every sound is bundled, loads, and is playable as a notification sound", arguments: names)
+    func soundIsPlayable(name: String) throws {
+        let url = try #require(FrameworkBundle.main.url(forResource: name, withExtension: "aiff"))
+
+        let format = try #require(AVAudioFile(forReading: url).fileFormat.settings[AVFormatIDKey] as? AudioFormatID)
+        #expect(Self.allowedFormats.contains(format))
+
+        let player = try AVAudioPlayer(contentsOf: url)
+        #expect(player.duration > 0)
+        #expect(player.duration < 30)
+    }
+
+    @Test("every alarm sound reaches close to full level", arguments: names.filter { $0 != "mute" })
+    func soundIsLoud(name: String) throws {
+        let url = try #require(FrameworkBundle.main.url(forResource: name, withExtension: "aiff"))
+        let file = try AVAudioFile(forReading: url)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+
+        let samples = try #require(buffer.floatChannelData)
+        let peak = (0 ..< Int(buffer.format.channelCount)).flatMap { channel in
+            UnsafeBufferPointer(start: samples[channel], count: Int(buffer.frameLength))
+        }.map(abs).max() ?? 0
+        // -3 dBFS; the quietest shipped sound peaks at -2.6.
+        #expect(peak > 0.707)
     }
 }
