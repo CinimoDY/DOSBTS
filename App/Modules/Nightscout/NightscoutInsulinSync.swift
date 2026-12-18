@@ -144,11 +144,18 @@ final class NightscoutInsulinSync {
             throw RequestError("old copy of an edited insulin dose has no readable date, kept")
         }
 
-        var query = [Self.idQuery(delivery), URLQueryItem(name: "find[created_at]", value: createdAt.toISOStringFromDate())]
+        var query = [Self.idQuery(delivery)]
         if createdAt == kept.createdAt, copy.eventType == kept.eventType {
+            // With an `_id` the server adds no date limit of its own.
             query.append(URLQueryItem(name: "find[_id]", value: copy._id))
         } else {
-            query.append(URLQueryItem(name: "find[eventType]", value: copy.eventType))
+            // Both bounds, because servers fail on a date without an operator.
+            let time = createdAt.toISOStringFromDate()
+            query += [
+                URLQueryItem(name: "find[created_at][$gte]", value: time),
+                URLQueryItem(name: "find[created_at][$lte]", value: time),
+                URLQueryItem(name: "find[eventType]", value: copy.eventType)
+            ]
         }
 
         // A GET and a DELETE select alike, so look first what this would remove.

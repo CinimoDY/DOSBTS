@@ -264,8 +264,8 @@ private final class FakeNightscout: URLProtocol {
 
     private static func matches(_ doc: [String: Any], _ query: [URLQueryItem]) -> Bool {
         let createdAt = doc["created_at"] as? String ?? ""
-        // Without a date, only the last four days.
-        if !query.contains(where: { $0.name.hasPrefix("find[created_at]") }), createdAt < Date().addingTimeInterval(-4 * 86400).toISOStringFromDate() {
+        // Without a date or an `_id`, only the last four days.
+        if !query.contains(where: { $0.name.hasPrefix("find[created_at]") || $0.name == "find[_id]" }), createdAt < Date().addingTimeInterval(-4 * 86400).toISOStringFromDate() {
             return false
         }
         return query.allSatisfy { item in
@@ -273,6 +273,8 @@ private final class FakeNightscout: URLProtocol {
             switch item.name {
             case "find[created_at][$gte]":
                 return createdAt >= value
+            case "find[created_at][$lte]":
+                return createdAt <= value
             case "find[_id]":
                 return ignoresIDFilter || doc["_id"] as? String == value || (version == .current && doc["identifier"] as? String == value)
             default:
@@ -282,6 +284,12 @@ private final class FakeNightscout: URLProtocol {
     }
 
     private static func handle(_ method: String, query: [URLQueryItem], body: Data) -> (Int, Data) {
+        // `enforceDateFilter` in query.js rewrites the operand of each operator, and
+        // throws on a plain string. It is skipped when the query has an `_id`.
+        let names = query.map(\.name)
+        if names.contains("find[created_at]"), !names.contains("find[_id]") {
+            return (500, Data())
+        }
         if version == .old, let id = query.first(where: { $0.name == "find[_id]" })?.value, !isObjectID(id) {
             return (500, Data())
         }
