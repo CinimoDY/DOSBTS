@@ -24,6 +24,21 @@ private func scheduleRecheckNotification(after interval: TimeInterval) {
     )
 }
 
+/// The recheck notification, replaceable in tests.
+struct RecheckNotifications {
+    static let live = RecheckNotifications(
+        schedule: scheduleRecheckNotification(after:),
+        cancelPending: { DirectNotifications.shared.removePendingNotification(identifier: recheckNotificationIdentifier) }
+    )
+
+    let schedule: (TimeInterval) -> Void
+    let cancelPending: () -> Void
+}
+
+/// When the wait is already over, nothing guarantees a reading to judge (silent
+/// sensor, app in the background), so the notification follows shortly after.
+private let overdueRecheckDelay: TimeInterval = 60
+
 /// The recheck verdict for a reading: recovered at/above `alarmLow`, else still low.
 private func recheckVerdict(glucose: Int, alarmLow: Int) -> AnyPublisher<DirectAction, DirectError> {
     let isRecovered = glucose >= alarmLow
@@ -33,7 +48,7 @@ private func recheckVerdict(glucose: Int, alarmLow: Int) -> AnyPublisher<DirectA
         .eraseToAnyPublisher()
 }
 
-func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
+func treatmentCycleMiddleware(notifications: RecheckNotifications = .live) -> Middleware<DirectState, DirectAction> {
     return { state, action, _ in
         switch action {
         case .logHypoTreatment(favorite: let favorite, alarmFiredAt: let alarmFiredAt, overrideTimestamp: let overrideTimestamp, mealEntryId: let mealEntryId):
@@ -73,8 +88,8 @@ func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
 
             let now = Date()
             let remaining = expiryDate.timeIntervalSince(now)
+            notifications.schedule(remaining > 0 ? remaining : overdueRecheckDelay)
             if remaining > 0 {
-                scheduleRecheckNotification(after: remaining)
                 DirectLog.info("Treatment cycle: recheck in \(Int(remaining)) seconds")
                 break
             }
@@ -119,8 +134,12 @@ func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
 
         case .resumeTreatmentCycle(loggedAt: _, expiry: let expiry):
             // A later treatment was undone: its recheck goes back to the earlier time.
-            scheduleRecheckNotification(after: max(1, expiry.timeIntervalSinceNow))
+            let remaining = expiry.timeIntervalSinceNow
+            notifications.schedule(remaining > 0 ? remaining : overdueRecheckDelay)
             DirectLog.info("Treatment cycle: later treatment undone, earlier countdown resumed")
+
+        case .treatmentCycleRecovered, .treatmentCycleStillLow:
+            notifications.cancelPending()
 
         case .endTreatmentCycle:
             DirectNotifications.shared.removeNotification(identifier: recheckNotificationIdentifier)
@@ -148,11 +167,12 @@ func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
             // If countdown not yet expired, re-schedule the recheck notification with remaining time
             let remaining = expiryDate.timeIntervalSinceNow
             if remaining > 0 {
-                scheduleRecheckNotification(after: remaining)
+                notifications.schedule(remaining)
 
                 DirectLog.info("Treatment cycle: app became active, re-scheduled recheck in \(Int(remaining)) seconds")
             }
-            // If countdown already expired, recheck will trigger on next .addSensorGlucose
+            // If countdown already expired, its notification is delivered or still pending
+            // (it survives a relaunch), and the recheck triggers on next .addSensorGlucose.
 
         default:
             break

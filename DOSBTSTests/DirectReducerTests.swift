@@ -256,14 +256,16 @@ struct TreatmentCycleTests {
         reduce(&state, .startTreatmentCycle)
     }
 
-    private func emitted(_ action: DirectAction, _ state: DirectState) -> [DirectAction] {
-        let middleware = treatmentCycleMiddleware()
+    private func emitted(
+        _ action: DirectAction,
+        _ state: DirectState,
+        notifications: RecheckNotifications = RecheckNotifications(schedule: { _ in }, cancelPending: {})
+    ) -> [DirectAction] {
+        let middleware = treatmentCycleMiddleware(notifications: notifications)
         var actions: [DirectAction] = []
         let cancellable = middleware(state, action, state)?
             .sink(receiveCompletion: { _ in }, receiveValue: { actions.append($0) })
         cancellable?.cancel()
-        // Removes any recheck notification the middleware just scheduled.
-        _ = middleware(state, .dismissTreatmentCycle, state)
         return actions
     }
 
@@ -333,6 +335,36 @@ struct TreatmentCycleTests {
 
         // The next reading decides.
         #expect(emitted(.addSensorGlucose(glucoseValues: [reading(90, at: Date())]), state).count == 1)
+    }
+
+    @Test("an overdue recheck still notifies after a minute, until there is a verdict")
+    func overdueRecheckNotifies() throws {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 15
+        state.latestSensorGlucose = nil
+        var delays: [TimeInterval] = []
+        var cancels = 0
+        let notifications = RecheckNotifications(schedule: { delays.append($0) }, cancelPending: { cancels += 1 })
+
+        logTreatment(&state, eatenAt: Date().addingTimeInterval(-20 * 60))
+        _ = emitted(.startTreatmentCycle, state, notifications: notifications)
+        let expiry = try #require(state.treatmentCycleCountdownExpiry)
+        _ = emitted(.resumeTreatmentCycle(loggedAt: nil, expiry: expiry), state, notifications: notifications)
+        #expect(delays == [60, 60])
+
+        // A relaunch neither drops the pending one nor adds another.
+        _ = emitted(.setAppState(appState: .active), state, notifications: notifications)
+        #expect(delays.count == 2)
+        #expect(cancels == 0)
+
+        _ = emitted(.treatmentCycleStillLow(glucoseValue: 60), state, notifications: notifications)
+        _ = emitted(.treatmentCycleRecovered(glucoseValue: 90), state, notifications: notifications)
+        #expect(cancels == 2)
+
+        // A running countdown keeps its own time.
+        logTreatment(&state, eatenAt: nil)
+        _ = emitted(.startTreatmentCycle, state, notifications: notifications)
+        #expect(abs((delays.last ?? 0) - 15 * 60) < 5)
     }
 
     @Test("nothing is judged while the countdown still runs")

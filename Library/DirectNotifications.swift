@@ -84,6 +84,11 @@ class DirectNotifications {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
+    /// Leaves an already delivered notification on the lock screen.
+    func removePendingNotification(identifier: String) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+    }
+
     func setVolume(volume: Float) {
         player?.volume = volume
     }
