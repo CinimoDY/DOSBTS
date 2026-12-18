@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 142] — 2026-12-18
+
 ### Added
 - Digest: tap the date to jump back to today, as in the Log — PR #133
 
