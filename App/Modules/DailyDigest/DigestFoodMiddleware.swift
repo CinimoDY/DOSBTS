@@ -41,8 +41,8 @@ func digestFoodMiddleware() -> Middleware<DirectState, DirectAction> {
 
 private extension DataStore {
     /// One read. Meals reach back over the usual's lookback (which covers the
-    /// week); readings cover the day plus the meal window at both ends, so a
-    /// meal at 23:30 still gets its full 2 hours.
+    /// week) and, like the readings, 2 hours past the day, so a meal at 23:30
+    /// still gets its full window and sees a meal after midnight.
     func getDigestFood(date: Date) -> Future<DigestFood, DirectError> {
         return Future { promise in
             let day = date.startOfDay
@@ -60,7 +60,7 @@ private extension DataStore {
 
                     let meals = try MealEntry
                         .filter(Column(MealEntry.Columns.timestamp.name) >= firstMealDay)
-                        .filter(Column(MealEntry.Columns.timestamp.name) < endOfDay)
+                        .filter(Column(MealEntry.Columns.timestamp.name) <= endOfDay.addingTimeInterval(ResponseKernel.mealLagSeconds))
                         .order(Column(MealEntry.Columns.timestamp.name))
                         .fetchAll(db)
 

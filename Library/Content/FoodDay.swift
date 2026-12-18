@@ -19,13 +19,15 @@ struct FoodDay: Equatable {
         case measured(Int)
         /// The 2-hour window has not closed yet.
         case inProgress
-        /// Too few readings to say anything.
+        /// No baseline, or a gap that could hide the peak.
         case noReadings
     }
 
     struct Meal: Equatable, Identifiable {
         let entry: MealEntry
         let rise: Rise
+        /// Another meal within 2 hours either way: both rows show the same rise.
+        let sharesRise: Bool
 
         var id: UUID { entry.id }
 
@@ -39,9 +41,12 @@ struct FoodDay: Equatable {
 
     static let gramsPerBlock: Double = 5
     static let maxBlocks: Double = 60
+    /// Longest stretch without a reading. Fits 15-minute sensors with some
+    /// jitter, but not one missed 15-minute reading: a peak fits in that hole.
+    static let maxGapSeconds: TimeInterval = 20 * 60
     /// Days before the shown one that the usual is taken from.
     static let usualLookbackDays = 28
-    /// Fewer days with logged carbs than this and there is no usual yet.
+    /// Fewer fully logged days than this and there is no usual yet.
     static let usualMinDays = 5
 
     let meals: [Meal]
@@ -49,24 +54,33 @@ struct FoodDay: Equatable {
     let loggedCarbs: Double?
     /// Some meals have carbs and others don't, so the sum is a minimum.
     var isTotalIncomplete: Bool {
-        loggedCarbs != nil && meals.contains { $0.entry.carbsGrams == nil }
+        loggedCarbs != nil && Self.hasUnloggedCarbs(meals.map(\.entry))
     }
 
     /// Median daily carbs over the lookback; nil below `usualMinDays`.
     let usualCarbs: Double?
-    /// Days with logged carbs in the lookback.
+    /// Days in the lookback where every meal has carbs. A partly logged day is
+    /// only a minimum and would pull the usual down.
     let usualDays: Int
 
-    /// `meals` covers the lookback plus `date`; `readings` covers `date` plus
+    /// `meals` covers the lookback, `date` and the 2 hours after it; `readings` covers `date` plus
     /// the meal window either side. Both time-sorted.
     static func build(date: Date, meals: [MealEntry], readings: [SensorGlucose], now: Date, calendar: Calendar = .current) -> FoodDay {
         let day = calendar.startOfDay(for: date)
         let byDay = Dictionary(grouping: meals) { calendar.startOfDay(for: $0.timestamp) }
 
         let rows = (byDay[day] ?? []).map { meal in
-            Meal(entry: meal, rise: rise(after: meal, readings: readings, now: now))
+            Meal(
+                entry: meal,
+                rise: rise(after: meal, readings: readings, now: now),
+                // `detectMealConfounders`' stacked-meal window, both ways: the
+                // later meal's rise is no more its own than the earlier one's.
+                sharesRise: meals.contains {
+                    $0.id != meal.id && abs($0.timestamp.timeIntervalSince(meal.timestamp)) <= ResponseKernel.mealLagSeconds
+                }
+            )
         }
-        let usualTotals = byDay.filter { $0.key < day }.compactMap { totalCarbs($0.value) }
+        let usualTotals = byDay.filter { $0.key < day && !hasUnloggedCarbs($0.value) }.compactMap { totalCarbs($0.value) }
 
         return FoodDay(
             meals: rows,
@@ -82,11 +96,25 @@ struct FoodDay: Equatable {
         return logged.isEmpty ? nil : logged.reduce(0, +)
     }
 
+    static func hasUnloggedCarbs(_ meals: [MealEntry]) -> Bool {
+        meals.contains { $0.carbsGrams == nil }
+    }
+
     private static func rise(after meal: MealEntry, readings: [SensorGlucose], now: Date) -> Rise {
         let summary = ResponseKernel.summarize(.meal(at: meal.timestamp), readings: readings, now: now)
         if summary.isInProgress { return .inProgress }
-        guard let delta = summary.delta, !summary.isLowConfidence else { return .noReadings }
+        guard let delta = summary.delta, isCovered(meal.timestamp, until: summary.end, by: readings) else { return .noReadings }
         return .measured(delta)
+    }
+
+    /// A reading before the meal, and no long gap from there to `end`. The
+    /// kernel only counts readings, so four in a row before a dropout pass it.
+    private static func isCovered(_ start: Date, until end: Date, by readings: [SensorGlucose]) -> Bool {
+        let times = readings.map(\.timestamp).filter {
+            $0 >= start.addingTimeInterval(-ResponseKernel.mealLeadSeconds) && $0 <= end
+        }
+        guard let first = times.first, first < start else { return false }
+        return zip(times, times.dropFirst() + [end]).allSatisfy { $1.timeIntervalSince($0) <= maxGapSeconds }
     }
 }
 

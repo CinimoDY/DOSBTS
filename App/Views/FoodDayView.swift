@@ -31,9 +31,14 @@ struct FoodDayView: View {
                     .fill(AmberTheme.amberDark)
                     .frame(height: 1)
                 total
-                Text("+N = glucose rise within 2 hours, in \(glucoseUnit.localizedDescription).")
-                    .font(DOSTypography.caption)
-                    .foregroundStyle(AmberTheme.amberSoft)
+                VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
+                    Text("+N = glucose rise within 2 hours, in \(glucoseUnit.localizedDescription).")
+                    if hasSharedRise {
+                        Text("* = shared with a meal within 2 hours.")
+                    }
+                }
+                .font(DOSTypography.caption)
+                .foregroundStyle(AmberTheme.amberSoft)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -61,7 +66,7 @@ struct FoodDayView: View {
                             .foregroundStyle(AmberTheme.amber)
                             .fixedSize()
                     }
-                    riseLabel(meal.rise)
+                    riseLabel(meal)
                         .font(DOSTypography.caption)
                         .fixedSize()
                 }
@@ -84,15 +89,22 @@ struct FoodDayView: View {
         .accessibilityLabel(Text(verbatim: accessibilityLabel(for: meal)))
     }
 
-    private func riseLabel(_ rise: FoodDay.Rise) -> Text {
-        switch rise {
+    private func riseLabel(_ meal: FoodDay.Meal) -> Text {
+        switch meal.rise {
         case .measured(let delta):
-            return Text(verbatim: SweepLapsFormatter.signedDelta(delta, glucoseUnit: glucoseUnit))
+            return Text(verbatim: SweepLapsFormatter.signedDelta(delta, glucoseUnit: glucoseUnit) + (meal.sharesRise ? "*" : ""))
                 .foregroundStyle(mealImpactDeltaColor(delta: delta))
         case .inProgress:
             return Text("IN PROGRESS").foregroundStyle(AmberTheme.amberSoft)
         case .noReadings:
             return Text("NO READINGS").foregroundStyle(AmberTheme.amberSoft)
+        }
+    }
+
+    private var hasSharedRise: Bool {
+        day.meals.contains {
+            if case .measured = $0.rise { return $0.sharesRise }
+            return false
         }
     }
 
@@ -105,7 +117,7 @@ struct FoodDayView: View {
         let rise: String
         switch meal.rise {
         case .measured(let delta) where delta > 0:
-            rise = "glucose rose \(delta.asGlucose(glucoseUnit: glucoseUnit, withUnit: true)) within 2 hours"
+            rise = "glucose rose \(delta.asGlucose(glucoseUnit: glucoseUnit, withUnit: true)) within 2 hours\(meal.sharesRise ? ", shared with another meal" : "")"
         case .measured:
             rise = "glucose did not rise within 2 hours"
         case .inProgress:

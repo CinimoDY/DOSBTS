@@ -403,13 +403,23 @@ struct FoodDayTests {
         FoodDay.build(date: noon, meals: meals, readings: readings, now: now ?? berlinDate(2026, 8, 20), calendar: berlin)
     }
 
-    @Test("rise is peak minus the reading before the meal, like the chart's meal overlay")
-    func measuredRise() {
-        let meal = foodMeal(noon, 72)
-        let readings = foodReadings(from: noon.addingTimeInterval(-600), [100, 110, 130, 148, 140, 120])
-        let day = build([meal], readings: readings)
+    /// Baseline reading one interval before `meal`, then `values` to its 2-hour mark.
+    private func covered(_ meal: Date, every minutes: Double, peak: Int) -> [SensorGlucose] {
+        var values = [Int](repeating: 100, count: Int(120 / minutes) + 2)
+        values[values.count / 2] = peak
+        return foodReadings(from: meal.addingTimeInterval(-minutes * 60), values, every: minutes)
+    }
+
+    @Test("rise is peak minus the reading before the meal, at every sensor interval", arguments: [1.0, 5, 15])
+    func measuredRise(minutes: Double) {
+        let day = build([foodMeal(noon, 72)], readings: covered(noon, every: minutes, peak: 148))
         #expect(day.meals.map(\.rise) == [.measured(48)])
-        #expect(computeMealOverlayDelta(meal: meal, isInProgress: false, sensorGlucoseValues: readings).delta == 48)
+    }
+
+    @Test("15-minute readings that miss the meal's minute still count")
+    func offsetReadings() {
+        let readings = foodReadings(from: noon.addingTimeInterval(-7 * 60), [100, 110, 130, 150, 140, 130, 120, 110, 105], every: 15)
+        #expect(build([foodMeal(noon, 72)], readings: readings).meals.map(\.rise) == [.measured(50)])
     }
 
     @Test("too few readings is NO READINGS, never a number")
@@ -417,6 +427,34 @@ struct FoodDayTests {
         #expect(build([foodMeal(noon, 72)]).meals.map(\.rise) == [.noReadings])
         let three = foodReadings(from: noon, [100, 150, 160])
         #expect(build([foodMeal(noon, 72)], readings: three).meals.map(\.rise) == [.noReadings])
+    }
+
+    @Test("a hole anywhere in the 2 hours is NO READINGS, not a small green number")
+    func sensorGap() {
+        let full = covered(noon, every: 5, peak: 103)
+        func rise(without hole: ClosedRange<Double>) -> [FoodDay.Rise] {
+            build([foodMeal(noon, 72)], readings: full.filter {
+                !hole.contains($0.timestamp.timeIntervalSince(noon) / 60)
+            }).meals.map(\.rise)
+        }
+        #expect(rise(without: 200 ... 201) == [.measured(3)])
+        // Right after four readings, in the middle, at the end, and no baseline.
+        #expect(rise(without: 20 ... 115) == [.noReadings])
+        #expect(rise(without: 30 ... 60) == [.noReadings])
+        #expect(rise(without: 100 ... 120) == [.noReadings])
+        #expect(rise(without: -15 ... -1) == [.noReadings])
+    }
+
+    @Test("meals within 2 hours of each other share their rise, also across midnight")
+    func sharedRise() {
+        let lunch = foodMeal(noon, 72), snack = foodMeal(noon.addingTimeInterval(7200), 20)
+        let dinner = foodMeal(berlinDate(2026, 8, 12, 19), 60)
+        #expect(build([lunch, snack, dinner]).meals.map(\.sharesRise) == [true, true, false])
+
+        let late = foodMeal(berlinDate(2026, 8, 12, 23), 10), next = foodMeal(berlinDate(2026, 8, 13, 0, 30), 10)
+        let day = build([late, next])
+        #expect(day.meals.map(\.sharesRise) == [true])
+        #expect(day.loggedCarbs == 10)
     }
 
     @Test("an open 2-hour window is in progress even with readings")
@@ -429,7 +467,7 @@ struct FoodDayTests {
     @Test("a 23:30 meal uses the readings after midnight")
     func lateMeal() {
         let late = berlinDate(2026, 8, 12, 23, 30)
-        let day = build([foodMeal(late, 30)], readings: foodReadings(from: late, [100, 100, 100, 100, 100, 100, 155]))
+        let day = build([foodMeal(late, 30)], readings: covered(late, every: 10, peak: 155))
         #expect(day.meals.map(\.rise) == [.measured(55)])
     }
 
@@ -463,6 +501,15 @@ struct FoodDayTests {
         let short = build(Array(earlier.dropLast()) + [unlogged, today])
         #expect(short.usualCarbs == nil)
         #expect(short.usualDays == 4)
+    }
+
+    @Test("a partly logged day counts for neither the usual nor the five days")
+    func usualSkipsPartlyLoggedDays() {
+        let full = (7 ... 11).map { foodMeal(berlinDate(2026, 8, $0, 13), 200) }
+        let partly = (3 ... 6).flatMap { [foodMeal(berlinDate(2026, 8, $0, 8), 10), foodMeal(berlinDate(2026, 8, $0, 13), nil)] }
+        #expect(build(partly + full).usualCarbs == 200)
+        #expect(build(partly + full).usualDays == 5)
+        #expect(build(partly + full.dropLast()).usualCarbs == nil)
     }
 }
 
