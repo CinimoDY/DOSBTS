@@ -87,10 +87,9 @@ private func appGroupSharingMiddleware(service: LazyService<AppGroupSharingServi
 
             service.value.addSensorGlucose(glucoseValues: [glucose])
 
-            // Widget expanded data: TIR, IOB, last meal, sparkline
+            // Widget expanded data: TIR, last meal, sparkline
             // Capture values from state on main thread, write on background
             let tir = state.glucoseStatistics?.tir
-            let iob = UserDefaults.shared.sharedIOB
             let todayMeal = state.mealEntryValues
                 .filter { Calendar.current.isDateInToday($0.timestamp) }
                 .max(by: { $0.timestamp < $1.timestamp })
@@ -99,13 +98,31 @@ private func appGroupSharingMiddleware(service: LazyService<AppGroupSharingServi
             DispatchQueue.global(qos: .utility).async {
                 service.value.setWidgetData(
                     tir: tir,
-                    iob: iob,
                     lastMeal: todayMeal,
                     glucoseValues: glucoseValues
                 )
             }
 
             service.value.writeAlarmProfileData(state: state)
+
+        case .addInsulinDelivery, .updateInsulinDelivery, .deleteInsulinDelivery, .restoreInsulinDelivery,
+             .setBolusInsulinPreset, .setBasalDIAMinutes:
+            // Cross-middleware: iobMiddleware reloads the doses on these actions and
+            // `.setIOBDeliveries` below shares them. Until then the old list may lack
+            // a dose, so the IOB is unknown, not old. It stays unknown if the reload fails.
+            UserDefaults.shared.sharedIOBDoses = nil
+            WidgetCenter.shared.reloadAllTimelines()
+
+        case .setIOBDeliveries(deliveries: let deliveries):
+            let doses = SharedIOBDoses(deliveries: deliveries, bolusInsulinPreset: state.bolusInsulinPreset, basalDIAMinutes: state.basalDIAMinutes)
+
+            // Also reloaded on every glucose reading, so skip unchanged doses.
+            guard doses != UserDefaults.shared.sharedIOBDoses else {
+                break
+            }
+
+            UserDefaults.shared.sharedIOBDoses = doses
+            WidgetCenter.shared.reloadAllTimelines()
 
         case .setDayAlarmHigh, .setDayAlarmLow,
              .setNightAlarmHigh, .setNightAlarmLow,
@@ -142,10 +159,11 @@ private class AppGroupSharingService {
 
     // MARK: Internal
 
+    /// Keeps the IOB doses: they do not depend on the sensor, and the app cannot
+    /// reload them after a launch in the background.
     func clearGlucoseValues() {
         UserDefaults.shared.sharedGlucose = nil
         UserDefaults.shared.sharedTIR = nil
-        UserDefaults.shared.sharedIOB = nil
         UserDefaults.shared.sharedLastMealDescription = nil
         UserDefaults.shared.sharedLastMealCarbs = nil
         UserDefaults.shared.sharedLastMealTimestamp = nil
@@ -191,12 +209,10 @@ private class AppGroupSharingService {
 
     func setWidgetData(
         tir: Double?,
-        iob: Double?,
         lastMeal: MealEntry?,
         glucoseValues: [SensorGlucose]
     ) {
         UserDefaults.shared.sharedTIR = tir
-        UserDefaults.shared.sharedIOB = iob
 
         // Last meal
         UserDefaults.shared.sharedLastMealDescription = lastMeal?.mealDescription

@@ -101,4 +101,52 @@ struct AppGroupMiddlewareDispatchTests {
             }
         }
     }
+
+    // MARK: IOB
+
+    private static let now = Date()
+    private static let dose = InsulinDelivery(starts: now.addingTimeInterval(-60 * 60), ends: now.addingTimeInterval(-60 * 60), units: 5, type: .mealBolus)
+
+    @Test("Loaded doses reach the widget with the Overview's IOB, and decay from there")
+    func sharesIOB() throws {
+        UserDefaults.shared.sharedIOBDoses = nil
+        var state = makeMockState()
+        state.bolusInsulinPreset = .ultraRapid
+        state.basalDIAMinutes = 1440
+        let basal = InsulinDelivery(starts: Self.dose.starts, ends: Self.dose.ends, units: 10, type: .basal)
+
+        dispatch(.setIOBDeliveries(deliveries: [Self.dose, basal]), state: state)
+
+        let shared = try #require(UserDefaults.shared.sharedIOBDoses)
+        let overview = computeIOB(deliveries: [Self.dose, basal], bolusModel: InsulinPreset.ultraRapid.model, basalModel: .basal(diaMinutes: 1440), at: Self.now)
+        #expect(shared.iob(at: Self.now) == overview.total)
+        #expect(shared.iob(at: Self.now.addingTimeInterval(30 * 60)) < overview.total)
+        #expect(shared.iob(at: Self.now.addingTimeInterval(48 * 60 * 60)) == 0)
+    }
+
+    @Test("A changed dose or insulin setting makes the shared IOB unknown until the reload")
+    func doseChangeClearsIOB() {
+        for action in [
+            DirectAction.addInsulinDelivery(insulinDeliveryValues: [Self.dose]),
+            .updateInsulinDelivery(insulinDelivery: Self.dose),
+            .deleteInsulinDelivery(insulinDelivery: Self.dose),
+            .restoreInsulinDelivery(insulinDelivery: Self.dose),
+            .setBolusInsulinPreset(preset: .ultraRapid),
+            .setBasalDIAMinutes(minutes: 720)
+        ] {
+            dispatch(.setIOBDeliveries(deliveries: []), state: makeMockState())
+            #expect(UserDefaults.shared.sharedIOBDoses != nil)
+
+            dispatch(action, state: makeMockState())
+            #expect(UserDefaults.shared.sharedIOBDoses == nil, "\(action) must not leave an IOB without it")
+        }
+    }
+
+    @Test("Losing the sensor or launching keeps the doses")
+    func sensorLossKeepsIOB() {
+        dispatch(.setIOBDeliveries(deliveries: [Self.dose]), state: makeMockState())
+        dispatch(.disconnectConnection, state: makeMockState())
+        dispatch(.startup, state: makeMockState())
+        #expect(UserDefaults.shared.sharedIOBDoses?.deliveries == [Self.dose])
+    }
 }

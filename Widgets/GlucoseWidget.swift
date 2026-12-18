@@ -78,7 +78,10 @@ struct GlucoseUpdateProvider: TimelineProvider {
         let now = Date()
         let reloadDate = now.addingTimeInterval(15 * 60)
 
-        var entries = [buildEntry(at: now)]
+        // IOB decays, so the widget gets an entry every 5 minutes. They reach past the
+        // reload because the system may delay it; the last one drops the IOB rather
+        // than leave an old value standing.
+        var dates = stride(from: 0, to: 120, by: 5).map { now.addingTimeInterval(Double($0) * 60) }
 
         let defaults = UserDefaults.shared
         if defaults.object(forKey: AppGroupAlarmProfileKeys.nightStartHour) != nil {
@@ -91,14 +94,17 @@ struct GlucoseUpdateProvider: TimelineProvider {
                 lookaheadSeconds: 15 * 60
             )
             if let boundary {
-                entries.append(buildEntry(at: boundary))
+                dates.append(boundary)
             }
         }
+
+        var entries = dates.sorted().map { buildEntry(at: $0) }
+        entries.append(buildEntry(at: now.addingTimeInterval(120 * 60), includesIOB: false))
 
         completion(Timeline(entries: entries, policy: .after(reloadDate)))
     }
 
-    private func buildEntry(at date: Date = Date()) -> GlucoseEntry {
+    private func buildEntry(at date: Date = Date(), includesIOB: Bool = true) -> GlucoseEntry {
         let defaults = UserDefaults.shared
         let resolved = WidgetAlarmProfileSnapshot.resolve(at: date)
         return GlucoseEntry(
@@ -109,7 +115,7 @@ struct GlucoseUpdateProvider: TimelineProvider {
             alarmHigh: resolved?.alarmHigh ?? defaults.alarmHigh,
             activeAlarmProfile: resolved?.profile ?? .day,
             tir: defaults.sharedTIR,
-            iob: defaults.sharedIOB,
+            iob: includesIOB ? defaults.sharedIOBDoses?.iob(at: date) : nil,
             lastMealDescription: defaults.sharedLastMealDescription,
             lastMealCarbs: defaults.sharedLastMealCarbs,
             lastMealTimestamp: defaults.sharedLastMealTimestamp,
@@ -169,7 +175,7 @@ struct GlucoseView: View {
 
     private var staleness: DataStaleness {
         guard let glucose = glucose else { return .veryStale }
-        return DataStaleness(since: glucose.timestamp)
+        return DataStaleness(since: glucose.timestamp, now: entry.date)
     }
 
     private var isAlarm: Bool {

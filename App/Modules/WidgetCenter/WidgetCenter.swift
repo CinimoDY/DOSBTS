@@ -127,7 +127,11 @@ private func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>
 
         case .setDayAlarmHigh, .setDayAlarmLow,
              .setNightAlarmHigh, .setNightAlarmLow,
-             .setNightScheduleStart, .setNightScheduleEnd:
+             .setNightScheduleStart, .setNightScheduleEnd,
+             .setIOBDeliveries:
+            // `.setIOBDeliveries`: appGroupSharingMiddleware runs first and has shared
+            // the new doses, so a logged or edited dose shows up right away.
+            //
             // Push the schedule + per-profile thresholds into the in-flight Live
             // Activity ContentState so users see settings changes without waiting
             // for the next sensor tick. Volume setters are intentionally excluded —
@@ -282,7 +286,7 @@ private class ActivityGlucoseService {
             connectionState: connectionState,
             glucose: glucose,
             glucoseUnit: glucoseUnit,
-            iob: UserDefaults.shared.sharedIOB,
+            iob: UserDefaults.shared.sharedIOBDoses?.iob(at: Date()),
             sparkline: UserDefaults.shared.sharedGlucoseSparkline,
             startDate: activityStart,
             restartDate: activityRestart,

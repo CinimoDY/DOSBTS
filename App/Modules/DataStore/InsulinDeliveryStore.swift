@@ -267,7 +267,8 @@ extension DataStore {
     func getIOBDeliveries(diaMinutes: Int, selectedDate: Date?) -> Future<[InsulinDelivery], DirectError> {
         return Future { promise in
             guard let dbQueue = self.dbQueue else {
-                promise(.success([]))
+                // Not an empty list: that would be shared with the widget as zero IOB.
+                promise(.failure(.withMessage("IOB deliveries: database unavailable")))
                 return
             }
 
