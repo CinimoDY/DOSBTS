@@ -24,6 +24,15 @@ private func scheduleRecheckNotification(after interval: TimeInterval) {
     )
 }
 
+/// The recheck verdict for a reading: recovered at/above `alarmLow`, else still low.
+private func recheckVerdict(glucose: Int, alarmLow: Int) -> AnyPublisher<DirectAction, DirectError> {
+    let isRecovered = glucose >= alarmLow
+    DirectLog.info("Treatment cycle: glucose \(glucose) \(isRecovered ? "recovered above" : "still below") low threshold \(alarmLow)")
+    return Just(isRecovered ? DirectAction.treatmentCycleRecovered(glucoseValue: glucose) : .treatmentCycleStillLow(glucoseValue: glucose))
+        .setFailureType(to: DirectError.self)
+        .eraseToAnyPublisher()
+}
+
 func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
     return { state, action, _ in
         switch action {
@@ -40,14 +49,12 @@ func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
                 countdownMinutes: state.hypoTreatmentWaitMinutes
             )
 
-            // Cancel any existing recheck notification before scheduling new one (chained cycle safety)
+            // Cancel any existing recheck notification; .startTreatmentCycle schedules the new one (chained cycle safety)
             DirectNotifications.shared.removeNotification(identifier: recheckNotificationIdentifier)
             // The "Trending Low" alert has been acted on (DMNC-1560).
             DirectNotifications.shared.removeNotification(identifier: predictiveLowNotificationIdentifier)
 
-            scheduleRecheckNotification(after: Double(state.hypoTreatmentWaitMinutes * 60))
-
-            DirectLog.info("Treatment cycle: logged treatment '\(favorite.mealDescription)', recheck in \(state.hypoTreatmentWaitMinutes) min")
+            DirectLog.info("Treatment cycle: logged treatment '\(favorite.mealDescription)'")
 
             // Cross-middleware: .addMealEntry also handled by mealEntryStoreMiddleware and favoriteFoodStoreMiddleware
             return Publishers.Merge3(
@@ -58,6 +65,29 @@ func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
                 Just(DirectAction.startTreatmentCycle)
                     .setFailureType(to: DirectError.self)
             ).eraseToAnyPublisher()
+
+        case .startTreatmentCycle:
+            guard let expiryDate = state.treatmentCycleCountdownExpiry else {
+                break
+            }
+
+            let now = Date()
+            let remaining = expiryDate.timeIntervalSince(now)
+            if remaining > 0 {
+                scheduleRecheckNotification(after: remaining)
+                DirectLog.info("Treatment cycle: recheck in \(Int(remaining)) seconds")
+                break
+            }
+
+            // Eaten longer ago than the wait: recheck straight away, but only on a
+            // fresh reading from after the wait. Otherwise the next .addSensorGlucose decides.
+            guard let latest = state.latestSensorGlucose,
+                  latest.timestamp >= expiryDate,
+                  GlucoseStaleness.of(readingTimestamp: latest.timestamp, now: now) == .fresh
+            else {
+                break
+            }
+            return recheckVerdict(glucose: latest.glucoseValue, alarmLow: state.alarmLow)
 
         // Cross-middleware: .addSensorGlucose is also handled by SensorConnector and GlucoseNotification middlewares
         case .addSensorGlucose(glucoseValues: let glucoseValues):
@@ -80,17 +110,7 @@ func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
                 break
             }
 
-            if glucose >= state.alarmLow {
-                DirectLog.info("Treatment cycle: glucose \(glucose) recovered above low threshold \(state.alarmLow)")
-                return Just(DirectAction.treatmentCycleRecovered(glucoseValue: glucose))
-                    .setFailureType(to: DirectError.self)
-                    .eraseToAnyPublisher()
-            } else {
-                DirectLog.info("Treatment cycle: glucose \(glucose) still below low threshold \(state.alarmLow)")
-                return Just(DirectAction.treatmentCycleStillLow(glucoseValue: glucose))
-                    .setFailureType(to: DirectError.self)
-                    .eraseToAnyPublisher()
-            }
+            return recheckVerdict(glucose: glucose, alarmLow: state.alarmLow)
 
         case .dismissTreatmentCycle:
             DirectNotifications.shared.removeNotification(identifier: recheckNotificationIdentifier)

@@ -250,6 +250,14 @@ private func promptCurrency(
     )
 }
 
+/// When the Rule-of-15 recheck is due: the wait counts from when the user ate
+/// (nil = just now). A future time counts as now, so the low-alarm mute that
+/// ends with it can only get shorter than a full wait from `now`. The result
+/// is already past when the food was eaten longer ago than the wait.
+func treatmentRecheckExpiry(eatenAt: Date?, now: Date, waitMinutes: Int) -> Date {
+    min(eatenAt ?? now, now).addingTimeInterval(Double(waitMinutes * 60))
+}
+
 extension DirectState {
     /// When the running treatment countdown ends, nil if none is running.
     /// Undoing a later treatment goes back to this one (DMNC-1565).

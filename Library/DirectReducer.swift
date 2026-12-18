@@ -432,7 +432,12 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .startTreatmentCycle:
         state.treatmentCycleActive = true
         state.recheckDispatched = false
-        state.treatmentCycleCountdownExpiry = Date().addingTimeInterval(Double(state.hypoTreatmentWaitMinutes * 60))
+        // treatmentLoggedAt was set by .logHypoTreatment: the time the user ate.
+        state.treatmentCycleCountdownExpiry = treatmentRecheckExpiry(
+            eatenAt: state.treatmentLoggedAt,
+            now: Date(),
+            waitMinutes: state.hypoTreatmentWaitMinutes
+        )
         state.treatmentCycleSnoozeUntil = state.treatmentCycleCountdownExpiry
 
     case .resumeTreatmentCycle(loggedAt: let loggedAt, expiry: let expiry):
