@@ -874,11 +874,11 @@ struct UnifiedFoodEntryView: View {
     /// and starts the countdown. 1-tap only; never count mode or staging.
     /// The stored entry carries the toast entry's id, so UNDO deletes exactly
     /// that one. UNDO also ends the cycle this log started (DMNC-1565), or puts
-    /// an earlier treatment's still-running countdown back.
+    /// an earlier treatment that still needs its recheck back.
     private func logHypoTreatment(_ favorite: FavoriteFood) {
         let loggedAt = Date()
         let shown = favorite.toMealEntry(timestamp: treatmentTakenAt ?? loggedAt)
-        let earlierExpiry = store.state.runningTreatmentExpiry(at: loggedAt)
+        let earlierExpiry = store.state.pendingRecheckExpiry
         let earlierLoggedAt = store.state.treatmentLoggedAt
         exitCountMode()
         store.dispatch(.logHypoTreatment(

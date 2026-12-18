@@ -208,19 +208,22 @@ struct TreatmentCycleTests {
         #expect(TreatmentModalView.takenAt(picked: staleDate, now: now) == now.addingTimeInterval(-9 * 60))
     }
 
-    @Test("a countdown counts as running only while a cycle is active and not expired (DMNC-1565)")
-    func runningCountdown() {
+    @Test("UNDO of a later treatment keeps an earlier one until its recheck has a verdict (DMNC-1565)")
+    func pendingRecheck() {
         var state: DirectState = makeState()
-        let now = Date()
-        #expect(state.runningTreatmentExpiry(at: now) == nil)
+        #expect(state.pendingRecheckExpiry == nil)
 
         reduce(&state, .startTreatmentCycle)
-        #expect(state.runningTreatmentExpiry(at: now) == state.treatmentCycleCountdownExpiry)
+        #expect(state.pendingRecheckExpiry == state.treatmentCycleCountdownExpiry)
 
-        // Still low at the recheck: the countdown is over, so undoing the next
-        // treatment must end the cycle instead of muting the low alarm.
-        state.treatmentCycleCountdownExpiry = now.addingTimeInterval(-1)
-        #expect(state.runningTreatmentExpiry(at: now) == nil)
+        // The wait is over but no reading has been judged yet.
+        let past = Date().addingTimeInterval(-60)
+        state.treatmentCycleCountdownExpiry = past
+        #expect(state.pendingRecheckExpiry == past)
+
+        // Still low at the recheck: undoing the next treatment ends the cycle.
+        reduce(&state, .treatmentCycleStillLow(glucoseValue: 60))
+        #expect(state.pendingRecheckExpiry == nil)
     }
 
     @Test("undoing a second treatment puts the first countdown and alarm mute back")
@@ -295,7 +298,6 @@ struct TreatmentCycleTests {
         let expiry = try #require(state.treatmentCycleCountdownExpiry)
         #expect(abs(expiry.timeIntervalSinceNow - remainingMinutes * 60) < 5)
         #expect(state.treatmentCycleSnoozeUntil == expiry)
-        #expect((state.runningTreatmentExpiry(at: Date()) != nil) == (remainingMinutes > 0))
     }
 
     @Test("eaten longer ago than the wait: a fresh reading is judged once the sheets are closed, not while logging")
@@ -395,7 +397,7 @@ struct TreatmentCycleTests {
         var state: DirectState = makeState()
         state.hypoTreatmentWaitMinutes = 15
         logTreatment(&state, eatenAt: Date().addingTimeInterval(-8 * 60))
-        let firstExpiry = try #require(state.runningTreatmentExpiry(at: Date()))
+        let firstExpiry = try #require(state.pendingRecheckExpiry)
         let firstLoggedAt = state.treatmentLoggedAt
 
         // Eaten 10 minutes before the first one.
