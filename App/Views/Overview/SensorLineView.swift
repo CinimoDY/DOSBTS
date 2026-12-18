@@ -18,17 +18,8 @@ struct SensorLineView: View {
         // fits. minimumScaleFactor is a final safety net so magnitude is never
         // dropped.
         //
-        // The label is deliberately NOT centered on the row's true midpoint
-        // while a chip is showing — only its own remaining space is centered
-        // (frame(maxWidth: .infinity) below claims everything left after the
-        // chip, then centers the label within that). Centering on the true
-        // midpoint would mean reserving the chip's width on the leading side
-        // too (nothing is there to avoid, but the reservation would still cost
-        // the space) — doubling the cost from ~1x the chip's width to ~2x, and
-        // on SE-class widths that's enough to force the days/hours into
-        // mid-truncation with a chip revealed, which is exactly what this
-        // layout exists to prevent. A few points of off-center is the traded
-        // cost for keeping the full label legible.
+        // The label starts at the header's left edge, like every other line in it,
+        // and the chip takes the right edge.
         //
         // There's no separate "does a chip need space" flag to keep in sync
         // with `trailingContent`'s own switch: it's placed directly in the
@@ -40,7 +31,7 @@ struct SensorLineView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, DOSSpacing.xs)
             trailingContent
         }

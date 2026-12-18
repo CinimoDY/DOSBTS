@@ -17,138 +17,39 @@ struct GlucoseView: View {
     @State private var showingConnectDialog = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let latestGlucose = store.state.latestSensorGlucose {
-                HStack(alignment: .lastTextBaseline, spacing: 12) {
-                    if latestGlucose.type != .high {
-                        Text(verbatim: latestGlucose.glucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit))
-                            .font(DOSTypography.glucoseHero)
-                            .foregroundStyle(getGlucoseColor(glucose: latestGlucose))
-                            .dosGlowLarge(color: getGlucoseColor(glucose: latestGlucose))
-                            .opacity(isDangerouslyLow ? (lowPulse ? 0.4 : 1.0) : 1.0)
-                            .animation(isDangerouslyLow ? AnimationTokens.pulse : .default,
-                                value: lowPulse
-                            )
-                            .onAppear { lowPulse = true }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: latestGlucose.trend.description)
-                                .foregroundStyle(getGlucoseColor(glucose: latestGlucose))
-                                .font(DOSTypography.mono(size: 36, weight: .bold))
-
-                            if let minuteChange = latestGlucose.minuteChange?.asMinuteChange(glucoseUnit: store.state.glucoseUnit) {
-                                Text(verbatim: minuteChange)
-                                    .font(DOSTypography.caption)
-                            } else {
-                                Text(verbatim: "?")
-                                    .font(DOSTypography.caption)
-                            }
-                        }
-                    } else {
-                        Text("HIGH")
-                            .font(DOSTypography.glucoseHero)
-                            .foregroundStyle(AmberTheme.cgaRed)
-                            .dosGlowLarge(color: AmberTheme.cgaRed)
-                    }
-                }
-
-                if let staleLabel = staleness.minutesAgoLabel {
-                    HStack(spacing: DOSSpacing.xs) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                        Text(verbatim: staleLabel)
-                    }
-                    .font(DOSTypography.caption)
-                    .foregroundStyle(AmberTheme.stalenessColor(staleness))
-                    .padding(.top, 2)
-                }
-
-                if let warning = warning {
-                    Text(verbatim: warning)
-                        .font(DOSTypography.bodySmall)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 3)
-                        .background(AmberTheme.cgaRed)
-                        .foregroundStyle(AmberTheme.dosBlack)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            DirectNotifications.shared.hapticFeedback()
-                            showingConnectDialog = true
-                        }
-                        .accessibilityLabel("\(warning), tap to reconnect")
-                        .accessibilityHint("Opens reconnect options")
+        // Everything in the header hangs off the same two edges: readings and
+        // status lines from the left, insulin on board and buttons from the right.
+        VStack(alignment: .leading, spacing: DOSSpacing.xs) {
+            HStack(alignment: .lastTextBaseline, spacing: DOSSpacing.sm) {
+                if let latestGlucose = store.state.latestSensorGlucose {
+                    reading(latestGlucose)
                 } else {
-                    Text(verbatim: store.state.glucoseUnit.localizedDescription)
-                        .font(DOSTypography.caption)
-                        .opacity(0.5)
+                    Text("No Data")
+                        .font(DOSTypography.mono(size: 42, weight: .bold))
+                        .foregroundStyle(AmberTheme.cgaRed)
                 }
 
-                if iobResult.total > 0 {
-                    iobLabel
-                }
-
-            } else {
-                Text("No Data")
-                    .font(DOSTypography.mono(size: 42, weight: .bold))
-                    .foregroundStyle(AmberTheme.cgaRed)
-
-                Text(verbatim: "---")
-                    .font(DOSTypography.caption)
-                    .opacity(0.5)
+                Spacer(minLength: 0)
 
                 if iobResult.total > 0 {
                     iobLabel
                 }
             }
 
-            // Active-state row: only renders when screen-lock prevention is on
-            // OR an alarm snooze is active. Each control carries a text label so
-            // its purpose is obvious; entry paths live elsewhere (Settings →
-            // Additional settings for screen lock; alarm notification "Snooze"
-            // action for snoozes).
-            if store.state.preventScreenLock || store.state.alarmSnoozeUntil != nil {
-                // Left-aligned (user request): the snooze/screen-lock status
-                // reads as a meta line under the hero, not a centered badge.
-                HStack {
-                    if store.state.preventScreenLock {
-                        Button(action: {
-                            DirectNotifications.shared.hapticFeedback()
-                            store.dispatch(.setPreventScreenLock(enabled: false))
-                        }, label: {
-                            Image(systemName: "lock.slash")
-                            Text("Screen lock off")
-                        })
-                    }
+            if store.state.latestSensorGlucose != nil {
+                statusLine
+            }
 
-                    if let alarmSnoozeUntil = store.state.alarmSnoozeUntil {
-                        Button(action: {
-                            DirectNotifications.shared.hapticFeedback()
-                            store.dispatch(.setAlarmSnoozeUntil(untilDate: nil))
-                        }, label: {
-                            Image(systemName: "delete.forward")
-                        }).padding(.trailing, 5)
+            if store.state.preventScreenLock {
+                screenLockRow
+            }
 
-                        Button(action: {
-                            // Tap the snooze label to extend by 30 minutes.
-                            let date = alarmSnoozeUntil.toRounded(on: 1, .minute)
-                            let nextDate = Calendar.current.date(byAdding: .minute, value: 30, to: date)
-
-                            DirectNotifications.shared.hapticFeedback()
-                            store.dispatch(.setAlarmSnoozeUntil(untilDate: nextDate))
-                        }, label: {
-                            Image(systemName: "speaker.slash")
-                            Text("Snoozed until \(alarmSnoozeUntil.toLocalTime())")
-                        })
-                    }
-
-                    Spacer()
-                }
-                .font(DOSTypography.caption)
-                .padding(.top, DOSSpacing.xs)
-                .padding(.horizontal, DOSSpacing.md)
-                .disabled(store.state.latestSensorGlucose == nil)
-                .buttonStyle(.plain)
+            if let alarmSnoozeUntil = store.state.alarmSnoozeUntil {
+                snoozeRow(until: alarmSnoozeUntil)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, DOSSpacing.md)
         .onChange(of: store.state.iobDeliveries) { refreshIOB() }
         .onChange(of: store.state.latestSensorGlucose?.timestamp) { refreshIOB() }
         .onChange(of: store.state.bolusInsulinPreset) { refreshIOB() }
@@ -200,40 +101,144 @@ struct GlucoseView: View {
     }
 
     @ViewBuilder
+    private func reading(_ latestGlucose: SensorGlucose) -> some View {
+        let color = getGlucoseColor(glucose: latestGlucose)
+
+        if latestGlucose.type != .high {
+            Text(verbatim: latestGlucose.glucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit))
+                .font(DOSTypography.glucoseHero)
+                .foregroundStyle(color)
+                .dosGlowLarge(color: color)
+                .opacity(isDangerouslyLow ? (lowPulse ? 0.4 : 1.0) : 1.0)
+                .animation(isDangerouslyLow ? AnimationTokens.pulse : .default, value: lowPulse)
+                .onAppear { lowPulse = true }
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: latestGlucose.trend.description)
+                    .foregroundStyle(color)
+                    .font(DOSTypography.mono(size: 26, weight: .bold))
+                Text(verbatim: latestGlucose.minuteChange?.asMinuteChange(glucoseUnit: store.state.glucoseUnit) ?? "?")
+                    .font(DOSTypography.caption)
+                Text(verbatim: store.state.glucoseUnit.localizedDescription)
+                    .font(DOSTypography.caption)
+                    .foregroundStyle(AmberTheme.amberSoft)
+            }
+            .fixedSize()
+        } else {
+            Text("HIGH")
+                .font(DOSTypography.glucoseHero)
+                .foregroundStyle(AmberTheme.cgaRed)
+                .dosGlowLarge(color: AmberTheme.cgaRed)
+        }
+    }
+
+    /// Reading age and connection problem. Absent while both are fine.
+    @ViewBuilder
+    private var statusLine: some View {
+        if staleness.minutesAgoLabel != nil || warning != nil {
+            HStack(spacing: DOSSpacing.sm) {
+                if let staleLabel = staleness.minutesAgoLabel {
+                    HStack(spacing: DOSSpacing.xs) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                        Text(verbatim: staleLabel)
+                    }
+                    .font(DOSTypography.caption)
+                    .foregroundStyle(AmberTheme.stalenessColor(staleness))
+                }
+
+                if let warning {
+                    Text(verbatim: warning)
+                        .font(DOSTypography.bodySmall)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(AmberTheme.cgaRed)
+                        .foregroundStyle(AmberTheme.dosBlack)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            DirectNotifications.shared.hapticFeedback()
+                            showingConnectDialog = true
+                        }
+                        .accessibilityLabel("\(warning), tap to reconnect")
+                        .accessibilityHint("Opens reconnect options")
+                }
+            }
+        }
+    }
+
+    private var screenLockRow: some View {
+        controlRow(icon: "lock.slash", text: "Screen lock off") {
+            controlButton("TURN ON", accessibilityLabel: "Turn screen lock back on") {
+                store.dispatch(.setPreventScreenLock(enabled: false))
+            }
+        }
+    }
+
+    private func snoozeRow(until alarmSnoozeUntil: Date) -> some View {
+        controlRow(icon: "speaker.slash", text: "Snoozed until \(alarmSnoozeUntil.toLocalTime())") {
+            controlButton("+30 MIN", accessibilityLabel: "Snooze 30 minutes longer") {
+                let date = alarmSnoozeUntil.toRounded(on: 1, .minute)
+                store.dispatch(.setAlarmSnoozeUntil(untilDate: Calendar.current.date(byAdding: .minute, value: 30, to: date)))
+            }
+            controlButton("END", accessibilityLabel: "End snooze") {
+                store.dispatch(.setAlarmSnoozeUntil(untilDate: nil))
+            }
+        }
+    }
+
+    private func controlRow(icon: String, text: String, @ViewBuilder buttons: () -> some View) -> some View {
+        HStack(spacing: DOSSpacing.sm) {
+            Image(systemName: icon)
+            Text(text)
+            Spacer(minLength: 0)
+            buttons()
+        }
+        .font(DOSTypography.caption)
+        .disabled(store.state.latestSensorGlucose == nil)
+    }
+
+    private func controlButton(_ title: String, accessibilityLabel: String, action: @escaping () -> Void) -> some View {
+        Button {
+            DirectNotifications.shared.hapticFeedback()
+            action()
+        } label: {
+            Text(title)
+                .padding(.horizontal, DOSSpacing.xs)
+                .frame(minHeight: 28)
+                .overlay(Rectangle().stroke(AmberTheme.amberDark, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+    }
+
     private var iobLabel: some View {
-        HStack(alignment: .firstTextBaseline, spacing: DOSSpacing.xxs) {
+        VStack(alignment: .trailing, spacing: 2) {
             Text("IOB")
                 .font(DOSTypography.label)
                 .tracking(0.6)
                 .foregroundStyle(AmberTheme.amber)
 
             if store.state.showSplitIOB && (iobResult.mealSnackIOB > 0 || iobResult.correctionBasalIOB > 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(formatIOB(iobResult.mealSnackIOB))
-                        .font(DOSTypography.mono(size: 14, weight: .semibold))
-                        .foregroundStyle(AmberTheme.iobBolus)
-                    Text("BOLUS")
-                        .font(DOSTypography.mono(size: 9, weight: .medium))
-                        .tracking(0.4)
-                        .foregroundStyle(AmberTheme.iobBolus.opacity(0.7))
-                }
-                Text("·")
-                    .font(DOSTypography.mono(size: 11))
-                    .foregroundStyle(AmberTheme.borderStrong) // style-guard: decorative-text — IOB split separator, not information
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(formatIOB(iobResult.correctionBasalIOB))
-                        .font(DOSTypography.mono(size: 14, weight: .semibold))
-                        .foregroundStyle(AmberTheme.iobBasal)
-                    Text("BASAL")
-                        .font(DOSTypography.mono(size: 9, weight: .medium))
-                        .tracking(0.4)
-                        .foregroundStyle(AmberTheme.iobBasal.opacity(0.7))
-                }
+                iobValue(iobResult.mealSnackIOB, name: "BOLUS", color: AmberTheme.iobBolus)
+                iobValue(iobResult.correctionBasalIOB, name: "BASAL", color: AmberTheme.iobBasal)
             } else {
-                Text(formatIOB(iobResult.total))
-                    .font(DOSTypography.mono(size: 14, weight: .semibold))
-                    .foregroundStyle(AmberTheme.iobBolus)
+                iobValue(iobResult.total, name: nil, color: AmberTheme.iobBolus)
             }
+        }
+        .fixedSize()
+    }
+
+    private func iobValue(_ value: Double, name: String?, color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DOSSpacing.xxs) {
+            if let name {
+                Text(name)
+                    .font(DOSTypography.mono(size: 9, weight: .medium))
+                    .tracking(0.4)
+                    .foregroundStyle(color.opacity(0.7))
+            }
+            Text(formatIOB(value))
+                .font(DOSTypography.mono(size: 14, weight: .semibold))
+                .foregroundStyle(color)
         }
     }
 

@@ -57,7 +57,8 @@ struct ChartView: View {
                             if let selectedDate = store.state.selectedDate {
                                 Text(verbatim: selectedDate.toLocalDate())
                             } else {
-                                Text("\(DirectConfig.lastChartHours.description) hours")
+                                // The zoom, not the 24 loaded hours you can scroll through.
+                                Text("\(store.state.chartZoomLevel.description) hours")
                             }
                         }
                         .monospacedDigit()
@@ -80,27 +81,23 @@ struct ChartView: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal, DOSSpacing.sm)
 
-                    HStack {
-                        Spacer()
-                        if store.state.showHeartRateOverlay && !store.state.heartRateSeries.isEmpty {
-                            HStack(spacing: 3) {
-                                Canvas { context, size in
-                                    var path = Path()
-                                    path.move(to: CGPoint(x: 0, y: size.height / 2))
-                                    path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
-                                    context.stroke(path, with: .color(AmberTheme.cgaMagenta.opacity(0.4)),
-                                                   style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                                }
-                                .frame(width: 16, height: 8)
-                                Text("HR")
-                                    .font(DOSTypography.mono(size: 9, weight: .medium))
-                                    .foregroundStyle(AmberTheme.cgaMagenta.opacity(0.5))
+                    // The unit is in the header, next to the reading.
+                    if store.state.showHeartRateOverlay && !store.state.heartRateSeries.isEmpty {
+                        HStack(spacing: 3) {
+                            Spacer()
+                            Canvas { context, size in
+                                var path = Path()
+                                path.move(to: CGPoint(x: 0, y: size.height / 2))
+                                path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                                context.stroke(path, with: .color(AmberTheme.cgaMagenta.opacity(0.4)),
+                                               style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                             }
-                            .padding(.trailing, 4)
+                            .frame(width: 16, height: 8)
+                            Text("HR")
+                                .font(DOSTypography.mono(size: 9, weight: .medium))
+                                .foregroundStyle(AmberTheme.cgaMagenta.opacity(0.5))
                         }
-                        Text(store.state.glucoseUnit.localizedDescription)
-                            .font(DOSTypography.mono(size: 9, weight: .medium))
-                            .foregroundStyle(AmberTheme.amberSoft)
+                        .padding(.trailing, 4)
                     }
 
                     GeometryReader { chartAreaGeo in
