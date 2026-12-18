@@ -17,6 +17,7 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ### Changed
 
+- Smaller app: seven alarm sounds take up less space, with the same length and loudness.
 - The recheck countdown after a low now starts when you ate, not when you logged it. If that was longer ago than your recheck time, the app rechecks right away and does not mute the low alarm.
 - The icons above the chart now show insulin and exercise only. Meals moved to the bars. — DMNC-1783
 - **Tidier top of the Overview.** Everything lines up on the same two edges: glucose, warnings and sensor status on the left, insulin on board and buttons on the right. The unit sits next to the reading instead of floating above the chart, and the snooze line has clear +30 MIN and END buttons.
@@ -24,6 +25,9 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ### Fixed
 
+- Insulin on board on the chart is now complete for today and for past days, including insulin given before the chart starts. Before, it was missing or too low. The current IOB figure was not affected.
+- Today's insulin curve now keeps growing as new readings arrive.
+- The FAQ links in Settings now open the DOSBTS FAQ, which is rewritten for the current screens.
 - The AI insight in the Digest now uses your glucose unit. With mmol/L selected it was written in mg/dL. Older insights change when you tap REFRESH.
 - Low treatments logged from a notification are now always kept for the Hypo Recap.
 - The label above the chart now follows the 3h, 6h, 12h and 24h buttons. It always said 24 hours.
