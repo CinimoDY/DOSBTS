@@ -174,6 +174,10 @@ protocol DirectState {
     /// interval is not this one is stale and is dropped. Transient.
     var labWindowRequest: DateInterval? { get set }
 
+    // MARK: Hypo Recap
+    /// Transient, loaded on demand when the Hypo Recap opens. nil = loading.
+    var hypoLows: [HypoLow]? { get set }
+
     // MARK: Ratio Lab
     /// Transient — loaded on demand when Ratio Lab screen opens. Not persisted.
     var ratioEvidence: RatioEvidence? { get set }

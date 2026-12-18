@@ -608,6 +608,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         }
         state.labWindow = snapshot
 
+    // MARK: Hypo Recap
+    case .setHypoLows(lows: let lows):
+        state.hypoLows = lows
+
     // MARK: Ratio Lab
     case .setRatioEvidence(evidence: let evidence):
         state.ratioEvidence = evidence

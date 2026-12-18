@@ -364,6 +364,9 @@ struct AppState: DirectState {
     var labWindow: LabWindowSnapshot? // transient — loaded on demand, not persisted
     var labWindowRequest: DateInterval? // transient — the in-flight window request
 
+    // MARK: Hypo Recap
+    var hypoLows: [HypoLow]? // transient — loaded on demand, not persisted
+
     // MARK: Ratio Lab
     var ratioEvidence: RatioEvidence? // transient — loaded on demand, not persisted
     var confirmedICR: Double? { didSet { defaults.confirmedICR = confirmedICR } }

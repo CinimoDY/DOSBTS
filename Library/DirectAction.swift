@@ -265,6 +265,10 @@ enum DirectAction {
     case loadLabWindow(interval: DateInterval, streams: Set<LabStream>)
     case setLabWindow(snapshot: LabWindowSnapshot?)
 
+    // MARK: Hypo Recap
+    case loadHypoLows
+    case setHypoLows(lows: [HypoLow])
+
     // MARK: Ratio Lab
     case loadRatioEvidence
     case setRatioEvidence(evidence: RatioEvidence?)

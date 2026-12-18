@@ -37,6 +37,13 @@ struct ListsView: View {
                         Label("Food Impact", systemImage: "chart.bar.doc.horizontal")
                             .font(DOSTypography.body)
                     }
+
+                    NavigationLink {
+                        HypoRecapView()
+                    } label: {
+                        Label("Hypo Recap", systemImage: "cross.case")
+                            .font(DOSTypography.body)
+                    }
                 }
 
                 if DirectConfig.showInsulinInput, store.state.showInsulinInput {
