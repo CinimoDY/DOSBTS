@@ -148,6 +148,7 @@ struct ContentView: View {
                 // during launch). What's New is checked first so its alarm
                 // predicate sees the treatment flags before
                 // presentTreatmentSheetIfNeeded clears showTreatmentPrompt (R7).
+                store.dispatch(.recheckOverdueTreatment)
                 presentWhatsNewIfNeeded()
                 presentTreatmentSheetIfNeeded()
             }

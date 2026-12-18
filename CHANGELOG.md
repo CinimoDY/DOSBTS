@@ -31,6 +31,7 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 - The AI insight in the Digest now uses your glucose unit. With mmol/L selected it was written in mg/dL. Older insights change when you tap REFRESH.
 - Low treatments logged from a notification are now always kept for the Hypo Recap.
 - A delayed glucose reading from before the countdown ended no longer decides the recheck.
+- The early warning for a coming low works again after a recovery while the phone is locked. Before, it stayed off until you opened the Overview.
 - The label above the chart now follows the 3h, 6h, 12h and 24h buttons. It always said 24 hours.
 
 ## [Build 142] — 2026-12-18

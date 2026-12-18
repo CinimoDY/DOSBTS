@@ -44,6 +44,14 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.latestSensorGlucose = glucoseValues.last
         state.connectionError = nil
         state.connectionErrorTimestamp = nil
+        // If the clock was set back, the mute must still end within one wait from now.
+        if state.treatmentCycleActive, let expiry = state.treatmentCycleCountdownExpiry {
+            let latestExpiry = treatmentRecheckExpiry(eatenAt: nil, now: Date(), waitMinutes: state.hypoTreatmentWaitMinutes)
+            if expiry > latestExpiry {
+                state.treatmentCycleCountdownExpiry = latestExpiry
+                state.treatmentCycleSnoozeUntil = latestExpiry
+            }
+        }
         
     case .addSensorError(errorValues: let errorValues):
         state.latestSensorError = errorValues.last

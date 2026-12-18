@@ -116,8 +116,19 @@ func treatmentCycleMiddleware(notifications: RecheckNotifications = .live) -> Mi
 
         // Cross-middleware: .addSensorGlucose is also handled by SensorConnector and GlucoseNotification middlewares
         case .addSensorGlucose(glucoseValues: let glucoseValues):
-            guard state.treatmentCycleActive, !state.recheckDispatched else {
+            guard state.treatmentCycleActive else {
                 break
+            }
+
+            // Already judged, and back up: the cycle is over. The banner ends it too, but
+            // only while it is on screen, and an open cycle keeps the predictive low alarm off.
+            if state.recheckDispatched {
+                guard let latest = glucoseValues.last, latest.glucoseValue >= state.alarmLow else {
+                    break
+                }
+                return Just(DirectAction.endTreatmentCycle)
+                    .setFailureType(to: DirectError.self)
+                    .eraseToAnyPublisher()
             }
 
             guard let expiryDate = state.treatmentCycleCountdownExpiry else {
@@ -148,8 +159,15 @@ func treatmentCycleMiddleware(notifications: RecheckNotifications = .live) -> Mi
             notifications.schedule(remaining > 0 ? remaining : overdueRecheckDelay)
             DirectLog.info("Treatment cycle: later treatment undone, earlier countdown resumed")
 
-        case .treatmentCycleRecovered, .treatmentCycleStillLow:
+        case .treatmentCycleRecovered:
             notifications.cancelPending()
+
+        case .treatmentCycleStillLow:
+            // In the background the recheck sheet can't be seen and the low alarm may be
+            // snoozed, so the notification has to stay.
+            if state.appState == .active {
+                notifications.cancelPending()
+            }
 
         case .endTreatmentCycle:
             DirectNotifications.shared.removeNotification(identifier: recheckNotificationIdentifier)
