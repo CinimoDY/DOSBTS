@@ -228,7 +228,7 @@ private class ActivityGlucoseService {
 
                 activity = try Activity<SensorGlucoseActivityAttributes>.request(
                     attributes: activityAttributes,
-                    content: ActivityContent(state: initialContentState, staleDate: nil),
+                    content: initialContentState.activityContent,
                     pushType: nil
                 )
             } catch {
@@ -249,7 +249,7 @@ private class ActivityGlucoseService {
 
         Task {
             let updatedStatus = getStatus(alarmLow: alarmLow, alarmHigh: alarmHigh, sensorState: sensorState, connectionState: connectionState, glucose: glucose, glucoseUnit: glucoseUnit, profile: profile)
-            await activity.update(ActivityContent(state: updatedStatus, staleDate: nil))
+            await activity.update(updatedStatus.activityContent)
         }
     }
 

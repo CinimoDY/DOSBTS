@@ -41,3 +41,11 @@ struct SensorGlucoseActivityAttributes: ActivityAttributes {
         var nightAlarmLow: Int?
     }
 }
+
+extension SensorGlucoseActivityAttributes.ContentState {
+    /// Goes stale with the reading, so an old value stops looking current even when
+    /// the app never gets to send another update.
+    var activityContent: ActivityContent<Self> {
+        ActivityContent(state: self, staleDate: glucose.map { GlucoseStaleness.staleDate(readingTimestamp: $0.timestamp) })
+    }
+}

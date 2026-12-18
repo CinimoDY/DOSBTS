@@ -12,47 +12,63 @@ import WidgetKit
 struct GlucoseActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SensorGlucoseActivityAttributes.self) { context in
-            GlucoseActivityView(context: context.state)
+            GlucoseActivityView(context: context.state, isStale: context.isStale)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.center) {
-                    DynamicIslandCenterView(context: context.state)
+                    DynamicIslandCenterView(context: context.state, isStale: context.isStale)
                 }
             } compactLeading: {
                 if let latestGlucose = context.state.glucose,
                    let glucoseUnit = context.state.glucoseUnit,
                    let connectionState = context.state.connectionState
                 {
+                    let staleness = GlucoseStaleness.ofLiveActivity(readingTimestamp: latestGlucose.timestamp, isStale: context.isStale)
+
                     Text(latestGlucose.glucoseValue.asGlucose(glucoseUnit: glucoseUnit))
                         .font(WidgetFonts.mono(size: 16, weight: .bold))
-                        .foregroundStyle(AmberTheme.amber)
+                        .foregroundStyle(AmberTheme.stalenessColor(staleness))
                         .strikethrough(connectionState != .connected, color: AmberTheme.cgaRed)
                         .padding(.leading, 7.5)
                 }
             } compactTrailing: {
                 if let latestGlucose = context.state.glucose {
-                    HStack(spacing: 4) {
-                        Text(latestGlucose.trend.description)
-                            .font(WidgetFonts.mono(size: 14, weight: .bold))
-                            .foregroundStyle(AmberTheme.amber)
+                    let staleness = GlucoseStaleness.ofLiveActivity(readingTimestamp: latestGlucose.timestamp, isStale: context.isStale)
 
-                        if let iob = context.state.iob {
-                            Text(String(format: "%.1f", iob))
-                                .font(WidgetFonts.mono(size: 11, weight: .regular))
-                                .foregroundStyle(AmberTheme.cgaCyan)
+                    if staleness != .fresh {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(WidgetFonts.mono(size: 14, weight: .bold))
+                            .foregroundStyle(AmberTheme.stalenessColor(staleness))
+                            .accessibilityLabel("Old reading")
+                            .padding(.trailing, 7.5)
+                    } else {
+                        HStack(spacing: 4) {
+                            Text(latestGlucose.trend.description)
+                                .font(WidgetFonts.mono(size: 14, weight: .bold))
+                                .foregroundStyle(AmberTheme.amber)
+
+                            if let iob = context.state.iob {
+                                Text(String(format: "%.1f", iob))
+                                    .font(WidgetFonts.mono(size: 11, weight: .regular))
+                                    .foregroundStyle(AmberTheme.cgaCyan)
+                            }
                         }
+                        .padding(.trailing, 7.5)
                     }
-                    .padding(.trailing, 7.5)
                 }
             } minimal: {
                 if let latestGlucose = context.state.glucose,
                    let glucoseUnit = context.state.glucoseUnit,
                    let connectionState = context.state.connectionState
                 {
-                    Text(latestGlucose.glucoseValue.asGlucose(glucoseUnit: glucoseUnit))
+                    let staleness = GlucoseStaleness.ofLiveActivity(readingTimestamp: latestGlucose.timestamp, isStale: context.isStale)
+                    let value = latestGlucose.glucoseValue.asGlucose(glucoseUnit: glucoseUnit)
+
+                    Text(value)
                         .font(WidgetFonts.mono(size: 17, weight: .bold))
-                        .foregroundStyle(AmberTheme.amber)
+                        .foregroundStyle(AmberTheme.stalenessColor(staleness))
                         .strikethrough(connectionState != .connected, color: AmberTheme.cgaRed)
+                        .accessibilityLabel(staleness == .fresh ? value : "\(value), old reading")
                 }
             }
         }
@@ -63,9 +79,19 @@ struct GlucoseActivityWidget: Widget {
 
 protocol GlucoseStatusContext {
     var context: SensorGlucoseActivityAttributes.GlucoseStatus { get }
+    var isStale: Bool { get }
 }
 
 extension GlucoseStatusContext {
+    var staleness: GlucoseStaleness {
+        guard let glucose = context.glucose else { return .fresh }
+        return .ofLiveActivity(readingTimestamp: glucose.timestamp, isStale: isStale)
+    }
+
+    var glucoseOpacity: Double {
+        staleness == .fresh ? 1 : DataStaleness.stale.glucoseOpacity
+    }
+
     var warning: String? {
         if let sensorState = context.sensorState, sensorState != .ready {
             return sensorState.localizedDescription
@@ -122,10 +148,31 @@ extension GlucoseStatusContext {
     }
 }
 
+// MARK: - StaleReadingLabel
+
+/// The hero's stale warning. The age counts up on its own, because nothing redraws
+/// a Live Activity again once it has gone stale.
+struct StaleReadingLabel: View {
+    let timestamp: Date
+    let staleness: GlucoseStaleness
+
+    var body: some View {
+        HStack(spacing: DOSSpacing.xxs) {
+            Image(systemName: "exclamationmark.triangle.fill")
+            Text("\(Text(timestamp, style: .relative)) AGO")
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .font(WidgetFonts.caption)
+        .foregroundStyle(AmberTheme.stalenessColor(staleness))
+    }
+}
+
 // MARK: - DynamicIslandCenterView
 
 struct DynamicIslandCenterView: View, GlucoseStatusContext {
     @State var context: SensorGlucoseActivityAttributes.GlucoseStatus
+    var isStale = false
 
     var body: some View {
         VStack(spacing: 4) {
@@ -155,6 +202,11 @@ struct DynamicIslandCenterView: View, GlucoseStatusContext {
                             .phosphorGlow(color: AmberTheme.cgaRed)
                     }
                 }
+                .opacity(glucoseOpacity)
+
+                if staleness != .fresh {
+                    StaleReadingLabel(timestamp: latestGlucose.timestamp, staleness: staleness)
+                }
 
                 if let warning = warning {
                     Text(verbatim: warning)
@@ -163,7 +215,7 @@ struct DynamicIslandCenterView: View, GlucoseStatusContext {
                         .padding(.vertical, 4)
                         .background(AmberTheme.cgaRed)
                         .foregroundStyle(AmberTheme.amberLight)
-                } else {
+                } else if staleness == .fresh {
                     HStack(spacing: 16) {
                         if let iob = context.iob {
                             Text(String(format: "IOB %.1fU", iob))
@@ -193,6 +245,7 @@ struct DynamicIslandCenterView: View, GlucoseStatusContext {
 
 struct GlucoseActivityView: View, GlucoseStatusContext {
     @State var context: SensorGlucoseActivityAttributes.GlucoseStatus
+    var isStale = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -216,6 +269,7 @@ struct GlucoseActivityView: View, GlucoseStatusContext {
                             .foregroundStyle(getGlucoseColor(glucose: latestGlucose))
                             .font(WidgetFonts.mono(size: 26, weight: .regular))
                     }
+                    .opacity(glucoseOpacity)
 
                     if let warning = warning {
                         HStack(spacing: 4) {
@@ -225,15 +279,15 @@ struct GlucoseActivityView: View, GlucoseStatusContext {
                                 .bold()
                         }
                         .font(WidgetFonts.caption)
-                    } else if let minuteChange = latestGlucose.minuteChange?.asMinuteChange(glucoseUnit: glucoseUnit) {
+                    } else if staleness == .fresh, let minuteChange = latestGlucose.minuteChange?.asMinuteChange(glucoseUnit: glucoseUnit) {
                         Text(verbatim: minuteChange)
                             .font(WidgetFonts.caption)
                             .foregroundStyle(AmberTheme.amber)
                     }
                 }
 
-                // Center: Mini sparkline (3h)
-                if let sparkline = context.sparkline, sparkline.count >= 2 {
+                // Center: Mini sparkline (3h); an old one makes room for the stale warning
+                if staleness == .fresh, let sparkline = context.sparkline, sparkline.count >= 2 {
                     // Take last ~6 points for 3h view
                     let recentPoints = sparkline.count > 6 ? Array(sparkline.suffix(6)) : sparkline
                     GeometryReader { geo in
@@ -252,16 +306,21 @@ struct GlucoseActivityView: View, GlucoseStatusContext {
 
                 // Right: IOB + timestamp
                 VStack(alignment: .trailing, spacing: 4) {
-                    if let iob = context.iob {
-                        Text(String(format: "%.1fU", iob))
-                            .font(WidgetFonts.label)
-                            .foregroundStyle(AmberTheme.cgaCyan)
-                    }
+                    // The IOB was computed with the last update, so it goes when that is old.
+                    if staleness != .fresh {
+                        StaleReadingLabel(timestamp: latestGlucose.timestamp, staleness: staleness)
+                    } else {
+                        if let iob = context.iob {
+                            Text(String(format: "%.1fU", iob))
+                                .font(WidgetFonts.label)
+                                .foregroundStyle(AmberTheme.cgaCyan)
+                        }
 
-                    Text(latestGlucose.timestamp, style: .time)
-                        .font(WidgetFonts.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(AmberTheme.amberSoft)
+                        Text(latestGlucose.timestamp, style: .time)
+                            .font(WidgetFonts.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(AmberTheme.amberSoft)
+                    }
 
                     if let stopDate = context.stopDate {
                         Text(stopDate, style: .relative)
