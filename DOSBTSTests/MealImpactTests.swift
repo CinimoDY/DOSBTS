@@ -358,7 +358,7 @@ struct FoodImpactDisplayModelTests {
     }
 }
 
-// MARK: - Digest food day
+// MARK: - Digest food day and week grid
 
 private var berlin: Calendar {
     var calendar = Calendar(identifier: .gregorian)
@@ -445,6 +445,78 @@ struct FoodDayTests {
         let short = build(Array(earlier.dropLast()) + [unlogged, today])
         #expect(short.usualCarbs == nil)
         #expect(short.usualDays == 4)
+    }
+}
+
+@Suite("Digest food week")
+struct FoodWeekTests {
+    private func cell(_ week: FoodWeek, day: Int, startHour: Int) -> FoodWeek.Cell? {
+        week.days[day].cells.first { $0.slot.startHour == startHour }
+    }
+
+    @Test("seven days ending on the shown date, summed per slot, older meals ignored")
+    func buckets() {
+        let week = FoodWeek.build(endingOn: berlinDate(2026, 8, 12, 15), meals: [
+            foodMeal(berlinDate(2026, 8, 5, 12), 99),
+            foodMeal(berlinDate(2026, 8, 6, 8, 59), 40),
+            foodMeal(berlinDate(2026, 8, 12, 12), 50),
+            foodMeal(berlinDate(2026, 8, 12, 14, 59), 22),
+            foodMeal(berlinDate(2026, 8, 12, 15), 5),
+        ], calendar: berlin)
+        #expect(week.days.map(\.date) == (6 ... 12).map { berlinDate(2026, 8, $0) })
+        #expect(week.slots.map(\.startHour) == [6, 9, 12, 15, 18, 21])
+        #expect(cell(week, day: 0, startHour: 6)?.carbs == 40)
+        #expect(cell(week, day: 6, startHour: 12)?.carbs == 72)
+        #expect(cell(week, day: 6, startHour: 15)?.carbs == 5)
+        #expect(week.days.flatMap(\.cells).flatMap(\.meals).count == 4)
+    }
+
+    @Test("a night meal adds the night row instead of vanishing")
+    func nightRow() {
+        let week = FoodWeek.build(endingOn: berlinDate(2026, 8, 12), meals: [foodMeal(berlinDate(2026, 8, 12, 3), 15)], calendar: berlin)
+        #expect(week.slots.first == FoodWeek.night)
+        #expect(cell(week, day: 6, startHour: 0)?.carbs == 15)
+    }
+
+    @Test("both clock changes keep wall-clock days and hours", arguments: [(3, 29), (10, 25)])
+    func clockChange(month: Int, day: Int) {
+        // Berlin 2026: 23-hour day on 29 March, 25-hour day on 25 October.
+        let meals = [
+            foodMeal(berlinDate(2026, month, day, 6), 10),
+            foodMeal(berlinDate(2026, month, day, 23, 59), 20),
+            foodMeal(berlinDate(2026, month, day + 1, 6), 30),
+        ]
+        let week = FoodWeek.build(endingOn: berlinDate(2026, month, day + 2), meals: meals, calendar: berlin)
+        #expect(week.days.map { berlin.component(.day, from: $0.date) } == ((day - 4) ... (day + 2)).map { $0 })
+        #expect(cell(week, day: 4, startHour: 6)?.carbs == 10)
+        #expect(cell(week, day: 4, startHour: 21)?.carbs == 20)
+        #expect(cell(week, day: 5, startHour: 6)?.carbs == 30)
+    }
+
+    @Test("square area follows carbs and never outgrows the cell")
+    func squareSize() {
+        let date = berlinDate(2026, 8, 12)
+        let small = FoodWeek.build(endingOn: date, meals: [foodMeal(berlinDate(2026, 8, 12, 12), 20)], calendar: berlin)
+        #expect(cell(small, day: 6, startHour: 12).map(small.sideFraction) == 0.5)
+
+        let large = FoodWeek.build(endingOn: date, meals: [foodMeal(berlinDate(2026, 8, 12, 12), 320), foodMeal(berlinDate(2026, 8, 12, 18), 80)], calendar: berlin)
+        #expect(cell(large, day: 6, startHour: 12).map(large.sideFraction) == 1)
+        #expect(cell(large, day: 6, startHour: 18).map(large.sideFraction) == 0.5)
+    }
+
+    @Test("VoiceOver gets one sentence per day")
+    func summary() {
+        let week = FoodWeek.build(endingOn: berlinDate(2026, 8, 12), meals: [
+            foodMeal(berlinDate(2026, 8, 11, 8), nil),
+            foodMeal(berlinDate(2026, 8, 12, 12), 72),
+            foodMeal(berlinDate(2026, 8, 12, 19), 65),
+        ], calendar: berlin)
+        let lines = week.days.suffix(3).map {
+            FoodWeek.summary(of: $0, locale: Locale(identifier: "en_GB"), timeZone: berlin.timeZone)
+        }
+        #expect(lines[0].hasSuffix("10 August: no meals logged"))
+        #expect(lines[1].hasSuffix("11 August: carbs not logged. 6 to 9: carbs not logged"))
+        #expect(lines[2].hasSuffix("12 August: 137 grams of carbs. 12 to 15: 72 grams, 18 to 21: 65 grams"))
     }
 }
 

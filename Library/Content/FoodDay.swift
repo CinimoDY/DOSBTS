@@ -96,5 +96,6 @@ struct DigestFood: Equatable {
 
     struct Content: Equatable {
         let day: FoodDay
+        let week: FoodWeek
     }
 }

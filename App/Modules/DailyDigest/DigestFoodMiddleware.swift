@@ -2,7 +2,7 @@
 //  DigestFoodMiddleware.swift
 //  DOSBTSApp
 //
-//  On-demand loader for the Digest's food day. Separate from
+//  On-demand loader for the Digest's food day and week grid. Separate from
 //  `.loadDailyDigest` on purpose: that one recomputes today's digest without its
 //  stored insight, and a nil insight starts a paid AI call.
 //
@@ -40,8 +40,8 @@ func digestFoodMiddleware() -> Middleware<DirectState, DirectAction> {
 // MARK: - DataStore + DigestFood
 
 private extension DataStore {
-    /// One read. Meals reach back over the usual's lookback;
-    /// readings cover the day plus the meal window at both ends, so a
+    /// One read. Meals reach back over the usual's lookback (which covers the
+    /// week); readings cover the day plus the meal window at both ends, so a
     /// meal at 23:30 still gets its full 2 hours.
     func getDigestFood(date: Date) -> Future<DigestFood, DirectError> {
         return Future { promise in
@@ -71,7 +71,8 @@ private extension DataStore {
                         .fetchAll(db)
 
                     promise(.success(DigestFood(date: day, content: DigestFood.Content(
-                        day: FoodDay.build(date: day, meals: meals, readings: readings, now: Date())
+                        day: FoodDay.build(date: day, meals: meals, readings: readings, now: Date()),
+                        week: FoodWeek.build(endingOn: day, meals: meals)
                     ))))
                 } catch {
                     promise(.failure(.withError(error)))

@@ -221,6 +221,10 @@ struct DigestView: View {
                 foodSection("FOOD DAY") {
                     FoodDayView(day: content.day, glucoseUnit: store.state.glucoseUnit)
                 }
+                foodSection("FOOD, LAST 7 DAYS") {
+                    FoodWeekView(week: content.week)
+                        .id(food.date)
+                }
             } else {
                 foodSection("FOOD DAY") { foodMessage("COULD NOT LOAD MEALS") }
             }
