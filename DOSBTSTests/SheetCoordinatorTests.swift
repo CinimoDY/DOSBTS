@@ -407,7 +407,8 @@ struct TreatmentPromptCurrencyTests {
     func stateExtensionSingleSource() {
         var state: DirectState = AppState(defaults: makeTestDefaults())
         let now = Date()
-        // No reading → not current.
+        // No reading → not current. Set explicitly: init reads the shared App Group.
+        state.latestSensorGlucose = nil
         #expect(!state.isTreatmentPromptCurrent(predictive: false, now: now))
         state.latestSensorGlucose = SensorGlucose(timestamp: now, rawGlucoseValue: 60, intGlucoseValue: 60)
         #expect(state.isTreatmentPromptCurrent(predictive: false, now: now))
