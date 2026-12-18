@@ -358,6 +358,21 @@ struct FoodImpactDisplayModelTests {
     }
 }
 
+// MARK: - Editing a meal without carbs
+
+@Suite("Meal edit keeps unlogged carbs")
+struct MealEditCarbsTests {
+    @Test("editing only the name or time never turns unlogged carbs into 0 g")
+    func savedCarbs() {
+        #expect(CombinedEntryEditView.savedCarbs(original: nil, total: 0, edited: false) == nil)
+        // Typed something, then 0: that is an answer.
+        #expect(CombinedEntryEditView.savedCarbs(original: nil, total: 0, edited: true) == 0)
+        #expect(CombinedEntryEditView.savedCarbs(original: nil, total: 12, edited: true) == 12)
+        #expect(CombinedEntryEditView.savedCarbs(original: 0, total: 0, edited: false) == 0)
+        #expect(CombinedEntryEditView.savedCarbs(original: 30, total: 0, edited: true) == 0)
+    }
+}
+
 // MARK: - Digest food day and week grid
 
 private var berlin: Calendar {
