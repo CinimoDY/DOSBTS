@@ -102,8 +102,10 @@ struct ContentView: View {
                                 }
                             case .bloodGlucose(let g):
                                 store.dispatch(.deleteBloodGlucose(glucose: g))
-                            // Swipe-delete undo — restore actions skip the live-sensor
-                            // side effects (alarms, Nightscout) but put the Apple Health sample back.
+                            // Swipe-delete undo — restore actions skip the side effects of a
+                            // new entry (alarms, read-aloud, treatment cycle) but put back what
+                            // the delete removed: the Apple Health sample, and for insulin the
+                            // Nightscout treatment.
                             case .deletedBloodGlucose(let g):
                                 store.dispatch(.restoreBloodGlucose(glucose: g))
                             case .deletedInsulin(let i):

@@ -28,7 +28,9 @@ private func nightscoutMiddleware(service: LazyService<NightscoutService>) -> Mi
             case .deleteInsulinDelivery(insulinDelivery: let insulinDeliveryValue):
                 service.value.insulin.delete(insulinDeliveryValue, from: .init(url: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1()))
 
-            case .updateInsulinDelivery(insulinDelivery: let insulinDelivery):
+            // Restore is the undo of a delete, which removed the treatment here too.
+            case .updateInsulinDelivery(insulinDelivery: let insulinDelivery),
+                 .restoreInsulinDelivery(insulinDelivery: let insulinDelivery):
                 service.value.insulin.replace(insulinDelivery, on: .init(url: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1()))
 
             case .clearBloodGlucoseValues:
