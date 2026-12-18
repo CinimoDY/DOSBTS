@@ -374,6 +374,17 @@ struct MealEditCarbsTests {
         #expect(CombinedEntryEditView.savedCarbs(original: 0, total: 0, edited: false) == 0)
         #expect(CombinedEntryEditView.savedCarbs(original: 30, total: 0, edited: true) == 0)
     }
+
+    @Test("emptying a meal deletes it, but a meal that never had a name or carbs survives a time change")
+    func isCleared() {
+        func cleared(_ name: String, _ carbs: Double?) -> Bool {
+            CombinedEntryEditView.isCleared(MealEntry(timestamp: Date(), mealDescription: name, carbsGrams: carbs), description: "", total: 0)
+        }
+        #expect(cleared("Toast", 20))
+        #expect(cleared("Toast", nil))
+        #expect(cleared("", 20))
+        #expect(!cleared("", nil))
+    }
 }
 
 // MARK: - Digest food day and week grid

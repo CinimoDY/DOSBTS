@@ -134,6 +134,13 @@ struct CombinedEntryEditView: View {
         original == nil && total == 0 && !edited ? nil : total
     }
 
+    /// Emptying a meal deletes it. One that had no name and no carbs to begin with
+    /// was not emptied: the user changed something else, like its time.
+    static func isCleared(_ original: MealEntry, description: String, total: Double) -> Bool {
+        let hadContent = !original.mealDescription.isEmpty || (original.carbsGrams ?? 0) > 0
+        return hadContent && description.isEmpty && total == 0
+    }
+
     // MARK: - isDirty / isSaveEnabled
 
     private var isDirty: Bool {
@@ -176,7 +183,7 @@ struct CombinedEntryEditView: View {
         // MEAL update — id-preserving constructor (no `let` mutation)
         if let original = originalMealEntry {
             // Delete-via-empty: cleared description AND all carbs zero/empty
-            if description.isEmpty && totalCarbs == 0 {
+            if Self.isCleared(original, description: description, total: totalCarbs) {
                 store.dispatch(.deleteMealEntry(mealEntry: original))
             } else {
                 // Persist `description` as-typed. Empty strings trim to empty in the

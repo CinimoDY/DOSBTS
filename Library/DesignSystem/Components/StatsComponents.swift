@@ -83,7 +83,9 @@ public struct StatCard: View {
                 .foregroundStyle(valueColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text(help ?? "")
+            // A space, not "": an empty Text ignores the font and is taller, which
+            // put cards with and without help out of line.
+            Text(help ?? " ")
                 .font(DOSTypography.micro)
                 .foregroundStyle(AmberTheme.amberSoft)
                 .lineLimit(1)
