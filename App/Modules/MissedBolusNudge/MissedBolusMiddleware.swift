@@ -14,7 +14,8 @@ private let graceIntervalSeconds: Double = 20 * 60
 
 // MARK: - missedBolusNudgeMiddleware
 
-/// Watches .addMealEntry and schedules a single nudge notification after a 20-min grace if
+/// Watches .addMealEntry (and edits of a just-logged meal) and schedules a single
+/// nudge notification after a 20-min grace if
 /// no paired meal/snack bolus (±15 min, ≥0.5 U) has been logged.
 ///
 /// Cross-middleware: .addMealEntry is also handled by mealEntryStoreMiddleware and
@@ -25,7 +26,7 @@ func missedBolusNudgeMiddleware() -> Middleware<DirectState, DirectAction> {
 
     return { state, action, _ in
         switch action {
-        case .addMealEntry(mealEntryValues: let meals):
+        case .addMealEntry, .updateMealEntry:
             guard state.showMissedBolusNudge else { break }
             // treatmentLoggedAt is set by .logHypoTreatment before startTreatmentCycle fires,
             // so it catches the brief race window where treatmentCycleActive is still false.
@@ -37,7 +38,7 @@ func missedBolusNudgeMiddleware() -> Middleware<DirectState, DirectAction> {
                     .map { $0.mealDescription }
             )
 
-            for meal in meals {
+            for meal in MissedBolusDetector.mealsToCheck(for: action, now: Date()) {
                 guard MissedBolusDetector.shouldNudge(
                     meal: meal,
                     deliveries: state.insulinDeliveryValues,

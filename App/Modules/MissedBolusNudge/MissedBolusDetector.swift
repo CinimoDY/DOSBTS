@@ -16,6 +16,20 @@ enum MissedBolusDetector {
     /// Minimum summed bolus (mealBolus + snackBolus) that counts as "bolused" — identical to Ratio Lab.
     static let minPairedBolusUnits: Double = 0.5
 
+    /// Meals whose nudge decision `action` can change. An edit counts because the
+    /// count stepper logs one serving, then rewrites it as N× (DMNC-1566); only
+    /// around mealtime, so correcting an old entry never nudges.
+    static func mealsToCheck(for action: DirectAction, now: Date) -> [MealEntry] {
+        switch action {
+        case .addMealEntry(mealEntryValues: let meals):
+            return meals
+        case .updateMealEntry(mealEntry: let meal) where abs(now.timeIntervalSince(meal.timestamp)) <= pairingWindowSeconds:
+            return [meal]
+        default:
+            return []
+        }
+    }
+
     /// Returns true when a missed-bolus nudge should be scheduled for `meal`.
     ///
     /// - Parameters:

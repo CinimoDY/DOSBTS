@@ -8,6 +8,7 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 ## [Unreleased]
 
 ### Fixed
+- Missed-bolus reminder: holding a favourite again to log several servings now counts the full carbs. A 3g biscuit logged as 15× was still treated as 3g, so no reminder came — DMNC-1566
 - VoiceOver now names the alarm limit buttons and sliders, the day arrows in the Digest and the Log, and the button that ends a treatment countdown
 - Declining Apple Health access no longer reports that calendar access was declined
 - With mmol/L selected, the low-glucose prompt, the recheck screen, the "stabilised" banner, the Digest average and the average, SD and target range in both statistics views now show converted values. They printed the mg/dL number with a mmol/L label, so a low of 3.4 read as "62 mmol/L"
