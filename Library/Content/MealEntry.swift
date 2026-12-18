@@ -23,9 +23,10 @@ struct MealEntry: CustomStringConvertible, Codable, Identifiable {
         self.fiberGrams = fiberGrams
         self.timegroup = roundedTimestamp.toRounded(on: DirectConfig.timegroupRounding, .minute)
         self.analysisSessionId = analysisSessionId
+        self.isImported = false
     }
 
-    init(id: UUID, timestamp: Date, mealDescription: String, carbsGrams: Double?, proteinGrams: Double? = nil, fatGrams: Double? = nil, calories: Double? = nil, fiberGrams: Double? = nil, analysisSessionId: UUID? = nil) {
+    init(id: UUID, timestamp: Date, mealDescription: String, carbsGrams: Double?, proteinGrams: Double? = nil, fatGrams: Double? = nil, calories: Double? = nil, fiberGrams: Double? = nil, analysisSessionId: UUID? = nil, isImported: Bool = false) {
         let roundedTimestamp = timestamp.toRounded(on: 1, .minute)
 
         self.id = id
@@ -38,6 +39,7 @@ struct MealEntry: CustomStringConvertible, Codable, Identifiable {
         self.fiberGrams = fiberGrams
         self.timegroup = roundedTimestamp.toRounded(on: DirectConfig.timegroupRounding, .minute)
         self.analysisSessionId = analysisSessionId
+        self.isImported = isImported
     }
 
     // MARK: Internal
@@ -52,6 +54,11 @@ struct MealEntry: CustomStringConvertible, Codable, Identifiable {
     let fiberGrams: Double?
     let timegroup: Date
     let analysisSessionId: UUID?
+
+    /// Read from Apple Health, where another app keeps it. Never exported back, not
+    /// even after an edit: the other app's sample stays, so ours would count twice.
+    /// False for meals imported before this was recorded.
+    let isImported: Bool
 
     var description: String {
         "{ id: \(id), timestamp: \(timestamp.toLocalTime()), mealDescription: \(mealDescription), carbsGrams: \(carbsGrams ?? 0) }"

@@ -114,6 +114,14 @@ extension DataStore {
                 }
             }
 
+            migrator.registerMigration("Add isImported to MealEntry") { db in
+                try db.alter(table: MealEntry.Table) { t in
+                    t.add(column: MealEntry.Columns.isImported.name, .boolean)
+                        .notNull()
+                        .defaults(to: false)
+                }
+            }
+
             do {
                 try migrator.migrate(dbQueue)
             } catch {
@@ -218,6 +226,23 @@ extension DataStore {
                     }
                 }
             }
+        }
+    }
+
+    /// Stored meals an Apple Health import could duplicate: those in `interval`, plus
+    /// the already imported ones among `ids`, wherever an edit has moved them.
+    func getMealEntries(in interval: DateInterval, orWithIDs ids: [UUID]) async throws -> [MealEntry] {
+        guard let dbQueue = dbQueue else {
+            throw DirectError.withMessage("Meal entries: database unavailable")
+        }
+
+        return try await dbQueue.read { db in
+            let inInterval = try MealEntry
+                .filter(Column(MealEntry.Columns.timestamp.name) >= interval.start)
+                .filter(Column(MealEntry.Columns.timestamp.name) <= interval.end)
+                .fetchAll(db)
+
+            return try inInterval + MealEntry.fetchAll(db, ids: ids)
         }
     }
 

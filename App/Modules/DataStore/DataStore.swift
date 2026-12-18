@@ -255,6 +255,7 @@ extension MealEntry: FetchableRecord, PersistableRecord {
         case fiberGrams
         case timegroup
         case analysisSessionId
+        case isImported
     }
 }
 

@@ -299,62 +299,7 @@ private class AppleHealthExportService {
                 return
             }
 
-            var samples: [HKQuantitySample] = []
-
-            for meal in meals {
-                let metadata: [String: Any] = [
-                    HKMetadataKeyExternalUUID: meal.id.uuidString,
-                    HKMetadataKeySyncIdentifier: meal.id.uuidString,
-                    HKMetadataKeySyncVersion: 1,
-                    HKMetadataKeyFoodType: meal.mealDescription,
-                    HKMetadataKeyWasUserEntered: true,
-                ]
-
-                if let carbs = meal.carbsGrams {
-                    samples.append(HKQuantitySample(
-                        type: self.carbType,
-                        quantity: HKQuantity(unit: .gram(), doubleValue: carbs),
-                        start: meal.timestamp, end: meal.timestamp,
-                        metadata: metadata
-                    ))
-                }
-
-                if let protein = meal.proteinGrams {
-                    samples.append(HKQuantitySample(
-                        type: self.proteinType,
-                        quantity: HKQuantity(unit: .gram(), doubleValue: protein),
-                        start: meal.timestamp, end: meal.timestamp,
-                        metadata: metadata
-                    ))
-                }
-
-                if let fat = meal.fatGrams {
-                    samples.append(HKQuantitySample(
-                        type: self.fatType,
-                        quantity: HKQuantity(unit: .gram(), doubleValue: fat),
-                        start: meal.timestamp, end: meal.timestamp,
-                        metadata: metadata
-                    ))
-                }
-
-                if let cal = meal.calories {
-                    samples.append(HKQuantitySample(
-                        type: self.calorieType,
-                        quantity: HKQuantity(unit: .kilocalorie(), doubleValue: cal),
-                        start: meal.timestamp, end: meal.timestamp,
-                        metadata: metadata
-                    ))
-                }
-
-                if let fiber = meal.fiberGrams {
-                    samples.append(HKQuantitySample(
-                        type: self.fiberType,
-                        quantity: HKQuantity(unit: .gram(), doubleValue: fiber),
-                        start: meal.timestamp, end: meal.timestamp,
-                        metadata: metadata
-                    ))
-                }
-            }
+            let samples = meals.flatMap { $0.toHealthNutritionSamples() }
 
             guard !samples.isEmpty else { return }
 
@@ -506,6 +451,44 @@ private class AppleHealthExportService {
         
         return nil
     }()
+}
+
+// Internal (not fileprivate) so the tests can reach it via @testable import.
+extension MealEntry {
+    /// The samples to write for this meal; none when it came from Apple Health.
+    /// Every export path (add, edit, undo) goes through here.
+    func toHealthNutritionSamples() -> [HKQuantitySample] {
+        guard !isImported else {
+            return []
+        }
+
+        let metadata: [String: Any] = [
+            HKMetadataKeyExternalUUID: id.uuidString,
+            HKMetadataKeySyncIdentifier: id.uuidString,
+            HKMetadataKeySyncVersion: 1,
+            HKMetadataKeyFoodType: mealDescription,
+            HKMetadataKeyWasUserEntered: true,
+        ]
+
+        let nutrients: [(HKQuantityTypeIdentifier, HKUnit, Double?)] = [
+            (.dietaryCarbohydrates, .gram(), carbsGrams),
+            (.dietaryProtein, .gram(), proteinGrams),
+            (.dietaryFatTotal, .gram(), fatGrams),
+            (.dietaryEnergyConsumed, .kilocalorie(), calories),
+            (.dietaryFiber, .gram(), fiberGrams),
+        ]
+
+        return nutrients.compactMap { identifier, unit, value in
+            value.map {
+                HKQuantitySample(
+                    type: HKQuantityType(identifier),
+                    quantity: HKQuantity(unit: unit, doubleValue: $0),
+                    start: timestamp, end: timestamp,
+                    metadata: metadata
+                )
+            }
+        }
+    }
 }
 
 private extension HKUnit {

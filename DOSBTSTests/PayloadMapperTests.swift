@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import HealthKit
 import Testing
 @testable import DOSBTSApp
 
@@ -103,5 +104,39 @@ struct NightscoutMapperTests {
 
     private func makeSensor(serial: String?) -> Sensor {
         Sensor(family: .libre2, type: .libre2EU, region: .european, serial: serial, state: .ready, age: 100, lifetime: 20160)
+    }
+}
+
+// MARK: - Apple Health
+
+@Suite("Apple Health meals")
+struct AppleHealthMealTests {
+    private let time = Date(timeIntervalSince1970: 1_700_000_000)
+
+    private func sample(carbs: Double) -> HKQuantitySample {
+        HKQuantitySample(type: HKQuantityType(.dietaryCarbohydrates), quantity: HKQuantity(unit: .gram(), doubleValue: carbs), start: time, end: time)
+    }
+
+    @Test("a logged meal is exported, an imported one never is")
+    func importedMealsAreNotExported() throws {
+        let logged = MealEntry(timestamp: time, mealDescription: "Toast", carbsGrams: 30, calories: 150)
+        let samples = logged.toHealthNutritionSamples()
+        #expect(samples.map(\.sampleType) == [HKQuantityType(.dietaryCarbohydrates), HKQuantityType(.dietaryEnergyConsumed)])
+        #expect(samples.first?.quantity.doubleValue(for: .gram()) == 30)
+        #expect(samples.first?.metadata?[HKMetadataKeySyncIdentifier] as? String == logged.id.uuidString)
+
+        let imported = try #require(newImportedMeals(from: [sample(carbs: 30)], existingMeals: []).first)
+        #expect(imported.carbsGrams == 30)
+        #expect(imported.toHealthNutritionSamples().isEmpty)
+        #expect(QuantityCommit.scaled(imported, count: 3).toHealthNutritionSamples().isEmpty)
+    }
+
+    @Test("an imported meal is not imported again after its carbs and time were changed")
+    func editedImportIsRecognised() throws {
+        let source = sample(carbs: 30)
+        let imported = try #require(newImportedMeals(from: [source], existingMeals: []).first)
+        let edited = MealEntry(id: imported.id, timestamp: time.addingTimeInterval(3600), mealDescription: "Lunch", carbsGrams: 55, isImported: imported.isImported)
+        #expect(newImportedMeals(from: [source], existingMeals: [edited]).isEmpty)
+        #expect(newImportedMeals(from: [source], existingMeals: []).count == 1)
     }
 }

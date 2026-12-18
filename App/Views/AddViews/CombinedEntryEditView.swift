@@ -198,7 +198,8 @@ struct CombinedEntryEditView: View {
                     fatGrams: original.fatGrams,
                     calories: original.calories,
                     fiberGrams: original.fiberGrams,
-                    analysisSessionId: original.analysisSessionId
+                    analysisSessionId: original.analysisSessionId,
+                    isImported: original.isImported
                 )
                 store.dispatch(.updateMealEntry(mealEntry: updated))
             }

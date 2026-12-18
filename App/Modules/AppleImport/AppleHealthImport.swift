@@ -158,7 +158,6 @@ private class AppleHealthImportService {
         isSyncing = true
 
         let dateRange = dateInterval(for: state)
-        let existingMeals = state.mealEntryValues
         let existingExercises = state.exerciseEntryValues
         let ownBundleID = Bundle.main.bundleIdentifier ?? ""
         let date = state.selectedDate ?? Date()
@@ -172,7 +171,7 @@ private class AppleHealthImportService {
 
             // Nutrition sync
             do {
-                let meals = try await fetchNutritionSamples(dateRange: dateRange, existingMeals: existingMeals, ownBundleID: ownBundleID, excludedSources: excludedSources)
+                let meals = try await fetchNutritionSamples(dateRange: dateRange, ownBundleID: ownBundleID, excludedSources: excludedSources)
                 if !meals.isEmpty {
                     publisher.send(.addMealEntry(mealEntryValues: meals))
                 }
@@ -219,7 +218,7 @@ private class AppleHealthImportService {
 
     // MARK: - Private: Nutrition Fetch
 
-    private func fetchNutritionSamples(dateRange: DateInterval, existingMeals: [MealEntry], ownBundleID: String, excludedSources: Set<String> = []) async throws -> [MealEntry] {
+    private func fetchNutritionSamples(dateRange: DateInterval, ownBundleID: String, excludedSources: Set<String> = []) async throws -> [MealEntry] {
         let carbType = HKQuantityType(.dietaryCarbohydrates)
         let predicate = HKQuery.predicateForSamples(withStart: dateRange.start, end: dateRange.end)
 
@@ -235,38 +234,16 @@ private class AppleHealthImportService {
                 && !excludedSources.contains(sample.sourceRevision.source.name)
         }
 
-        // Build set of existing sync IDs for dedup
-        let existingIDs = Set(existingMeals.map { $0.id.uuidString })
+        guard !externalSamples.isEmpty else { return [] }
 
-        var meals: [MealEntry] = []
-        for sample in externalSamples {
-            // Skip if we already have this sample via sync identifier
-            if let syncID = sample.metadata?[HKMetadataKeySyncIdentifier] as? String,
-               existingIDs.contains(syncID) {
-                continue
-            }
+        // From the database: `state.mealEntryValues` is still empty on a cold launch.
+        // The margin covers the fuzzy match at the edges of the range.
+        let existingMeals = try await DataStore.shared.getMealEntries(
+            in: DateInterval(start: dateRange.start.addingTimeInterval(-300), end: dateRange.end.addingTimeInterval(300)),
+            orWithIDs: externalSamples.map(\.uuid)
+        )
 
-            let carbs = sample.quantity.doubleValue(for: .gram())
-
-            // Skip if timestamp + carbs fuzzy match with existing entry (within 5 minutes)
-            let sampleDate = sample.startDate
-            let isDuplicate = existingMeals.contains { existing in
-                abs(existing.timestamp.timeIntervalSince(sampleDate)) < 300
-                    && existing.carbsGrams != nil
-                    && abs(existing.carbsGrams! - carbs) < 0.1
-            }
-            if isDuplicate { continue }
-
-            let sourceName = sample.sourceRevision.source.name
-
-            meals.append(MealEntry(
-                timestamp: sample.startDate,
-                mealDescription: sourceName,
-                carbsGrams: carbs
-            ))
-        }
-
-        return meals
+        return newImportedMeals(from: externalSamples, existingMeals: existingMeals)
     }
 
     // MARK: - Private: Exercise Fetch
@@ -374,6 +351,49 @@ private class AppleHealthImportService {
             return DateInterval(start: start, end: end)
         }
     }
+}
+
+// MARK: - Imported meals
+
+/// Turns carb samples from other apps into meals, skipping those already stored.
+/// The meal takes the sample's UUID, so an imported meal is still recognised after
+/// the user changes its carbs or time.
+func newImportedMeals(from samples: [HKQuantitySample], existingMeals: [MealEntry]) -> [MealEntry] {
+    // Build set of existing IDs for dedup
+    let existingIDs = Set(existingMeals.map { $0.id.uuidString })
+
+    var meals: [MealEntry] = []
+    for sample in samples {
+        if existingIDs.contains(sample.uuid.uuidString) {
+            continue
+        }
+
+        // Skip if we already have this sample via sync identifier
+        if let syncID = sample.metadata?[HKMetadataKeySyncIdentifier] as? String,
+           existingIDs.contains(syncID) {
+            continue
+        }
+
+        let carbs = sample.quantity.doubleValue(for: .gram())
+
+        // Skip if timestamp + carbs fuzzy match with existing entry (within 5 minutes)
+        let isDuplicate = existingMeals.contains { existing in
+            guard let existingCarbs = existing.carbsGrams else { return false }
+            return abs(existing.timestamp.timeIntervalSince(sample.startDate)) < 300
+                && abs(existingCarbs - carbs) < 0.1
+        }
+        if isDuplicate { continue }
+
+        meals.append(MealEntry(
+            id: sample.uuid,
+            timestamp: sample.startDate,
+            mealDescription: sample.sourceRevision.source.name,
+            carbsGrams: carbs,
+            isImported: true
+        ))
+    }
+
+    return meals
 }
 
 // MARK: - HKWorkoutActivityType + displayName
