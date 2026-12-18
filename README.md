@@ -65,7 +65,7 @@ If you use DOSBTS, please consider **supporting the upstream project first** via
 
 ## Quick test
 
-A TestFlight link will be posted here when it's stable enough for external testers. Until then, build locally with `./deploy.sh` (requires an Apple developer account).
+Join the open [TestFlight beta](https://testflight.apple.com/join/dADnVfyG) (iOS 26 or later). To build locally instead, run `./deploy.sh` (requires an Apple developer account).
 
 ## Development
 
