@@ -49,7 +49,7 @@ struct LabChartInputs: Equatable {
     let exercise: [ExerciseEntry]
     let heartRate: [HeartRateSample]
     let sleep: [SleepSample]
-    /// The night window forces heart rate on; the day path follows the setting.
+    /// The night window forces heart rate on, whatever the overlay setting says.
     let showHeartRate: Bool
     /// When set, the chart's x domain is THIS, not the span of the data — the
     /// only way a window can show a period with no readings in part of it
@@ -65,46 +65,6 @@ struct LabChartInputs: Equatable {
     let smoothThreshold: Date
     let selectedDate: Date?
     let overlays: Set<ChartLabOverlay>
-    /// P4's personal hourly band (nil while it loads, or off this tab).
-    ///
-    /// Deliberately the 24 hourly rows and NOT `LabPatternEvidence` itself: the
-    /// evidence carries up to 90 days of raw readings, and this struct's
-    /// `Equatable` conformance is compared on every render.
-    let patternBand: PatternBandInput?
-
-    /// The ONLY place the lab reads `store.state` for series data.
-    init(state: DirectState, overlays: Set<ChartLabOverlay>) {
-        self.sensorGlucose = state.sensorGlucoseValues
-        self.bloodGlucose = state.bloodGlucoseValues
-        self.meals = state.mealEntryValues
-        self.insulin = state.insulinDeliveryValues
-        self.iobDeliveries = state.iobDeliveries
-        self.exercise = state.exerciseEntryValues
-        self.heartRate = state.heartRateSeries.map { HeartRateSample(time: $0.0, bpm: $0.1) }
-        self.sleep = []
-        self.showHeartRate = state.showHeartRateOverlay
-        self.domainOverride = nil
-        self.glucoseUnit = state.glucoseUnit
-        self.alarmLow = state.alarmLow
-        self.alarmHigh = state.alarmHigh
-        self.bolusPreset = state.bolusInsulinPreset
-        self.basalDIAMinutes = state.basalDIAMinutes
-        let showSmoothed = DirectConfig.showSmoothedGlucose && state.showSmoothedGlucose
-        self.showSmoothed = showSmoothed
-        // `state.smoothThreshold` is `Date() - n`, i.e. a different value on every
-        // read. Floored to the minute it can still move an equality check, but at
-        // most once a minute instead of on every render — and when smoothing is
-        // off it is not read at all, so a fixed sentinel keeps those users off the
-        // once-a-minute rebuild entirely.
-        self.smoothThreshold = showSmoothed
-            ? state.smoothThreshold.toRounded(on: 1, .minute)
-            : Date(timeIntervalSince1970: 0)
-        self.selectedDate = state.selectedDate
-        self.overlays = overlays
-        self.patternBand = overlays.contains(.ghostBand)
-            ? state.labPatterns.map { PatternBandInput(hourly: $0.hourly, days: $0.days) }
-            : nil
-    }
 
     /// The whole-system window path (DMNC-1506): the series comes from ONE
     /// `LabWindowSnapshot` and the domain is the window itself, not the span of
@@ -117,8 +77,6 @@ struct LabChartInputs: Equatable {
         self.insulin = window.deliveries
         self.iobDeliveries = window.iobDeliveries
         self.exercise = window.exercise
-        // P4's band is a day-tab concern; the window path never asks for it.
-        self.patternBand = nil
         self.heartRate = window.heartRate
         self.sleep = window.sleep
         // The night is the one window where heart rate is part of the story, so
@@ -132,6 +90,9 @@ struct LabChartInputs: Equatable {
         self.basalDIAMinutes = state.basalDIAMinutes
         let showSmoothed = DirectConfig.showSmoothedGlucose && state.showSmoothedGlucose
         self.showSmoothed = showSmoothed
+        // `state.smoothThreshold` is `Date() - n`, a different value on every read.
+        // Floored to the minute it moves an equality check at most once a minute, and
+        // with smoothing off a fixed sentinel never does.
         self.smoothThreshold = showSmoothed
             ? state.smoothThreshold.toRounded(on: 1, .minute)
             : Date(timeIntervalSince1970: 0)
@@ -161,8 +122,7 @@ struct LabChartInputs: Equatable {
         showSmoothed: Bool,
         smoothThreshold: Date,
         selectedDate: Date?,
-        overlays: Set<ChartLabOverlay>,
-        patternBand: PatternBandInput? = nil
+        overlays: Set<ChartLabOverlay>
     ) {
         self.sensorGlucose = sensorGlucose
         self.bloodGlucose = bloodGlucose
@@ -183,7 +143,6 @@ struct LabChartInputs: Equatable {
         self.smoothThreshold = smoothThreshold
         self.selectedDate = selectedDate
         self.overlays = overlays
-        self.patternBand = patternBand
     }
 }
 
@@ -281,9 +240,6 @@ struct LabChartSeries {
     var meals: [MealDatapoint]
     var exercise: [ExerciseDatapoint]
     var heartRate: [HeartRateSample]
-    /// P4's ghost band, already positioned on this chart's domain and converted
-    /// to the display unit. nil on every other tab.
-    var patternBand: PatternBandLayer?
     /// Drawn by the chart's own heart-rate block; the night forces it on.
     var showsHeartRate: Bool
     /// Filled only when `.nightContext` is one of the overlays.
@@ -311,7 +267,6 @@ struct LabChartSeries {
             meals: [],
             exercise: [],
             heartRate: [],
-            patternBand: nil,
             showsHeartRate: false,
             nightContext: .empty,
             mealRibbons: []
@@ -480,16 +435,6 @@ enum LabChartSeriesBuilder {
             meals: inputs.meals.map { $0.toDatapoint() },
             exercise: inputs.exercise.map { $0.toDatapoint() },
             heartRate: inputs.heartRate.sorted { $0.time < $1.time },
-            patternBand: inputs.patternBand.flatMap { band in
-                PatternBandBuilder.build(
-                    hourly: band.hourly,
-                    today: inputs.sensorGlucose,
-                    domainStart: domainStart,
-                    domainEnd: domainEnd,
-                    glucoseUnit: inputs.glucoseUnit,
-                    lookbackDays: band.days
-                )
-            },
             showsHeartRate: inputs.showHeartRate,
             nightContext: nightContext(inputs, domain: DateInterval(start: domainStart, end: max(domainStart, domainEnd))),
             mealRibbons: mealRibbons(inputs, domainStart: domainStart, domainEnd: domainEnd)

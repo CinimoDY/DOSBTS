@@ -99,6 +99,19 @@ private struct DisplaySettingsSection: View {
                 .padding(.vertical, 4)
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
+                    Toggle("Show usual range", isOn: showUsualRange).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    Text("Shades where your glucose usually sits at that time of day on the Overview chart: the middle half of your readings from the last \(UsualRangeEvidence.lookbackDays) days. Hours with fewer than \(UsualRangeEvidence.minDays) days of readings stay unshaded. It looks back. It is not a forecast or dosing advice.")
+                        .font(DOSTypography.caption)
+                        .foregroundStyle(AmberTheme.amber)
+                    if store.state.usualRange?.usableHours.isEmpty == true {
+                        Text("Not enough readings yet, so nothing is shaded.")
+                            .font(DOSTypography.caption)
+                            .foregroundStyle(AmberTheme.amberSoft)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
                     Toggle("Chart Lab", isOn: showChartLab).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
                     Text("Experimental chart views appear as LAB tabs beside GLUCOSE on the Overview. Off by default. Nothing in the lab is dosing advice.")
                         .font(DOSTypography.caption)
@@ -137,6 +150,13 @@ private struct DisplaySettingsSection: View {
         Binding(
             get: { store.state.markerLanePosition },
             set: { store.dispatch(.setMarkerLanePosition(position: $0)) }
+        )
+    }
+
+    private var showUsualRange: Binding<Bool> {
+        Binding(
+            get: { store.state.showUsualRange },
+            set: { store.dispatch(.setShowUsualRange(enabled: $0)) }
         )
     }
 

@@ -25,7 +25,6 @@ struct ChartView: View {
             case .statistics:
                 StatisticsReportView()
             case .labNight: LabNightView()
-            case .labPatterns: LabPatternsView()
             }
         }
     }
@@ -78,6 +77,8 @@ struct ChartView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, DOSSpacing.sm)
+                    // An overlay, so the band never takes height from the chart.
+                    .overlay(alignment: .trailing) { usualRangeLegend }
 
                     // The unit is in the header, next to the reading.
                     if store.state.showHeartRateOverlay && !store.state.heartRateSeries.isEmpty {
@@ -177,6 +178,19 @@ struct ChartView: View {
         }
     }
 
+    @ViewBuilder
+    private var usualRangeLegend: some View {
+        if let label = UsualRangeBuilder.accessibilityLabel(for: usualRangeBand, glucoseUnit: store.state.glucoseUnit) {
+            Text(verbatim: "▒ USUAL RANGE")
+                .font(DOSTypography.mono(size: 9, weight: .medium))
+                .foregroundStyle(AmberTheme.amberSoft)
+                // Clear of the ">" that appears on a past day.
+                .padding(.trailing, DOSSpacing.sm + 32)
+                .allowsHitTesting(false)
+                .accessibilityLabel(label)
+        }
+    }
+
     var glucoseChart: some View {
         let timeRange = timeAxis.timeRange
 
@@ -189,6 +203,19 @@ struct ChartView: View {
                 yEnd: .value("High", alarmHigh)
             )
             .foregroundStyle(AmberTheme.cgaGreen.opacity(0.08))
+
+            // Under everything that carries a number: limits, IOB, glucose, prediction.
+            ForEach(usualRangeBand) { point in
+                AreaMark(
+                    x: .value("Time", point.time),
+                    yStart: .value("Usual low", point.low),
+                    yEnd: .value("Usual high", point.high),
+                    series: .value("Series", "usual-range-\(point.run)")
+                )
+                .foregroundStyle(AmberTheme.amber.opacity(Config.usualRangeOpacity))
+                // The legend speaks for the whole band.
+                .accessibilityHidden(true)
+            }
 
             RuleMark(y: .value("Lower limit", alarmLow))
                 .foregroundStyle(AmberTheme.cgaRed)
@@ -467,6 +494,7 @@ struct ChartView: View {
                 // The IOB curve spans the loaded readings.
                 updateInsulinSeries()
                 updateSmoothedMinuteChange()
+                updateUsualRangeBand()
             }
 
         }.onChange(of: store.state.bloodGlucoseValues) {
@@ -476,7 +504,11 @@ struct ChartView: View {
                 debounceSeriesMetadata()
                 updateBloodSeries()
                 updateInsulinSeries()
+                updateUsualRangeBand()
             }
+
+        }.onChange(of: store.state.usualRange) {
+            updateUsualRangeBand()
 
         }.onChange(of: store.state.insulinDeliveryValues) {
             if shouldRefresh {
@@ -561,6 +593,7 @@ struct ChartView: View {
             updateHeartRateLookup()
             updateSmoothedMinuteChange()
             updateMarkerGroups()
+            updateUsualRangeBand()
 
         }.chartOverlay { overlayProxy in
             GeometryReader { geometryProxy in
@@ -632,6 +665,7 @@ struct ChartView: View {
             ZoomLevel(level: 12, name: LocalizedString("12h"), visibleHours: 12, labelEvery: 3),
             ZoomLevel(level: 24, name: LocalizedString("24h"), visibleHours: 24, labelEvery: 4)
         ]
+        static let usualRangeOpacity: Double = 0.14
     }
 
     @State private var showUnsmoothedValues: Bool = false
@@ -662,6 +696,9 @@ struct ChartView: View {
     @State private var mealGroups: [ConsolidatedMarkerGroup] = []
 
     @State private var smoothedMinuteChange: Double? = nil
+
+    /// Empty unless the setting is on and enough days are behind it.
+    @State private var usualRangeBand: [UsualRangePoint] = []
 
     private let calculationQueue = DispatchQueue(label: "libre-direct.chart-calculation", qos: .utility)
 
@@ -1009,6 +1046,21 @@ struct ChartView: View {
         }
         let sum = last3.compactMap(\.minuteChange).reduce(0, +)
         smoothedMinuteChange = sum / Double(last3.count)
+    }
+
+    /// A handful of points per day, built once per new reading, never in `body`.
+    private func updateUsualRangeBand() {
+        guard let evidence = store.state.usualRange, let firstTimestamp, let lastTimestamp else {
+            if !usualRangeBand.isEmpty { usualRangeBand = [] }
+            return
+        }
+        usualRangeBand = UsualRangeBuilder.build(
+            evidence: evidence,
+            from: firstTimestamp,
+            to: lastTimestamp,
+            glucoseUnit: store.state.glucoseUnit,
+            ceiling: chartMinimum
+        )
     }
 
     private func updateHeartRateLookup() {

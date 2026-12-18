@@ -80,20 +80,16 @@ struct ChartLabReportTypeTests {
         #expect(ReportType.visible(labEnabled: false) == [.glucose, .timeInRange, .statistics])
     }
 
-    @Test("the lab tabs follow the three shipping tabs, in order")
+    @Test("NIGHT follows the three shipping tabs")
     func visibleWithLabOn() {
         let visible = ReportType.visible(labEnabled: true)
-        #expect(visible.prefix(3) == [.glucose, .timeInRange, .statistics])
-        #expect(Array(visible.suffix(2)) == [.labNight, .labPatterns])
-        #expect(visible.count == 5)
+        #expect(visible == [.glucose, .timeInRange, .statistics, .labNight])
     }
 
     @Test("lab raw values are stable persistence keys")
     func rawValuesRoundTrip() {
         #expect(ReportType(rawValue: "labNight") == .labNight)
-        #expect(ReportType(rawValue: "labPatterns") == .labPatterns)
         #expect(ReportType.labNight.rawValue == "labNight")
-        #expect(ReportType.labPatterns.rawValue == "labPatterns")
     }
 
     @Test("isLab marks exactly the experimental tabs")
@@ -102,7 +98,6 @@ struct ChartLabReportTypeTests {
         #expect(ReportType.timeInRange.isLab == false)
         #expect(ReportType.statistics.isLab == false)
         #expect(ReportType.labNight.isLab == true)
-        #expect(ReportType.labPatterns.isLab == true)
     }
 
     @Test("usesDayWindow picks the day chips for the aggregate tabs only")
@@ -111,13 +106,11 @@ struct ChartLabReportTypeTests {
         #expect(ReportType.labNight.usesDayWindow == false)
         #expect(ReportType.timeInRange.usesDayWindow == true)
         #expect(ReportType.statistics.usesDayWindow == true)
-        #expect(ReportType.labPatterns.usesDayWindow == true)
     }
 
     @Test("labels are the on-screen tab text")
     func labels() {
         #expect(ReportType.labNight.label == "LAB: NIGHT")
-        #expect(ReportType.labPatterns.label == "LAB: PATTERNS")
     }
 }
 
@@ -483,14 +476,6 @@ struct LabChartMathTests {
         #expect(LabChartMath.chartHeight(available: 220, minimum: 140, maximum: 310) == 220)
     }
 
-    @Test("an unknown zoom level falls back, a known one passes through")
-    func visibleHoursFallback() {
-        #expect(LabChartMath.visibleHours(zoomLevel: 6, fallback: 3) == 6)
-        #expect(LabChartMath.visibleHours(zoomLevel: 24, fallback: 3) == 24)
-        #expect(LabChartMath.visibleHours(zoomLevel: 5, fallback: 3) == 3)
-        #expect(LabChartMath.visibleHours(zoomLevel: 0, fallback: 3) == 3)
-    }
-
     @Test("hour labels thin out with the window, mirroring ChartView.Config.zoomLevels")
     func labelEvery() {
         #expect(LabChartMath.labelEvery(visibleHours: 3) == 1)
@@ -507,43 +492,6 @@ struct LabChartMathTests {
         // A hyper above the floor must stay visible — SensorGlucose clamps at 501.
         #expect(LabChartMath.yMax(floor: 300, plotted: [80, 412.4]) == 413)
         #expect(LabChartMath.yMax(floor: 18, plotted: [4.2, 22.7]) == 23)
-    }
-
-    @Test("the follow edge is the leading edge, clamped to the domain start")
-    func followEdge() {
-        #expect(LabChartMath.followEdge(domainStart: at(0), domainEnd: at(600), visibleDuration: 3600) == at(540))
-        // A domain shorter than the window cannot scroll behind its own start.
-        #expect(LabChartMath.followEdge(domainStart: at(0), domainEnd: at(30), visibleDuration: 3600) == at(0))
-    }
-
-    @Test("follow is on while the newest reading is in view")
-    func isFollowing() {
-        let end = at(600)
-        #expect(LabChartMath.isFollowing(scrollPosition: at(540), domainEnd: end, visibleDuration: 3600, slack: 60))
-        #expect(LabChartMath.isFollowing(scrollPosition: at(539), domainEnd: end, visibleDuration: 3600, slack: 60))
-        #expect(!LabChartMath.isFollowing(scrollPosition: at(400), domainEnd: end, visibleDuration: 3600, slack: 60))
-    }
-
-    // The bug this pins: the store hands the chart a ROLLING 24 h window
-    // (SensorGlucoseStore.swift:328, `datetime('now','-24 hours')`), so in steady
-    // state one reading enters as one ages out and an array-length delta is 0
-    // forever — the nub would never appear. Count by timestamp instead.
-    @Test("unseen readings are counted by timestamp, not by array length")
-    func unseenSurvivesTheRollingWindow() {
-        let before = [at(0), at(5), at(10), at(15)]
-        let after = [at(5), at(10), at(15), at(20)]   // one in, one out — same count
-
-        let newestSeen = before.last
-        #expect(before.count == after.count, "the fixture must roll, not grow")
-        #expect(LabChartMath.unseenCount(readingTimes: after, newerThan: newestSeen) == 1)
-    }
-
-    @Test("unseen counts every reading past the mark, and none before it")
-    func unseenCounting() {
-        let times = [at(0), at(5), at(10), at(15)]
-        #expect(LabChartMath.unseenCount(readingTimes: times, newerThan: at(5)) == 2)
-        #expect(LabChartMath.unseenCount(readingTimes: times, newerThan: at(15)) == 0)
-        #expect(LabChartMath.unseenCount(readingTimes: times, newerThan: nil) == 0, "no mark yet means nothing is unseen")
     }
 
     @Test("the A→B minimum is a screen distance, not a fixed duration")
@@ -589,24 +537,6 @@ struct LabDetentTests {
     func nightGate() {
         #expect(LabDetent.feedback(newKey: "meal-1", previousKey: nil, isNight: true) == nil)
         #expect(LabDetent.feedback(newKey: "low", previousKey: nil, isNight: true) == nil)
-    }
-}
-
-// MARK: - Lab follow status
-
-@Suite("Lab follow status")
-struct LabFollowStatusTests {
-    @Test("following carries no unseen count")
-    func following() {
-        #expect(LabFollowStatus.following.isFollowing)
-        #expect(LabFollowStatus.following.unseen == 0)
-    }
-
-    @Test("detached carries its own n")
-    func detached() {
-        let status = LabFollowStatus.detached(unseen: 3)
-        #expect(!status.isFollowing)
-        #expect(status.unseen == 3)
     }
 }
 

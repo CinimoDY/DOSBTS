@@ -145,6 +145,7 @@ struct AppState: DirectState {
         self.showMissedBolusNudge = defaults.showMissedBolusNudge
         self.showHeartRateOverlay = defaults.showHeartRateOverlay
         self.showChartLab = defaults.showChartLab
+        self.showUsualRange = defaults.showUsualRange
         self.markerLanePosition = defaults.markerLanePosition
         self.bolusInsulinPreset = defaults.bolusInsulinPreset
         self.basalDIAMinutes = defaults.basalDIAMinutes
@@ -372,8 +373,10 @@ struct AppState: DirectState {
     var ratioEvidence: RatioEvidence? // transient — loaded on demand, not persisted
     var confirmedICR: Double? { didSet { defaults.confirmedICR = confirmedICR } }
 
-    // MARK: Chart Lab — LAB: PATTERNS (DMNC-1503)
-    var labPatterns: LabPatternEvidence? // transient — loaded on demand, not persisted
+    // MARK: Usual range band
+    var showUsualRange: Bool { didSet { defaults.showUsualRange = showUsualRange } }
+    var usualRange: UsualRangeEvidence? // transient — loaded on demand, not persisted
+
     // MARK: View State Persistence (DMNC-1293)
     var selectedReportType: ReportType { didSet { defaults.selectedReportType = selectedReportType } }
     var listSectionExpanded: [String: Bool] { didSet { defaults.listSectionExpanded = listSectionExpanded } }

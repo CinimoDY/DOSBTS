@@ -9,7 +9,6 @@
 /// One additive mark-set a lab tab switches on inside `LabChartView`.
 enum ChartLabOverlay: Hashable, CaseIterable {
     case nightContext          // P1 (sleep stages, HR, cross-midnight ribbon)
-    case ghostBand             // P4
 
     /// Stable draw order (declaration order), so the mark tree a tab builds is
     /// deterministic no matter how the `Set` happens to iterate.
@@ -23,7 +22,6 @@ extension ReportType {
     var labOverlays: Set<ChartLabOverlay> {
         switch self {
         case .labNight: return [.nightContext]
-        case .labPatterns: return [.ghostBand]
         case .glucose, .timeInRange, .statistics: return []
         }
     }
