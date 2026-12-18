@@ -92,7 +92,7 @@ private struct DisplaySettingsSection: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    Text("Where the meal/insulin/exercise icons sit relative to the glucose chart.")
+                    Text("Where the insulin/exercise icons sit relative to the glucose chart. Meals are the bars under it.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
                 }

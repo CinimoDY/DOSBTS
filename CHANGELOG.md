@@ -7,6 +7,15 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+
+- **Carb bars under the glucose curve.** Every meal is now a bar on the same time axis as your glucose: the taller the bar, the more carbs, with the amount and the meal's name below it. Tap a bar for the meal. Meals logged close together share one label until you zoom in. — DMNC-1783
+
+### Changed
+
+- The icons above the chart now show insulin and exercise only. Meals moved to the bars. — DMNC-1783
+
+
 ## [Build 142] — 2026-12-18
 
 ### Added

@@ -111,17 +111,15 @@ struct ChartView: View {
                                     if store.state.markerLanePosition == .top {
                                         EventMarkerLaneView(
                                             markerGroups: markerGroups,
-                                            totalWidth: max(0, screenWidth, seriesWidth),
-                                            timeRange: (startMarker ?? Date())...(endMarker ?? Date()),
-                                            scoredMealEntryIds: store.state.scoredMealEntryIds,
+                                            axis: timeAxis,
                                             onTapGroup: onTapMarkerGroup
                                         )
-                                        .frame(width: max(0, screenWidth, seriesWidth), height: Config.markerLaneHeight)
+                                        .frame(width: timeAxis.totalWidth, height: Config.markerLaneHeight)
                                         .id("lane-\(store.state.markerLanePosition.rawValue)")
                                     }
 
                                     glucoseChart
-                                        .frame(width: max(0, screenWidth, seriesWidth), height: chartHeight(available: chartAreaGeo.size.height))
+                                        .frame(width: timeAxis.totalWidth, height: chartHeight(available: chartAreaGeo.size.height))
                                     .onChange(of: store.state.sensorGlucoseValues) {
                                         scrollToEnd(scrollViewProxy: scrollViewProxy)
 
@@ -142,15 +140,20 @@ struct ChartView: View {
                                         showUnsmoothedValues = !showUnsmoothedValues
                                     }
 
+                                    CarbBarLaneView(
+                                        meals: mealGroups,
+                                        axis: timeAxis,
+                                        scoredMealEntryIds: store.state.scoredMealEntryIds,
+                                        onTapGroup: onTapMarkerGroup
+                                    )
+
                                     if store.state.markerLanePosition == .bottom {
                                         EventMarkerLaneView(
                                             markerGroups: markerGroups,
-                                            totalWidth: max(0, screenWidth, seriesWidth),
-                                            timeRange: (startMarker ?? Date())...(endMarker ?? Date()),
-                                            scoredMealEntryIds: store.state.scoredMealEntryIds,
+                                            axis: timeAxis,
                                             onTapGroup: onTapMarkerGroup
                                         )
-                                        .frame(width: max(0, screenWidth, seriesWidth), height: Config.markerLaneHeight)
+                                        .frame(width: timeAxis.totalWidth, height: Config.markerLaneHeight)
                                         .id("lane-\(store.state.markerLanePosition.rawValue)")
                                     }
                                 } // VStack
@@ -648,7 +651,10 @@ struct ChartView: View {
     @State private var selectedHeartRate: Int? = nil
     @State private var heartRatePointInfos: [Date: Int] = [:]
 
+    /// Insulin and exercise, for the chip lane.
     @State private var markerGroups: [ConsolidatedMarkerGroup] = []
+    /// Meals, for the carb bars.
+    @State private var mealGroups: [ConsolidatedMarkerGroup] = []
 
     @State private var smoothedMinuteChange: Double? = nil
 
@@ -668,8 +674,15 @@ struct ChartView: View {
     /// is inserted above the chart, the chart compresses instead of pushing
     /// the quick-action buttons under the tab bar).
     private func chartHeight(available: CGFloat) -> CGFloat {
-        let forChart = available - Config.markerLaneHeight
+        let forChart = available - Config.markerLaneHeight - CarbBarLaneView.laneHeight
         return max(Config.minChartHeight, min(Config.chartHeight, forChart))
+    }
+
+    private var timeAxis: ChartTimeAxis {
+        ChartTimeAxis(
+            totalWidth: max(0, screenWidth, seriesWidth),
+            timeRange: (startMarker ?? Date())...(endMarker ?? Date())
+        )
     }
 
     private var screenWidth: CGFloat {
@@ -954,7 +967,9 @@ private var startMarker: Date? {
                 type: .meal,
                 label: label,
                 rawValue: meal.carbsGrams ?? 0,
-                sourceID: meal.id
+                sourceID: meal.id,
+                name: meal.mealDescription,
+                isUnquantified: meal.carbsGrams == nil
             ))
         }
 
@@ -988,9 +1003,11 @@ private var startMarker: Date? {
         // consolidation authority — merge by zoom. Keep the "group-" id prefix
         // so merged visual groups inherit the first member's id, preserving
         // stable sheet identity across re-renders.
-        markerGroups = allMarkers.map {
+        let groups = allMarkers.map {
             ConsolidatedMarkerGroup(id: "group-\($0.id)", time: $0.time, markers: [$0])
         }
+        mealGroups = groups.filter { $0.markers.first?.type == .meal }
+        markerGroups = groups.filter { $0.markers.first?.type != .meal }
     }
 
     private func updateSmoothedMinuteChange() {

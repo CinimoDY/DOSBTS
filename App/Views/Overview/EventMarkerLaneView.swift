@@ -8,55 +8,44 @@
 
 import SwiftUI
 
+/// Insulin and exercise chips. Meals are drawn under the curve instead
+/// (`CarbBarLaneView`, DMNC-1783).
 struct EventMarkerLaneView: View {
     let markerGroups: [ConsolidatedMarkerGroup]
-    let totalWidth: CGFloat
-    let timeRange: ClosedRange<Date>
-    let scoredMealEntryIds: Set<UUID>
+    let axis: ChartTimeAxis
     let onTapGroup: (ConsolidatedMarkerGroup) -> Void
 
     private let laneHeight: CGFloat = 60
     private let touchTargetWidth: CGFloat = 88
     private let touchTargetHeight: CGFloat = 48
-    private let yAxisPadding: CGFloat = 30
-
     private let minChipGap: CGFloat = 4
 
     var body: some View {
         // Pixel-overlap is the SINGLE consolidation authority (DMNC-1415):
-        // `xPosition(for:)` scales with zoom (via totalWidth), and the chip
+        // the axis scales with zoom (via its width), and the chip
         // footprint is content-aware, so chips split when zoomed in and merge
         // only when they'd visually collide. The pure walk lives on the model.
         let visualGroups = ConsolidatedMarkerGroup.consolidateByOverlap(
             markerGroups,
-            xFor: { xPosition(for: $0) },
-            estimatedWidth: { $0.estimatedChipWidth(isScored: isGroupScored($0)) },
+            xFor: axis.x(for:),
+            estimatedWidth: { $0.estimatedChipWidth(isScored: false) },
             minGap: minChipGap
         )
 
         ZStack(alignment: .bottom) {
             ForEach(visualGroups, id: \.id) { group in
-                FlagView(
-                    group: group,
-                    isScored: isGroupScored(group)
-                )
+                FlagView(group: group)
                 .frame(width: touchTargetWidth, height: touchTargetHeight, alignment: .bottom)
                 .contentShape(Rectangle())
                 .onTapGesture { onTapGroup(group) }
-                .position(x: xPosition(for: group.time), y: laneHeight - touchTargetHeight / 2 - 2)
+                .position(x: axis.x(for: group.time), y: laneHeight - touchTargetHeight / 2 - 2)
                 .accessibilityLabel(accessibilityLabel(for: group))
                 .accessibilityAddTraits(.isButton)
             }
         }
         .frame(height: laneHeight)
-        .padding(.trailing, yAxisPadding)
+        .padding(.trailing, ChartTimeAxis.yAxisPadding)
         .clipped()
-    }
-
-    private func isGroupScored(_ group: ConsolidatedMarkerGroup) -> Bool {
-        group.markers.contains { marker in
-            marker.type == .meal && scoredMealEntryIds.contains(marker.sourceID)
-        }
     }
 
     private func accessibilityLabel(for group: ConsolidatedMarkerGroup) -> String {
@@ -71,14 +60,6 @@ struct EventMarkerLaneView: View {
         }
         return "\(group.markers.count) entries at \(group.time.toLocalTime())"
     }
-
-    private func xPosition(for time: Date) -> CGFloat {
-        let totalDuration = timeRange.upperBound.timeIntervalSince(timeRange.lowerBound)
-        guard totalDuration > 0 else { return 0 }
-        let offset = time.timeIntervalSince(timeRange.lowerBound)
-        let adjustedWidth = totalWidth - yAxisPadding
-        return (offset / totalDuration) * adjustedWidth
-    }
 }
 
 // MARK: - FlagView
@@ -90,14 +71,13 @@ struct EventMarkerLaneView: View {
 /// overflows the 60pt lane.
 private struct FlagView: View {
     let group: ConsolidatedMarkerGroup
-    let isScored: Bool
 
     var body: some View {
         chip
     }
 
     private var chip: some View {
-        let rows = group.chipRows(isScored: isScored)
+        let rows = group.chipRows(isScored: false)
         return VStack(alignment: .leading, spacing: 1) {
             ForEach(rows.indices, id: \.self) { idx in
                 let row = rows[idx]
@@ -118,7 +98,7 @@ private struct FlagView: View {
         .background(AmberTheme.dosBlack.opacity(0.92))
         .overlay(
             Rectangle()
-                .stroke(isScored ? AmberTheme.amber : AmberTheme.amberDark, lineWidth: 1)
+                .stroke(AmberTheme.amberDark, lineWidth: 1)
         )
     }
 

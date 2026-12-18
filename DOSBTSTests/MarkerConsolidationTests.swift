@@ -283,3 +283,98 @@ struct ChipWidthEstimateTests {
         #expect(scored == plain + 2 * ConsolidatedMarkerGroup.chipMonoCharWidth)
     }
 }
+
+// MARK: - Carb bars (DMNC-1783)
+
+@Suite("Carb bar layout (DMNC-1783)")
+struct CarbBarLayoutTests {
+    private let base = Date(timeIntervalSince1970: 1_700_000_000)
+
+    private func meal(_ id: String, minute: Double, carbs: Double?) -> ConsolidatedMarkerGroup {
+        let time = base.addingTimeInterval(minute * 60)
+        let marker = EventMarker(
+            id: id, time: time, type: .meal, label: "", rawValue: carbs ?? 0, sourceID: UUID(),
+            name: "Food \(id)", isUnquantified: carbs == nil
+        )
+        return ConsolidatedMarkerGroup(id: "group-\(id)", time: time, markers: [marker])
+    }
+
+    private func layout(_ meals: [ConsolidatedMarkerGroup], scale: CGFloat = 1, width: CGFloat = 400) -> CarbBarLayout {
+        CarbBarLayout.make(meals: meals, laneWidth: width, maxBarHeight: 60) {
+            CGFloat($0.timeIntervalSince(base) / 60) * scale
+        }
+    }
+
+    @Test("bar height is proportional to carbs, with 60g as the smallest full scale")
+    func heights() {
+        let small = layout([meal("a", minute: 100, carbs: 30), meal("b", minute: 300, carbs: 15)])
+        #expect(small.groups.flatMap(\.bars).map(\.height) == [30, 15])
+
+        let big = layout([meal("a", minute: 100, carbs: 120), meal("b", minute: 300, carbs: 30)])
+        #expect(big.groups.flatMap(\.bars).map(\.height) == [60, 15])
+    }
+
+    @Test("close meals keep their own bars but share one label")
+    func sharedLabel() {
+        let result = layout([meal("a", minute: 100, carbs: 20), meal("b", minute: 130, carbs: 40)])
+        #expect(result.groups.count == 1)
+        #expect(result.groups[0].bars.map(\.x) == [100, 130])
+        #expect(result.groups[0].carbsLabel == "60g")
+        #expect(result.groups[0].nameLabel == "2 meals")
+    }
+
+    @Test("bars that would touch merge into one summed bar")
+    func touchingBarsMerge() {
+        let result = layout([meal("a", minute: 100, carbs: 20), meal("b", minute: 105, carbs: 40)])
+        #expect(result.groups.flatMap(\.bars).count == 1)
+        #expect(result.groups[0].bars[0].height == 60)
+    }
+
+    @Test("zooming in splits a shared label")
+    func zoomSplits() {
+        let meals = [meal("a", minute: 30, carbs: 20), meal("b", minute: 60, carbs: 40)]
+        #expect(layout(meals, scale: 1).groups.count == 1)
+        #expect(layout(meals, scale: 4).groups.map(\.nameLabel) == ["Food a", "Food b"])
+    }
+
+    @Test("a meal without carbs is marked unknown, not 0g")
+    func unknownCarbs() {
+        let result = layout([meal("a", minute: 100, carbs: nil), meal("b", minute: 300, carbs: 0)])
+        #expect(result.groups.map(\.carbsLabel) == ["?g", "0g"])
+        #expect(result.groups.flatMap(\.bars).map(\.isUnquantified) == [true, false])
+        #expect(result.groups.flatMap(\.bars).allSatisfy { $0.height == CarbBarLayout.minBarHeight })
+    }
+
+    @Test("labels stay inside the lane and never overlap")
+    func labelsFit() {
+        for scale in stride(from: 0.1, through: 3, by: 0.1) {
+            let width = CGFloat(720 * scale)
+            let meals = [1.0, 40, 95, 130, 300, 330, 610, 719].map { meal("\($0)", minute: $0, carbs: 20) }
+            let groups = layout(meals, scale: scale, width: width).groups
+            for group in groups {
+                #expect(group.labelX - group.labelWidth / 2 >= -0.01)
+                #expect(group.labelX + group.labelWidth / 2 <= width + 0.01)
+            }
+            for (left, right) in zip(groups, groups.dropFirst()) {
+                #expect(left.labelX + left.labelWidth / 2 <= right.labelX - right.labelWidth / 2 + 0.01)
+            }
+        }
+    }
+
+    @Test("a tap picks the nearest meal and ignores empty space")
+    func taps() {
+        let result = layout([meal("a", minute: 50, carbs: 20), meal("b", minute: 300, carbs: 40)])
+        #expect(result.group(at: 60)?.id == "group-a")
+        #expect(result.group(at: 290)?.id == "group-b")
+        #expect(result.group(at: 175) == nil)
+        #expect(layout([]).group(at: 10) == nil)
+    }
+
+    @Test("markers and bars share one time axis")
+    func timeAxis() {
+        let axis = ChartTimeAxis(totalWidth: 430, timeRange: base...base.addingTimeInterval(3600))
+        #expect(axis.x(for: base) == 0)
+        #expect(axis.x(for: base.addingTimeInterval(1800)) == 200)
+        #expect(ChartTimeAxis(totalWidth: 430, timeRange: base...base).x(for: base) == 0)
+    }
+}

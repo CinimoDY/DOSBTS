@@ -47,6 +47,31 @@ struct EventMarker: Identifiable, Equatable {
     let label: String
     let rawValue: Double
     let sourceID: UUID
+    /// Meal name, shown under its carb bar. Nil for insulin and exercise.
+    var name: String? = nil
+    /// A meal logged without a carb amount. `rawValue` is 0 then, which must not
+    /// read as "0g of carbs".
+    var isUnquantified: Bool = false
+}
+
+// MARK: - ChartTimeAxis
+
+/// Time → x mapping shared by the lanes above and below the glucose chart, so a
+/// marker, a carb bar and the curve line up at every zoom level.
+struct ChartTimeAxis {
+    /// Space the chart's trailing y-axis labels take.
+    static let yAxisPadding: CGFloat = 30
+
+    let totalWidth: CGFloat
+    let timeRange: ClosedRange<Date>
+
+    var plotWidth: CGFloat { max(0, totalWidth - Self.yAxisPadding) }
+
+    func x(for time: Date) -> CGFloat {
+        let duration = timeRange.upperBound.timeIntervalSince(timeRange.lowerBound)
+        guard duration > 0 else { return 0 }
+        return time.timeIntervalSince(timeRange.lowerBound) / duration * plotWidth
+    }
 }
 
 // MARK: - ConsolidatedMarkerGroup
@@ -228,7 +253,8 @@ extension ConsolidatedMarkerGroup {
         _ groups: [ConsolidatedMarkerGroup],
         xFor: (Date) -> CGFloat,
         estimatedWidth: (ConsolidatedMarkerGroup) -> CGFloat,
-        minGap: CGFloat = 4
+        minGap: CGFloat = 4,
+        minDistance: CGFloat = minMergeDistance
     ) -> [ConsolidatedMarkerGroup] {
         var visual: [ConsolidatedMarkerGroup] = []
 
@@ -238,7 +264,7 @@ extension ConsolidatedMarkerGroup {
                 let groupX = xFor(group.time)
                 let mergeDistance = max(
                     (estimatedWidth(last) + estimatedWidth(group)) / 2 + minGap,
-                    Self.minMergeDistance
+                    minDistance
                 )
                 if groupX - lastX < mergeDistance {
                     let merged = last.markers + group.markers
