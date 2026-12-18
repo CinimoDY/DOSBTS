@@ -137,6 +137,45 @@ extension ConsolidatedMarkerGroup {
         let visible = groups.filter { (-edgeTolerance...(width + edgeTolerance)).contains(xFor($0.time)) }
         return (merged(earlier), visible, merged(later))
     }
+
+    /// An edge chip has a fixed place, so a chip it would cover joins it: a dose must
+    /// never be hidden. Repeats, because the edge chip grows with what joins it.
+    static func foldIntoEdge(
+        _ group: ConsolidatedMarkerGroup?, _ edge: ChartEdge, visible: [ConsolidatedMarkerGroup],
+        width: CGFloat, xFor: (Date) -> CGFloat, minGap: CGFloat
+    ) -> (edge: ChartEdgeGroup?, visible: [ConsolidatedMarkerGroup]) {
+        guard let group else { return (nil, visible) }
+        var folded = ChartEdgeGroup(group: group, edge: edge, includesVisible: false)
+        var rest = visible
+
+        while let index = rest.firstIndex(where: { other in
+            let x = xFor(other.time)
+            let reach = folded.estimatedWidth + minGap + other.estimatedChipWidth(isScored: false) / 2
+            return edge == .earlier ? x < reach : x > width - reach
+        }) {
+            let markers = folded.group.markers + rest.remove(at: index).markers
+            folded = ChartEdgeGroup(
+                group: ConsolidatedMarkerGroup(id: group.id, time: group.time, markers: markers.sorted { $0.time < $1.time }),
+                edge: edge, includesVisible: true
+            )
+        }
+        return (folded, rest)
+    }
+}
+
+/// The chip at a chart edge, with everything it stands for.
+struct ChartEdgeGroup: Equatable {
+    let group: ConsolidatedMarkerGroup
+    let edge: ChartEdge
+    /// Also holds entries from the visible range, so "later" alone would be wrong.
+    let includesVisible: Bool
+
+    var label: String { includesVisible ? "incl. \(edge.rawValue)" : edge.rawValue }
+
+    /// The label is 9pt, so about 6pt a character.
+    var estimatedWidth: CGFloat {
+        max(group.estimatedChipWidth(isScored: false), CGFloat(label.count) * 6 + 2 * ConsolidatedMarkerGroup.chipHorizontalPadding)
+    }
 }
 
 // MARK: - ConsolidatedMarkerGroup

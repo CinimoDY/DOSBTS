@@ -61,13 +61,18 @@ struct DigestView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: DispatchQueue.main)) { _ in
             loadFood()
         }
-        // One reload when the next 2-hour window closes, so IN PROGRESS clears
-        // while the screen stays open.
+        // Reloads when the next 2-hour window closes, with each reading until its last one
+        // is in, and when that wait is over, so IN PROGRESS clears while the screen stays open.
         .task(id: shownFood?.day.nextWindowEnd) {
             guard let end = shownFood?.day.nextWindowEnd else { return }
-            try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow) + 1))
-            guard !Task.isCancelled else { return }
-            loadFood()
+            for due in [end, end.addingTimeInterval(FoodDay.lastReadingGrace)] {
+                try? await Task.sleep(for: .seconds(max(0, due.timeIntervalSinceNow) + 1))
+                guard !Task.isCancelled else { return }
+                loadFood()
+            }
+        }
+        .onChange(of: store.state.latestSensorGlucose) {
+            if let end = shownFood?.day.nextWindowEnd, end <= Date() { loadFood() }
         }
         .onChange(of: store.state.dailyDigestLoading) { _, isLoading in
             if !isLoading, store.state.currentDailyDigest != nil {

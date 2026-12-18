@@ -411,6 +411,41 @@ struct CarbBarLayoutTests {
         #expect(split.later?.markers.map(\.id) == ["d"])
     }
 
+    @Test("a dose the edge chip would cover joins it, and its label says so")
+    func foldIntoEdge() throws {
+        func dose(_ id: String, minute: Double, units: Double) -> ConsolidatedMarkerGroup {
+            let time = base.addingTimeInterval(minute * 60)
+            return ConsolidatedMarkerGroup(id: "group-\(id)", time: time, markers: [
+                EventMarker(id: id, time: time, type: .bolus, label: "", rawValue: units, sourceID: UUID(), name: "", isUnquantified: false)
+            ])
+        }
+        func fold(_ edge: ChartEdge, _ outside: ConsolidatedMarkerGroup?, _ visible: [ConsolidatedMarkerGroup]) -> (edge: ChartEdgeGroup?, visible: [ConsolidatedMarkerGroup]) {
+            ConsolidatedMarkerGroup.foldIntoEdge(outside, edge, visible: visible, width: 400, xFor: { CGFloat($0.timeIntervalSince(base) / 60) }, minGap: 4)
+        }
+
+        let far = dose("far", minute: 200, units: 3), near = dose("near", minute: 388, units: 5), after = dose("after", minute: 440, units: 2)
+        let later = fold(.later, after, [far, near])
+        #expect(later.visible == [far])
+        #expect(later.edge?.group.markers.map(\.id) == ["near", "after"])
+        #expect(later.edge?.group.chipRows(isScored: false).first?.segments.map(\.label) == ["7U"])
+        #expect(later.edge?.label == "incl. later")
+
+        let earlier = fold(.earlier, dose("before", minute: -40, units: 2), [dose("first", minute: 10, units: 5), far])
+        #expect(earlier.visible == [far])
+        #expect(earlier.edge?.group.markers.map(\.id) == ["before", "first"])
+
+        // Nothing in the way: the label stays plain, and nothing moves without an edge chip.
+        let free = try #require(fold(.later, after, [far]).edge)
+        #expect(free.label == "later")
+        #expect(fold(.later, nil, [far, near]).visible == [far, near])
+
+        // The edge chip is wider once it holds more, so what it then reaches joins as well.
+        let reach = 400 - free.estimatedWidth - 4 - near.estimatedChipWidth(isScored: false) / 2
+        let between = dose("between", minute: Double(reach) - 1, units: 1)
+        #expect(fold(.later, after, [between]).visible == [between])
+        #expect(fold(.later, after, [between, near]).visible.isEmpty)
+    }
+
     @Test("the visible range follows the readings, and falls back to the shown time without any")
     func visibleRange() {
         func range(_ first: Date?, _ last: Date?, _ selected: Date?) -> ClosedRange<Date> {

@@ -24,6 +24,8 @@ struct UsualRangeEvidence: Equatable {
     /// 24 entries, hour 0...23 (`ClinicReportBuilder.hourlyPatterns`).
     let hourly: [HourlyPattern]
     let loadedAt: Date
+    /// The hours are clock hours of this zone.
+    var timeZoneID = TimeZone.autoupdatingCurrent.identifier
 
     /// The hours with enough days behind them to be drawn.
     var usableHours: [Int: (low: Int, high: Int)] {
@@ -35,7 +37,7 @@ struct UsualRangeEvidence: Equatable {
     }
 
     func isStale(now: Date = Date()) -> Bool {
-        now.timeIntervalSince(loadedAt) >= Self.maxAge
+        now.timeIntervalSince(loadedAt) >= Self.maxAge || timeZoneID != TimeZone.autoupdatingCurrent.identifier
     }
 }
 

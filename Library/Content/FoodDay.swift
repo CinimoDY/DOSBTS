@@ -58,6 +58,9 @@ struct FoodDay: Equatable {
     /// only a minimum and would pull the usual down.
     let usualDays: Int
 
+    /// How long a closed window waits for its last reading: the longest gap that still counts as covered.
+    static let lastReadingGrace = maxGapSeconds
+
     /// When the next open 2-hour window closes and its rise can be read.
     var nextWindowEnd: Date? {
         meals.filter { $0.rise == .inProgress }
@@ -110,6 +113,8 @@ struct FoodDay: Equatable {
     private static func rise(after meal: MealEntry, readings: [SensorGlucose], now: Date) -> Rise {
         let summary = ResponseKernel.summarize(.meal(at: meal.timestamp), readings: readings, now: now)
         if summary.isInProgress { return .inProgress }
+        // The last reading can arrive after the window closed. Wait for it, but not for long.
+        if now < summary.end.addingTimeInterval(lastReadingGrace), readings.last.map({ $0.timestamp < summary.end }) ?? true { return .inProgress }
         guard let delta = summary.delta, isCovered(meal.timestamp, until: summary.end, by: readings) else { return .noReadings }
         return .measured(delta)
     }

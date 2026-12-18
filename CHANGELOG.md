@@ -27,6 +27,13 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ### Fixed
 
+- Insulin on board now appears in the widgets and the Live Activity, counts down between readings, and follows every dose you log, edit or give to Siri. It was never filled in before. It stays hidden if it can't be known or you never logged insulin.
+- Live Activity and Dynamic Island: a reading older than 5 minutes is dimmed and shows its age, instead of looking current.
+- Meals imported from Apple Health are no longer written back to it, so their carbs don't count twice there. Changes you make to an imported meal stay in DOSBTS. Copies already in Apple Health are not removed.
+- Imported meals no longer appear twice after you edit them or restart the app, or when two apps report the same meal.
+- Nightscout: correcting an insulin dose now updates it there. Deleting an older dose removes it there too, and undoing the delete puts it back.
+- Error replies from Nightscout are no longer written to the shareable log.
+- VoiceOver on LAB: NIGHT no longer says there are no readings.
 - Insulin on board on the chart is now complete for today and for past days, including insulin given before the chart starts. Before, it was missing or too low. The current IOB figure was not affected.
 - Today's insulin curve now keeps growing as new readings arrive.
 - The FAQ links in Settings now open the DOSBTS FAQ, which is rewritten for the current screens.

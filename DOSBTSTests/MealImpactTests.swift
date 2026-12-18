@@ -478,6 +478,18 @@ struct FoodDayTests {
         #expect(day.meals.map(\.rise) == [.inProgress])
     }
 
+    @Test("a closed window waits for its last reading, but not for long")
+    func lastReadingPending() {
+        let all = foodReadings(from: noon.addingTimeInterval(-900), [100, 100, 110, 120, 130, 135, 140, 140, 140, 155], every: 15)
+        func rise(_ readings: [SensorGlucose], minutesAfterEnd minutes: Double) -> [FoodDay.Rise] {
+            build([foodMeal(noon, 72)], readings: readings, now: noon.addingTimeInterval(7200 + minutes * 60)).meals.map(\.rise)
+        }
+        #expect(rise(all.dropLast(), minutesAfterEnd: 1) == [.inProgress])
+        #expect(rise(all, minutesAfterEnd: 1) == [.measured(55)])
+        #expect(rise(all.dropLast(), minutesAfterEnd: 20) == [.measured(40)])
+        #expect(rise([], minutesAfterEnd: 20) == [.noReadings])
+    }
+
     @Test("a 23:30 meal uses the readings after midnight")
     func lateMeal() {
         let late = berlinDate(2026, 8, 12, 23, 30)
@@ -708,6 +720,8 @@ struct DigestFoodStateTests {
     @Test("clock labels follow a time zone change")
     func clockFollowsTimeZone() {
         #expect(FoodDayView.time.timeZone == .autoupdatingCurrent)
+        // The check above only means something if a fixed zone is not equal.
+        #expect(TimeZone.current != .autoupdatingCurrent)
     }
 
     @Test("the next window end is the earliest open one")
@@ -718,7 +732,8 @@ struct DigestFoodStateTests {
             FoodDay.build(date: noon, meals: meals, readings: [], now: now, calendar: berlin).nextWindowEnd
         }
         #expect(end(now: noon.addingTimeInterval(3600)) == noon.addingTimeInterval(7200))
-        #expect(end(now: noon.addingTimeInterval(7200)) == noon.addingTimeInterval(9000))
+        #expect(end(now: noon.addingTimeInterval(7200)) == noon.addingTimeInterval(7200))
+        #expect(end(now: noon.addingTimeInterval(7200 + FoodDay.lastReadingGrace)) == noon.addingTimeInterval(9000))
         #expect(end(now: noon.addingTimeInterval(20000)) == nil)
     }
 }
@@ -735,7 +750,13 @@ struct DigestFoodReloadTests {
         }
     }
 
-    @Test("a closed window, logged insulin and a new time zone each reload the food once")
+    private func expectNoMoreLoads(_ loads: Loads) async throws {
+        let count = loads.count
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(loads.count == count)
+    }
+
+    @Test("a closed window, logged insulin, a new time zone and the last reading each reload the food once")
     func reloads() async throws {
         let today = Date().startOfDay
         // Still marked open although its 2 hours are over.
@@ -750,7 +771,7 @@ struct DigestFoodReloadTests {
         let store = DirectStore(initialState: state, reducer: { state, action in
             switch action {
             case .loadDigestFood: loads.count += 1
-            case .addInsulinDelivery: directReducer(state: &state, action: action)
+            case .addInsulinDelivery, .addSensorGlucose, .setDigestFood: directReducer(state: &state, action: action)
             default: break
             }
         })
@@ -773,5 +794,24 @@ struct DigestFoodReloadTests {
         NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
         try await waitForLoads(4, loads)
         #expect(loads.count == 4)
+
+        func addReading(_ value: Int) {
+            store.dispatch(.addSensorGlucose(glucoseValues: foodReadings(from: Date(), [value])))
+        }
+        addReading(151)
+        try await waitForLoads(5, loads)
+        #expect(loads.count == 5)
+        try await expectNoMoreLoads(loads)
+
+        // With the rise measured, readings no longer reload it.
+        let measured = FoodDay.Meal(entry: open.entry, rise: .measured(40), sharesRise: false)
+        store.dispatch(.setDigestFood(food: DigestFood(date: today, content: DigestFood.Content(
+            day: FoodDay(meals: [measured], loggedCarbs: 30, usualCarbs: nil, usualDays: 0),
+            week: FoodWeek.build(endingOn: today, meals: []),
+            insulinUnits: 0
+        )), events: nil))
+        try await expectNoMoreLoads(loads)
+        addReading(152)
+        try await expectNoMoreLoads(loads)
     }
 }

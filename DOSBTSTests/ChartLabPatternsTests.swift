@@ -192,6 +192,16 @@ struct UsualRangeMiddlewareTests {
         return asked
     }
 
+    @Test("evidence is stale after an hour, or in another time zone")
+    func stale() {
+        let now = Date()
+        #expect(!evidence(loadedAt: now).isStale(now: now))
+        #expect(evidence(loadedAt: now.addingTimeInterval(-3600)).isStale(now: now))
+        var elsewhere = evidence(loadedAt: now)
+        elsewhere.timeZoneID = "Elsewhere"
+        #expect(elsewhere.isStale(now: now))
+    }
+
     @Test("switching it on loads; switching it off does not")
     func toggle() {
         #expect(asksForLoad(state(on: true), .setShowUsualRange(enabled: true)))

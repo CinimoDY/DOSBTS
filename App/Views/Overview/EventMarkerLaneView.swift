@@ -26,14 +26,20 @@ struct EventMarkerLaneView: View {
         // the axis scales with zoom (via its width), and the chip
         // footprint is content-aware, so chips split when zoomed in and merge
         // only when they'd visually collide. The pure walk lives on the model.
-        let (earlier, visible, later) = ConsolidatedMarkerGroup.splitByRange(
+        let split = ConsolidatedMarkerGroup.splitByRange(
             markerGroups, width: axis.plotWidth, xFor: axis.x(for:)
         )
-        let visualGroups = ConsolidatedMarkerGroup.consolidateByOverlap(
-            visible,
+        let consolidated = ConsolidatedMarkerGroup.consolidateByOverlap(
+            split.visible,
             xFor: axis.x(for:),
             estimatedWidth: { $0.estimatedChipWidth(isScored: false) },
             minGap: minChipGap
+        )
+        let (earlier, remaining) = ConsolidatedMarkerGroup.foldIntoEdge(
+            split.earlier, .earlier, visible: consolidated, width: axis.plotWidth, xFor: axis.x(for:), minGap: minChipGap
+        )
+        let (later, visualGroups) = ConsolidatedMarkerGroup.foldIntoEdge(
+            split.later, .later, visible: remaining, width: axis.plotWidth, xFor: axis.x(for:), minGap: minChipGap
         )
 
         ZStack(alignment: .bottom) {
@@ -49,22 +55,22 @@ struct EventMarkerLaneView: View {
         }
         .frame(height: laneHeight)
         // Above the other chips: these have no place on the curve.
-        .overlay(alignment: .topLeading) { if let earlier { edgeChip(earlier, .earlier) } }
-        .overlay(alignment: .topTrailing) { if let later { edgeChip(later, .later) } }
+        .overlay(alignment: .topLeading) { if let earlier { edgeChip(earlier) } }
+        .overlay(alignment: .topTrailing) { if let later { edgeChip(later) } }
         .padding(.trailing, ChartTimeAxis.yAxisPadding)
         .clipped()
     }
 
-    private func edgeChip(_ group: ConsolidatedMarkerGroup, _ edge: ChartEdge) -> some View {
-        FlagView(group: group, edge: edge)
+    private func edgeChip(_ edge: ChartEdgeGroup) -> some View {
+        FlagView(group: edge.group, edgeLabel: edge.label)
             .fixedSize()
             .frame(minHeight: edgeTargetHeight, alignment: .top)
             .contentShape(Rectangle())
-            .onTapGesture { onTapGroup(group) }
+            .onTapGesture { onTapGroup(edge.group) }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(accessibilityLabel(for: group)), \(edge.rawValue) than the glucose curve")
+            .accessibilityLabel("\(accessibilityLabel(for: edge.group)), \(edge.includesVisible ? "some " : "")\(edge.edge.rawValue) than the glucose curve")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { onTapGroup(group) }
+            .accessibilityAction { onTapGroup(edge.group) }
     }
 
     private func accessibilityLabel(for group: ConsolidatedMarkerGroup) -> String {
@@ -90,7 +96,7 @@ struct EventMarkerLaneView: View {
 /// overflows the 60pt lane.
 private struct FlagView: View {
     let group: ConsolidatedMarkerGroup
-    var edge: ChartEdge?
+    var edgeLabel: String?
 
     var body: some View {
         chip
@@ -99,8 +105,8 @@ private struct FlagView: View {
     private var chip: some View {
         let rows = group.chipRows(isScored: false)
         return VStack(alignment: .leading, spacing: 1) {
-            if let edge {
-                Text(edge.rawValue)
+            if let edgeLabel {
+                Text(edgeLabel)
                     .font(DOSTypography.micro)
                     .foregroundStyle(AmberTheme.amberSoft)
             }

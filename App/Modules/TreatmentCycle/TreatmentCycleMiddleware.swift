@@ -57,7 +57,7 @@ private func recheckVerdict(glucose: Int, alarmLow: Int) -> AnyPublisher<DirectA
 }
 
 func treatmentCycleMiddleware(notifications: RecheckNotifications = .live) -> Middleware<DirectState, DirectAction> {
-    return { state, action, _ in
+    return { state, action, lastState in
         switch action {
         case .logHypoTreatment(favorite: let favorite, alarmFiredAt: let alarmFiredAt, overrideTimestamp: let overrideTimestamp, mealEntryId: let mealEntryId):
             let treatmentLoggedAt = overrideTimestamp ?? Date()
@@ -133,6 +133,11 @@ func treatmentCycleMiddleware(notifications: RecheckNotifications = .live) -> Mi
 
             guard let expiryDate = state.treatmentCycleCountdownExpiry else {
                 break
+            }
+
+            // The reducer moved the expiry (clock set back, or a shorter wait chosen).
+            if expiryDate != lastState.treatmentCycleCountdownExpiry {
+                notifications.schedule(max(1, expiryDate.timeIntervalSinceNow))
             }
 
             // Only evaluate after the countdown has expired

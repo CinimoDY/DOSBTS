@@ -262,11 +262,12 @@ struct TreatmentCycleTests {
     private func emitted(
         _ action: DirectAction,
         _ state: DirectState,
+        lastState: DirectState? = nil,
         notifications: RecheckNotifications = RecheckNotifications(schedule: { _ in }, cancelPending: {})
     ) -> [DirectAction] {
         let middleware = treatmentCycleMiddleware(notifications: notifications)
         var actions: [DirectAction] = []
-        let cancellable = middleware(state, action, state)?
+        let cancellable = middleware(state, action, lastState ?? state)?
             .sink(receiveCompletion: { _ in }, receiveValue: { actions.append($0) })
         cancellable?.cancel()
         return actions
@@ -408,6 +409,25 @@ struct TreatmentCycleTests {
         reduce(&state, .resumeTreatmentCycle(loggedAt: nil, expiry: running))
         reduce(&state, .addSensorGlucose(glucoseValues: [reading(60, at: Date())]))
         #expect(state.treatmentCycleCountdownExpiry == running)
+    }
+
+    @Test("a shorter wait chosen during the countdown also brings the notification forward")
+    func shorterWaitMovesNotification() {
+        var state: DirectState = makeState()
+        state.hypoTreatmentWaitMinutes = 10
+        reduce(&state, .resumeTreatmentCycle(loggedAt: nil, expiry: Date().addingTimeInterval(25 * 60)))
+        let before = state
+        var delays: [TimeInterval] = []
+        let notifications = RecheckNotifications(schedule: { delays.append($0) }, cancelPending: {})
+        let action = DirectAction.addSensorGlucose(glucoseValues: [reading(60, at: Date())])
+
+        reduce(&state, action)
+        _ = emitted(action, state, lastState: before, notifications: notifications)
+        #expect(delays.count == 1)
+        #expect(abs((delays.first ?? 0) - 10 * 60) < 5)
+
+        _ = emitted(action, state, notifications: notifications)
+        #expect(delays.count == 1)
     }
 
     @Test("a delayed reading from before the wait ended is not judged, but a constant delay only postpones the recheck")

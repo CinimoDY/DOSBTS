@@ -73,6 +73,10 @@ private func logMiddleware(service: SendService) -> Middleware<DirectState, Dire
         case .analyzeFoodItem, .setFoodItemAnalysisResult, .setFoodItemAnalysisError:
             break
 
+        // Health data in bulk.
+        case .setUsualRange, .setLabSweeps:
+            break
+
         case .startup:
             DirectLog.deleteLogs()
 
