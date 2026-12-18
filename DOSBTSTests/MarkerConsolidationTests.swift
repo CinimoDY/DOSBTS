@@ -395,6 +395,53 @@ struct CarbBarLayoutTests {
         #expect(layout([]).group(at: 10) == nil)
     }
 
+    @Test("a meal just past the last reading keeps its bar at the edge")
+    func mealJustOutside() {
+        let result = layout([meal("a", minute: 405, carbs: 30)])
+        #expect(result.groups.map(\.edge) == [nil])
+        #expect(result.groups[0].bars.map(\.x) == [400])
+    }
+
+    @Test("doses outside the range are split off, merged per edge, and none is lost")
+    func splitByRange() {
+        let groups = [meal("a", minute: -60, carbs: 1), meal("b", minute: -30, carbs: 1), meal("c", minute: 100, carbs: 1), meal("d", minute: 500, carbs: 1)]
+        let split = ConsolidatedMarkerGroup.splitByRange(groups, width: 400) { CGFloat($0.timeIntervalSince(base) / 60) }
+        #expect(split.earlier?.markers.map(\.id) == ["a", "b"])
+        #expect(split.visible.map(\.id) == ["group-c"])
+        #expect(split.later?.markers.map(\.id) == ["d"])
+    }
+
+    @Test("the visible range follows the readings, and falls back to the shown time without any")
+    func visibleRange() {
+        func range(_ first: Date?, _ last: Date?, _ selected: Date?) -> ClosedRange<Date> {
+            ChartTimeAxis.range(first: first, last: last, selectedDate: selected, visibleHours: 3, now: base)
+        }
+        let start = base.addingTimeInterval(-7200)
+        // Today leaves room for the 20-minute prediction; a past day ends at its last reading.
+        #expect(range(start, base, nil) == start...base.addingTimeInterval(1200))
+        #expect(range(start, base, base) == start...base)
+        #expect(range(base, base, base) == base...base.addingTimeInterval(60))
+        #expect(range(nil, nil, nil) == base.addingTimeInterval(-3 * 3600)...base)
+        let day = Calendar.current.startOfDay(for: base)
+        #expect(range(nil, nil, base).lowerBound == day)
+        #expect(range(nil, nil, base).contains(base))
+    }
+
+    @Test("when space is short the carb bars go first, then the chips, never the curve")
+    func laneBudget() {
+        let full = ChartLaneBudget(available: 400)
+        #expect(full.showsChips && full.showsCarbs && full.chartHeight == 250)
+        let tight = ChartLaneBudget(available: 265)
+        #expect(tight.showsChips && !tight.showsCarbs && tight.chartHeight == 205)
+        let tiny = ChartLaneBudget(available: 190)
+        #expect(!tiny.showsChips && !tiny.showsCarbs && tiny.chartHeight == 190)
+        for available in stride(from: CGFloat(80), through: 600, by: 1) {
+            let budget = ChartLaneBudget(available: available)
+            let used = budget.chartHeight + (budget.showsChips ? 60 : 0) + (budget.showsCarbs ? 66 : 0)
+            #expect(used <= available)
+        }
+    }
+
     @Test("markers and bars share one time axis")
     func timeAxis() {
         let axis = ChartTimeAxis(totalWidth: 430, timeRange: base...base.addingTimeInterval(3600))

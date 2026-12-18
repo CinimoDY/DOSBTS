@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct CarbBarLaneView: View {
-    static let laneHeight: CGFloat = 66
+    static let laneHeight = ChartLaneBudget.carbLane
 
     let meals: [ConsolidatedMarkerGroup]
     let axis: ChartTimeAxis

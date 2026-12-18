@@ -101,23 +101,26 @@ struct ChartView: View {
                     }
 
                     GeometryReader { chartAreaGeo in
+                    // Adapts to the space actually available so the Overview VStack never
+                    // overflows the screen when the treatment banner is inserted above.
+                    let budget = ChartLaneBudget(available: chartAreaGeo.size.height)
                     ZStack(alignment: .topLeading) {
                         ScrollViewReader { scrollViewProxy in
                             ScrollView(.horizontal, showsIndicators: false) {
                                 VStack(spacing: 0) {
-                                    if store.state.markerLanePosition == .top, showsMarkerLane(available: chartAreaGeo.size.height) {
+                                    if store.state.markerLanePosition == .top, budget.showsChips {
                                         EventMarkerLaneView(
                                             markerGroups: markerGroups,
                                             axis: timeAxis,
                                             onTapGroup: onTapMarkerGroup
                                         )
-                                        .frame(width: timeAxis.totalWidth, height: Config.markerLaneHeight)
+                                        .frame(width: timeAxis.totalWidth, height: ChartLaneBudget.chipLane)
                                         .id("lane-\(store.state.markerLanePosition.rawValue)")
                                     }
 
                                     glucoseChart
                                         // Leading: mmol/L labels are narrower, and centring would shift the curve off the lanes.
-                                        .frame(width: timeAxis.totalWidth, height: chartHeight(available: chartAreaGeo.size.height), alignment: .leading)
+                                        .frame(width: timeAxis.totalWidth, height: budget.chartHeight, alignment: .leading)
                                     .onChange(of: store.state.sensorGlucoseValues) {
                                         scrollToEnd(scrollViewProxy: scrollViewProxy)
 
@@ -138,7 +141,7 @@ struct ChartView: View {
                                         showUnsmoothedValues = !showUnsmoothedValues
                                     }
 
-                                    if showsCarbLane(available: chartAreaGeo.size.height) {
+                                    if budget.showsCarbs {
                                         CarbBarLaneView(
                                             meals: mealGroups,
                                             axis: timeAxis,
@@ -147,13 +150,13 @@ struct ChartView: View {
                                         )
                                     }
 
-                                    if store.state.markerLanePosition == .bottom, showsMarkerLane(available: chartAreaGeo.size.height) {
+                                    if store.state.markerLanePosition == .bottom, budget.showsChips {
                                         EventMarkerLaneView(
                                             markerGroups: markerGroups,
                                             axis: timeAxis,
                                             onTapGroup: onTapMarkerGroup
                                         )
-                                        .frame(width: timeAxis.totalWidth, height: Config.markerLaneHeight)
+                                        .frame(width: timeAxis.totalWidth, height: ChartLaneBudget.chipLane)
                                         .id("lane-\(store.state.markerLanePosition.rawValue)")
                                     }
                                 } // VStack
@@ -266,10 +269,10 @@ struct ChartView: View {
                 .foregroundStyle(AmberTheme.cgaRed)
             }
 
-            ForEach(insulinSeries.filter { $0.type == .basal && $0.starts <= $0.ends }) { value in
+            ForEach(insulinSeries.filter { $0.type == .basal && $0.starts <= $0.ends && $0.starts <= timeRange.upperBound && $0.ends >= timeRange.lowerBound }) { value in
                 RectangleMark(
-                    xStart: .value("Starts", value.starts),
-                    xEnd: .value("Ends", value.ends),
+                    xStart: .value("Starts", max(value.starts, timeRange.lowerBound)),
+                    xEnd: .value("Ends", min(value.ends, timeRange.upperBound)),
                     yStart: .value("Units", 0),
                     yEnd: .value("Units", value.value.map(from: 0...20, to: 0...Double(alarmLow)))
                 )
@@ -287,6 +290,8 @@ struct ChartView: View {
             }
 
             // MARK: - IOB decay curve
+            // Computed when doses change, so drop samples the range has moved past.
+            let iobSeries = iobSeries.filter { timeRange.contains($0.date) }
             if !iobSeries.isEmpty {
                 let maxIOB = iobSeries.map(\.total).max() ?? 1.0
                 let iobCeiling = max(maxIOB, 1.0)
@@ -420,11 +425,6 @@ struct ChartView: View {
                 .foregroundStyle(AmberTheme.cgaRed)
             }
 
-            if let endMarker = endMarker {
-                RuleMark(
-                    x: .value("", endMarker)
-                ).foregroundStyle(.clear)
-            }
         }
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour, count: labelEvery)) { _ in
@@ -466,6 +466,8 @@ struct ChartView: View {
 
                 debounceSeriesMetadata()
                 updateSensorSeries()
+                // The IOB curve spans the loaded readings.
+                updateInsulinSeries()
                 updateSmoothedMinuteChange()
             }
 
@@ -475,6 +477,7 @@ struct ChartView: View {
 
                 debounceSeriesMetadata()
                 updateBloodSeries()
+                updateInsulinSeries()
             }
 
         }.onChange(of: store.state.insulinDeliveryValues) {
@@ -617,10 +620,6 @@ struct ChartView: View {
         static let mealSymbolSize: CGFloat = 120
         static let insulinSymbolSizeRange: ClosedRange<Double> = 30...160
         static let spacerWidth: CGFloat = 50
-        static let chartHeight: CGFloat = 250
-        /// Below this the lanes give way.
-        static let minChartHeight: CGFloat = 140
-        static let smallestChartHeight: CGFloat = 80
         static let lineStyle: StrokeStyle = .init(lineWidth: 3, lineCap: .round)
         static let smoothLineStyle: StrokeStyle = .init(lineWidth: 3.5, lineCap: .round)
         static let rawLineStyle: StrokeStyle = .init(lineWidth: 3, lineCap: .round)
@@ -635,7 +634,6 @@ struct ChartView: View {
             ZoomLevel(level: 12, name: LocalizedString("12h"), visibleHours: 12, labelEvery: 3),
             ZoomLevel(level: 24, name: LocalizedString("24h"), visibleHours: 24, labelEvery: 4)
         ]
-        static let markerLaneHeight: CGFloat = 60
     }
 
     @State private var showUnsmoothedValues: Bool = false
@@ -678,34 +676,17 @@ struct ChartView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(100), execute: task)
     }
 
-    /// Chart height adapts to the space actually available so the Overview
-    /// VStack never overflows the screen (e.g. when the treatment banner
-    /// is inserted above the chart, the chart compresses instead of pushing
-    /// the quick-action buttons under the tab bar).
-    private func chartHeight(available: CGFloat) -> CGFloat {
-        var lanes: CGFloat = 0
-        if showsMarkerLane(available: available) { lanes += Config.markerLaneHeight }
-        if showsCarbLane(available: available) { lanes += CarbBarLaneView.laneHeight }
-        return max(Config.smallestChartHeight, min(Config.chartHeight, available - lanes))
-    }
-
-    // On a small phone with the treatment banner open there isn't room for
-    // everything. The curve matters most: the carb bars go first, then the chips.
-
-    private func showsMarkerLane(available: CGFloat) -> Bool {
-        available >= Config.minChartHeight + Config.markerLaneHeight
-    }
-
-    private func showsCarbLane(available: CGFloat) -> Bool {
-        available >= Config.minChartHeight + Config.markerLaneHeight + CarbBarLaneView.laneHeight
-    }
-
     private var timeAxis: ChartTimeAxis {
-        let start = startMarker ?? Date()
-        return ChartTimeAxis(
-            totalWidth: max(0, screenWidth, seriesWidth),
-            // Never empty: a single reading still needs a drawable range.
-            timeRange: start...max(endMarker ?? start, start.addingTimeInterval(60))
+        ChartTimeAxis(totalWidth: max(0, screenWidth, seriesWidth), timeRange: visibleRange)
+    }
+
+    private var visibleRange: ClosedRange<Date> {
+        ChartTimeAxis.range(
+            first: firstTimestamp,
+            last: lastTimestamp,
+            selectedDate: store.state.selectedDate,
+            visibleHours: zoomLevel?.visibleHours ?? 24,
+            now: Date()
         )
     }
 
@@ -763,19 +744,6 @@ struct ChartView: View {
         // For mmol/L users, convert through the same path the glucose values
         // take (80 mg/dL → 4.4 mmol/L) so the line stays on the visible axis.
         convertToRequired(mgdLValue: Int(bpm.rounded()))
-    }
-
-private var startMarker: Date? {
-        return firstTimestamp
-    }
-
-    private var endMarker: Date? {
-        if let lastTimestamp = lastTimestamp, store.state.selectedDate == nil {
-            // Room for the 20-minute prediction line.
-            return Calendar.current.date(byAdding: .minute, value: 20, to: lastTimestamp)
-        }
-
-        return lastTimestamp
     }
 
     private var shouldRefresh: Bool {
@@ -933,11 +901,10 @@ private var startMarker: Date? {
         let iobDeliveries = store.state.iobDeliveries
         let firstTS = firstTimestamp
         let lastTS = lastTimestamp
-        let startDate = startMarker ?? Date()
-        let endDate = endMarker ?? Date()
+        let range = visibleRange
 
         calculationQueue.async {
-            let insulinSeries = insulinDeliveryValues.map { $0.toDatapoint(minDate: startDate, maxDate: endDate) }.compactMap { $0 }
+            let insulinSeries = insulinDeliveryValues.map { $0.toDatapoint(minDate: range.lowerBound, maxDate: range.upperBound) }.compactMap { $0 }
 
             var iobPoints: [(date: Date, total: Double, mealSnack: Double, corrBasal: Double)] = []
 
@@ -1073,7 +1040,7 @@ private var startMarker: Date? {
 
     private func populateValues(glucoseValues: [InsulinDelivery]) -> [InsulinDatapoint] {
         glucoseValues.map { value in
-            value.toDatapoint(minDate: startMarker ?? Date(), maxDate: endMarker ?? Date())
+            value.toDatapoint(minDate: visibleRange.lowerBound, maxDate: visibleRange.upperBound)
         }
         .compactMap { $0 }
     }

@@ -15,7 +15,8 @@ struct EventMarkerLaneView: View {
     let axis: ChartTimeAxis
     let onTapGroup: (ConsolidatedMarkerGroup) -> Void
 
-    private let laneHeight: CGFloat = 60
+    private let laneHeight = ChartLaneBudget.chipLane
+    private let edgeTargetHeight: CGFloat = 28
     private let touchTargetWidth: CGFloat = 88
     private let touchTargetHeight: CGFloat = 48
     private let minChipGap: CGFloat = 4
@@ -25,8 +26,11 @@ struct EventMarkerLaneView: View {
         // the axis scales with zoom (via its width), and the chip
         // footprint is content-aware, so chips split when zoomed in and merge
         // only when they'd visually collide. The pure walk lives on the model.
+        let (earlier, visible, later) = ConsolidatedMarkerGroup.splitByRange(
+            markerGroups, width: axis.plotWidth, xFor: axis.x(for:)
+        )
         let visualGroups = ConsolidatedMarkerGroup.consolidateByOverlap(
-            markerGroups,
+            visible,
             xFor: axis.x(for:),
             estimatedWidth: { $0.estimatedChipWidth(isScored: false) },
             minGap: minChipGap
@@ -44,8 +48,23 @@ struct EventMarkerLaneView: View {
             }
         }
         .frame(height: laneHeight)
+        // Above the other chips: these have no place on the curve.
+        .overlay(alignment: .topLeading) { if let earlier { edgeChip(earlier, .earlier) } }
+        .overlay(alignment: .topTrailing) { if let later { edgeChip(later, .later) } }
         .padding(.trailing, ChartTimeAxis.yAxisPadding)
         .clipped()
+    }
+
+    private func edgeChip(_ group: ConsolidatedMarkerGroup, _ edge: ChartEdge) -> some View {
+        FlagView(group: group, edge: edge)
+            .fixedSize()
+            .frame(minHeight: edgeTargetHeight, alignment: .top)
+            .contentShape(Rectangle())
+            .onTapGesture { onTapGroup(group) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(accessibilityLabel(for: group)), \(edge.rawValue) than the glucose curve")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onTapGroup(group) }
     }
 
     private func accessibilityLabel(for group: ConsolidatedMarkerGroup) -> String {
@@ -71,6 +90,7 @@ struct EventMarkerLaneView: View {
 /// overflows the 60pt lane.
 private struct FlagView: View {
     let group: ConsolidatedMarkerGroup
+    var edge: ChartEdge?
 
     var body: some View {
         chip
@@ -79,6 +99,11 @@ private struct FlagView: View {
     private var chip: some View {
         let rows = group.chipRows(isScored: false)
         return VStack(alignment: .leading, spacing: 1) {
+            if let edge {
+                Text(edge.rawValue)
+                    .font(DOSTypography.micro)
+                    .foregroundStyle(AmberTheme.amberSoft)
+            }
             ForEach(rows.indices, id: \.self) { idx in
                 let row = rows[idx]
                 HStack(spacing: 4) {

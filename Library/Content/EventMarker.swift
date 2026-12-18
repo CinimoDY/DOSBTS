@@ -72,6 +72,71 @@ struct ChartTimeAxis {
         guard duration > 0 else { return 0 }
         return time.timeIntervalSince(timeRange.lowerBound) / duration * plotWidth
     }
+
+    /// The visible range: first to last reading. Today it runs 20 minutes on, for
+    /// the prediction line. Without readings it is the shown day, or the last
+    /// `visibleHours`, so entries still land on their real time. Never empty.
+    static func range(first: Date?, last: Date?, selectedDate: Date?, visibleHours: Int, now: Date, calendar: Calendar = .current) -> ClosedRange<Date> {
+        guard let first, let last else {
+            guard let selectedDate else {
+                return now.addingTimeInterval(-Double(max(1, visibleHours)) * 3600)...now
+            }
+            let day = calendar.startOfDay(for: selectedDate)
+            return day...(calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400))
+        }
+        let end = selectedDate == nil ? last.addingTimeInterval(20 * 60) : last
+        return first...max(end, first.addingTimeInterval(60))
+    }
+}
+
+// MARK: - ChartLaneBudget
+
+/// Shares out the height the Overview has for the chart. On a small phone with
+/// the treatment banner open there isn't room for everything. The curve matters
+/// most: the carb bars go first, then the chips.
+struct ChartLaneBudget: Equatable {
+    static let chipLane: CGFloat = 60
+    static let carbLane: CGFloat = 66
+    static let maxChart: CGFloat = 250
+    /// Below this the lanes give way.
+    static let comfortableChart: CGFloat = 140
+    static let minChart: CGFloat = 80
+
+    let showsChips: Bool
+    let showsCarbs: Bool
+    let chartHeight: CGFloat
+
+    init(available: CGFloat) {
+        showsChips = available >= Self.comfortableChart + Self.chipLane
+        showsCarbs = available >= Self.comfortableChart + Self.chipLane + Self.carbLane
+        let lanes = (showsChips ? Self.chipLane : 0) + (showsCarbs ? Self.carbLane : 0)
+        chartHeight = max(Self.minChart, min(Self.maxChart, available - lanes))
+    }
+}
+
+// MARK: - Entries outside the visible range
+
+/// Entries can lie before the first or after the last reading (a sensor gap).
+/// Both lanes show them at that edge, marked as such, so none goes missing.
+enum ChartEdge: String {
+    case earlier, later
+}
+
+extension ConsolidatedMarkerGroup {
+    /// How far past the edge still counts as on the curve: about a bar's width.
+    static let edgeTolerance: CGFloat = 12
+
+    static func splitByRange(
+        _ groups: [ConsolidatedMarkerGroup], width: CGFloat, xFor: (Date) -> CGFloat
+    ) -> (earlier: ConsolidatedMarkerGroup?, visible: [ConsolidatedMarkerGroup], later: ConsolidatedMarkerGroup?) {
+        func merged(_ groups: [ConsolidatedMarkerGroup]) -> ConsolidatedMarkerGroup? {
+            groups.first.map { ConsolidatedMarkerGroup(id: $0.id, time: $0.time, markers: groups.flatMap(\.markers)) }
+        }
+        let earlier = groups.filter { xFor($0.time) < -edgeTolerance }
+        let later = groups.filter { xFor($0.time) > width + edgeTolerance }
+        let visible = groups.filter { (-edgeTolerance...(width + edgeTolerance)).contains(xFor($0.time)) }
+        return (merged(earlier), visible, merged(later))
+    }
 }
 
 // MARK: - ConsolidatedMarkerGroup
