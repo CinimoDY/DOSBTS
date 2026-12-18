@@ -121,7 +121,7 @@ struct FoodDayView: View {
     private var total: some View {
         VStack(alignment: .leading, spacing: DOSSpacing.sm) {
             HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: day.loggedCarbs.map { "CARBS \(Int($0.rounded()))g" } ?? "CARBS NOT LOGGED")
+                Text(verbatim: totalLabel)
                     .font(DOSTypography.mono(size: 15, weight: .bold))
                     .foregroundStyle(AmberTheme.amber)
                 Spacer()
@@ -135,6 +135,12 @@ struct FoodDayView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var totalLabel: String {
+        guard let logged = day.loggedCarbs else { return "CARBS NOT LOGGED" }
+        let isToday = day.meals.last.map { Calendar.current.isDateInToday($0.entry.timestamp) } ?? false
+        return "CARBS \(Int(logged.rounded()))g\(day.isTotalIncomplete ? "+?" : "")\(isToday ? " SO FAR" : "")"
     }
 
     private func usualBar(logged: Double, usual: Double) -> some View {

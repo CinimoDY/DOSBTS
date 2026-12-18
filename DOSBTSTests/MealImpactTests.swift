@@ -422,8 +422,11 @@ struct FoodDayTests {
     func unloggedCarbs() {
         let day = build([foodMeal(noon, nil)])
         #expect(day.loggedCarbs == nil)
+        #expect(!day.isTotalIncomplete)
         #expect(day.meals.map(\.blocks) == [0])
         #expect(build([foodMeal(noon, nil), foodMeal(noon, 20)]).loggedCarbs == 20)
+        #expect(build([foodMeal(noon, nil), foodMeal(noon, 20)]).isTotalIncomplete)
+        #expect(!build([foodMeal(noon, 20)]).isTotalIncomplete)
     }
 
     @Test("one block per 5 g, at least one, capped")

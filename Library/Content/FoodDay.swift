@@ -47,6 +47,11 @@ struct FoodDay: Equatable {
     let meals: [Meal]
     /// Sum of the carbs that were logged; nil when no meal has any.
     let loggedCarbs: Double?
+    /// Some meals have carbs and others don't, so the sum is a minimum.
+    var isTotalIncomplete: Bool {
+        loggedCarbs != nil && meals.contains { $0.entry.carbsGrams == nil }
+    }
+
     /// Median daily carbs over the lookback; nil below `usualMinDays`.
     let usualCarbs: Double?
     /// Days with logged carbs in the lookback.
