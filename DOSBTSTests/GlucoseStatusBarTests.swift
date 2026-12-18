@@ -155,6 +155,14 @@ struct GlucoseStalenessTests {
         #expect(GlucoseStaleness.stale(minutes: 7).minutesAgoLabel == "7 MIN AGO")
         #expect(GlucoseStaleness.veryStale(minutes: 20).minutesAgoLabel == "20 MIN AGO")
     }
+
+    @Test("old readings switch to hours at 2 h and days at 48 h")
+    func longLabels() {
+        #expect(GlucoseStaleness.veryStale(minutes: 119).minutesAgoLabel == "119 MIN AGO")
+        #expect(GlucoseStaleness.veryStale(minutes: 120).minutesAgoLabel == "2 HOURS AGO")
+        #expect(GlucoseStaleness.veryStale(minutes: 48 * 60 - 1).minutesAgoLabel == "47 HOURS AGO")
+        #expect(GlucoseStaleness.veryStale(minutes: 48 * 60).minutesAgoLabel == "2 DAYS AGO")
+    }
 }
 
 // MARK: - Display-unit formatting (review follow-up)

@@ -7,6 +7,9 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+- Readings older than two hours now say how many hours or days old they are, instead of a long count of minutes
+
 ### Fixed
 - Missed-bolus reminder: holding a favourite again to log several servings now counts the full carbs. A 3g biscuit logged as 15× was still treated as 3g, so no reminder came — DMNC-1566
 - VoiceOver now names the alarm limit buttons and sliders, the day arrows in the Digest and the Log, and the button that ends a treatment countdown

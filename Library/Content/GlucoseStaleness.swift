@@ -33,13 +33,17 @@ public enum GlucoseStaleness: Equatable {
         return .fresh
     }
 
-    /// "X MIN AGO" — nil while fresh.
+    /// "X MIN AGO", then hours from 2 h and days from 48 h — nil while fresh.
     public var minutesAgoLabel: String? {
         switch self {
         case .fresh:
             return nil
         case .stale(let minutes), .veryStale(let minutes):
-            return "\(minutes) MIN AGO"
+            switch minutes {
+            case ..<120: return "\(minutes) MIN AGO"
+            case ..<(48 * 60): return "\(minutes / 60) HOURS AGO"
+            default: return "\(minutes / (24 * 60)) DAYS AGO"
+            }
         }
     }
 }
