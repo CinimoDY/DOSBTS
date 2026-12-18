@@ -127,6 +127,51 @@ struct TreatmentCycleTests {
         #expect(state.recheckDispatched == false)
         #expect(state.showTreatmentPrompt == false)
     }
+
+    @Test("logHypoTreatment stores the meal under the id the UNDO toast holds (DMNC-1565)")
+    func logTreatmentKeepsMealEntryId() {
+        let favorite = FavoriteFood(
+            mealDescription: "Juice",
+            carbsGrams: 15,
+            proteinGrams: nil,
+            fatGrams: nil,
+            calories: nil,
+            fiberGrams: nil,
+            sortOrder: 0,
+            isHypoTreatment: true
+        )
+        let shown = favorite.toMealEntry()
+        let state = makeState()
+        var stored: [MealEntry] = []
+        let middleware = treatmentCycleMiddleware()
+        let cancellable = middleware(
+            state,
+            .logHypoTreatment(favorite: favorite, alarmFiredAt: Date(), overrideTimestamp: nil, mealEntryId: shown.id),
+            state
+        )?.sink(receiveCompletion: { _ in }, receiveValue: { emitted in
+            if case .addMealEntry(let meals) = emitted { stored += meals }
+        })
+        cancellable?.cancel()
+        // Removes the recheck notification the middleware just scheduled.
+        _ = middleware(state, .dismissTreatmentCycle, state)
+
+        #expect(stored.map(\.id) == [shown.id])
+    }
+
+    @Test("a countdown counts as running only while a cycle is active and not expired (DMNC-1565)")
+    func runningCountdown() {
+        var state: DirectState = makeState()
+        let now = Date()
+        #expect(!state.hasRunningTreatmentCountdown(at: now))
+
+        reduce(&state, .startTreatmentCycle)
+        #expect(state.hasRunningTreatmentCountdown(at: now))
+
+        // Still low at the recheck: the countdown is over, so undoing the next
+        // treatment must end the cycle instead of muting the low alarm.
+        state.treatmentCycleCountdownExpiry = now.addingTimeInterval(-1)
+        #expect(!state.hasRunningTreatmentCountdown(at: now))
+    }
 }
 
 // MARK: - Predictive Low Alarm Tests

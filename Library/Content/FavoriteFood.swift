@@ -97,8 +97,9 @@ extension FavoriteFood {
         )
     }
 
-    func toMealEntry() -> MealEntry {
+    func toMealEntry(id: UUID = UUID()) -> MealEntry {
         MealEntry(
+            id: id,
             timestamp: Date(),
             mealDescription: mealDescription,
             carbsGrams: carbsGrams,

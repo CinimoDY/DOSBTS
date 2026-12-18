@@ -160,7 +160,7 @@ enum DirectAction {
     case showTreatmentPrompt(alarmFiredAt: Date)
     case setShowTreatmentPrompt(show: Bool)
     case clearStaleTreatmentPrompt
-    case logHypoTreatment(favorite: FavoriteFood, alarmFiredAt: Date, overrideTimestamp: Date?)
+    case logHypoTreatment(favorite: FavoriteFood, alarmFiredAt: Date, overrideTimestamp: Date?, mealEntryId: UUID = UUID())
     case startTreatmentCycle
     case endTreatmentCycle
     case dismissTreatmentCycle

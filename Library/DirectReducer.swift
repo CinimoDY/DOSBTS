@@ -421,7 +421,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
             state.alarmFiredAt = nil
         }
 
-    case .logHypoTreatment(favorite: _, alarmFiredAt: _, overrideTimestamp: let overrideTimestamp):
+    case .logHypoTreatment(favorite: _, alarmFiredAt: _, overrideTimestamp: let overrideTimestamp, mealEntryId: _):
         state.treatmentLoggedAt = overrideTimestamp ?? Date()
         state.showTreatmentPrompt = false
         state.recheckDispatched = false
