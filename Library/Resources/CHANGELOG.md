@@ -7,6 +7,49 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 143] — 2026-12-18
+
+### Added
+
+- **Usual range band** behind the main chart: where your glucose usually sits at that time of day, from your last 30 days. Off by default, in Settings → Glucose & Display. — PR #135
+- **Food day in the Digest.** Every meal with its carbs in 5 g blocks, how far glucose rose within 2 hours, and the day's carbs next to your usual. Sensor gaps show NO READINGS, and meals within 2 hours of each other are marked with *. — PR #135
+- **Week grid in the Digest** of when and how much you eat. Tap a square for its meals. A ? means some carbs weren't logged. — PR #135
+- **Hypo Recap** in the Log: how many lows you treated in the last 30 or 90 days, how long recovery took, how often you treated again, and what you used. — PR #135
+- **Carb bars under the glucose curve.** Every meal is now a bar on the same time axis as your glucose: the taller the bar, the more carbs, with the amount and the meal's name below it. Tap a bar for the meal. Meals logged close together share one label until you zoom in. — DMNC-1783, PR #135
+- Type a food and its carbs, like "popcorn 40", to log it with one tap. — DMNC-1784, PR #135
+
+### Changed
+
+- The Chart Lab keeps only the NIGHT tab. The meal sweep moved to Food Impact, the patterns became the usual range band, and the carb bars replace the MEALS tab. — PR #135
+- Smaller app: seven alarm sounds take up less space, with the same length and loudness. — PR #135
+- The recheck countdown after a low now starts when you ate, not when you logged it. If that was longer ago than your recheck time, the app rechecks once you close the food list, or reminds you after a minute, and does not mute the low alarm. If you eat again during the countdown, it counts from the food you ate last. — PR #135
+- The icons above the chart now show insulin and exercise only. Meals moved to the bars. — DMNC-1783, PR #135
+- **Tidier top of the Overview.** Everything lines up on the same two edges: glucose, warnings and sensor status on the left, insulin on board and buttons on the right. The unit sits next to the reading instead of floating above the chart, and the snooze line has clear +30 MIN and END buttons. — PR #135
+- **One food input.** Log Meal has a single field at the top with MIC, SCAN and PHOTO inside it. Below it come favourites, food you've eaten before, adding it yourself, and the paid AI estimate last. The plate's REPLACE uses the same field. — DMNC-1784, PR #135
+
+### Fixed
+
+- Insulin on board now appears in the widgets and the Live Activity, counts down between readings, and follows every dose you log, edit or give to Siri. It was never filled in before. It stays hidden if it can't be known or you never logged insulin. — PR #135
+- Live Activity and Dynamic Island: a reading older than 5 minutes is dimmed and shows its age, instead of looking current. — PR #135
+- Meals imported from Apple Health are no longer written back to it, so their carbs don't count twice there. Changes you make to an imported meal stay in DOSBTS. Copies already in Apple Health are not removed. — PR #135
+- Imported meals no longer appear twice after you edit them or restart the app, or when two apps report the same meal. — PR #135
+- Nightscout: correcting an insulin dose now updates it there. Deleting an older dose removes it there too, and undoing the delete puts it back. Without a connection at that moment, the change is not sent later. — PR #135
+- The shareable log no longer contains your meals, insulin doses or error replies from Nightscout. — PR #135
+- The STILL LOW screen closes once your glucose is back above your low limit. — PR #135
+- The recheck reminder moves forward when you choose a shorter recheck time during a countdown. — PR #135
+- VoiceOver on LAB: NIGHT no longer says there are no readings. — PR #135
+- Insulin on board on the chart is now complete for today and for past days, including insulin given before the chart starts. Before, it was missing or too low. The current IOB figure was not affected. — PR #135
+- Today's insulin curve now keeps growing as new readings arrive. — PR #135
+- The FAQ links in Settings now open the DOSBTS FAQ, which is rewritten for the current screens. — PR #135
+- The CARBS and INSULIN cards and the timeline in the Digest now update after you log something. — PR #135
+- Editing only the name or time of a meal without carbs no longer saves it as 0 g, and changing the time of a meal without a name no longer deletes it. — PR #135
+- Number cards in the Digest and statistics line up. — PR #135
+- The AI insight in the Digest now uses your glucose unit. With mmol/L selected it was written in mg/dL. Older insights change when you tap REFRESH. — PR #135
+- Low treatments logged from a notification are now always kept for the Hypo Recap. — PR #135
+- A delayed glucose reading from before the countdown ended no longer decides the recheck. — PR #135
+- The early warning for a coming low works again after a recovery while the phone is locked. Before, it stayed off until you opened the Overview. — PR #135
+- The label above the chart now follows the 3h, 6h, 12h and 24h buttons. It always said 24 hours. — PR #135
+
 ## [Build 142] — 2026-12-18
 
 ### Added
