@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 143] — 2026-12-18
+
 ### Added
 
 - **Usual range band** behind the main chart: where your glucose usually sits at that time of day, from your last 30 days. Off by default, in Settings → Glucose & Display. — PR #135
