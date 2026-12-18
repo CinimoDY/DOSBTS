@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import GRDB
 @testable import DOSBTSApp
 import Testing
 
@@ -242,5 +243,28 @@ struct HypoRecapTests {
         directReducer(state: &state, action: .setHypoLows(lows: [low("Juice", 10)]))
         #expect(state.hypoLows?.count == 1)
         #expect(AppState(defaults: defaults).hypoLows == nil)
+    }
+}
+
+// MARK: - Treatment event storage
+
+@Suite("Treatment event storage")
+struct TreatmentEventStorageTests {
+    @Test("a treatment logged from a notification before the app is active is stored")
+    func storedWhileInactive() async throws {
+        let dbQueue = try #require(DataStore.shared.dbQueue)
+        var state = AppState(defaults: makeTestDefaults())
+        state.appState = .inactive
+        let event = TreatmentEvent(
+            mealEntryId: UUID(), alarmFiredAt: Date(), treatmentLoggedAt: Date(),
+            treatmentType: "Test", glucoseAtTreatment: 60, countdownMinutes: 15
+        )
+        let middleware = treatmentEventStoreMiddleware()
+        _ = middleware(state, .startup, state)
+        _ = middleware(state, .addTreatmentEvent(treatmentEvent: event), state)
+
+        // Deleting reports whether it was there, and leaves nothing behind.
+        let wasStored = try await dbQueue.write { try event.delete($0) }
+        #expect(wasStored)
     }
 }
