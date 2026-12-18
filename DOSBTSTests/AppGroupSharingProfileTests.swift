@@ -12,18 +12,6 @@ import Foundation
 import Testing
 @testable import DOSBTSApp
 
-private func clearSharedAlarmKeys() {
-    let keys = AppGroupAlarmProfileKeys.self
-    for key in [
-        keys.dayAlarmHigh, keys.dayAlarmLow,
-        keys.nightAlarmHigh, keys.nightAlarmLow,
-        keys.nightStartHour, keys.nightStartMinute,
-        keys.nightEndHour, keys.nightEndMinute
-    ] {
-        UserDefaults.shared.removeObject(forKey: key)
-    }
-}
-
 @Suite("AppGroupAlarmProfileKeys are stable", .serialized)
 struct AppGroupAlarmProfileKeysTests {
 
@@ -40,17 +28,19 @@ struct AppGroupAlarmProfileKeysTests {
     }
 }
 
-@Suite("Profile resolution from shared UserDefaults", .serialized)
+/// Uses its own defaults: `AppGroupMiddlewareDispatchTests` rewrites the shared
+/// ones in parallel, which made `resolvesNight` fail at random.
+@Suite("Profile resolution from stored keys")
 struct SharedDefaultsProfileResolutionTests {
 
     @Test("Returns nil thresholds when any profile field is missing")
     func incompleteFallback() {
-        clearSharedAlarmKeys()
+        let defaults = makeTestDefaults()
         // Write only a partial set
         let keys = AppGroupAlarmProfileKeys.self
-        UserDefaults.shared.set(180, forKey: keys.dayAlarmHigh)
-        UserDefaults.shared.set(80, forKey: keys.dayAlarmLow)
-        UserDefaults.shared.set(200, forKey: keys.nightAlarmHigh)
+        defaults.set(180, forKey: keys.dayAlarmHigh)
+        defaults.set(80, forKey: keys.dayAlarmLow)
+        defaults.set(200, forKey: keys.nightAlarmHigh)
         // Missing nightAlarmLow — caller must fall back
 
         // We exercise the resolution algorithm here directly since the widget's
@@ -60,34 +50,34 @@ struct SharedDefaultsProfileResolutionTests {
                           keys.nightAlarmHigh, keys.nightAlarmLow,
                           keys.nightStartHour, keys.nightStartMinute,
                           keys.nightEndHour, keys.nightEndMinute]
-            .allSatisfy { UserDefaults.shared.object(forKey: $0) != nil }
+            .allSatisfy { defaults.object(forKey: $0) != nil }
         #expect(!allPresent)
     }
 
     @Test("Returns night thresholds when active profile is night")
     func resolvesNight() {
-        clearSharedAlarmKeys()
+        let defaults = makeTestDefaults()
         let keys = AppGroupAlarmProfileKeys.self
-        UserDefaults.shared.set(180, forKey: keys.dayAlarmHigh)
-        UserDefaults.shared.set(80, forKey: keys.dayAlarmLow)
-        UserDefaults.shared.set(200, forKey: keys.nightAlarmHigh)
-        UserDefaults.shared.set(85, forKey: keys.nightAlarmLow)
+        defaults.set(180, forKey: keys.dayAlarmHigh)
+        defaults.set(80, forKey: keys.dayAlarmLow)
+        defaults.set(200, forKey: keys.nightAlarmHigh)
+        defaults.set(85, forKey: keys.nightAlarmLow)
 
         let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
         let h = now.hour ?? 12
         let m = now.minute ?? 0
         let endTotal = h * 60 + m + 2
-        UserDefaults.shared.set(h, forKey: keys.nightStartHour)
-        UserDefaults.shared.set(m, forKey: keys.nightStartMinute)
-        UserDefaults.shared.set((endTotal / 60) % 24, forKey: keys.nightEndHour)
-        UserDefaults.shared.set(endTotal % 60, forKey: keys.nightEndMinute)
+        defaults.set(h, forKey: keys.nightStartHour)
+        defaults.set(m, forKey: keys.nightStartMinute)
+        defaults.set((endTotal / 60) % 24, forKey: keys.nightEndHour)
+        defaults.set(endTotal % 60, forKey: keys.nightEndMinute)
 
         let profile = resolveActiveAlarmProfile(
             at: Date(),
-            nightStartHour: UserDefaults.shared.integer(forKey: keys.nightStartHour),
-            nightStartMinute: UserDefaults.shared.integer(forKey: keys.nightStartMinute),
-            nightEndHour: UserDefaults.shared.integer(forKey: keys.nightEndHour),
-            nightEndMinute: UserDefaults.shared.integer(forKey: keys.nightEndMinute)
+            nightStartHour: defaults.integer(forKey: keys.nightStartHour),
+            nightStartMinute: defaults.integer(forKey: keys.nightStartMinute),
+            nightEndHour: defaults.integer(forKey: keys.nightEndHour),
+            nightEndMinute: defaults.integer(forKey: keys.nightEndMinute)
         )
         #expect(profile == .night)
     }
