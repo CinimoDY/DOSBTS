@@ -113,7 +113,7 @@ private struct DisplaySettingsSection: View {
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
                     Toggle("Chart Lab", isOn: showChartLab).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
-                    Text("Experimental chart views appear as LAB tabs beside GLUCOSE on the Overview. Off by default. Nothing in the lab is dosing advice.")
+                    Text("Adds a LAB: NIGHT tab on the Overview: one night from 20:00 to 10:00, with sleep, heart rate and insulin. Experimental. Not dosing advice.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
                 }

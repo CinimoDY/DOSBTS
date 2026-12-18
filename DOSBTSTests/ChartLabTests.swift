@@ -675,6 +675,40 @@ struct ChartLabGateTests {
     }
 }
 
+// MARK: - Removed tabs
+
+@Suite("Removed Chart Lab tabs")
+struct RemovedLabTabTests {
+    /// The key `selectedReportType` is stored under, as a build that still had the
+    /// tab would have written it.
+    private static let key = "libre-direct.settings.selected-report-type"
+
+    @Test("a stored tab that no longer exists opens on GLUCOSE, lab on or off",
+          arguments: ["labMeals", "labSweep", "labPatterns"], [true, false])
+    func removedTabFallsBack(rawValue: String, labOn: Bool) {
+        let defaults = makeTestDefaults()
+        // Written through the accessor first, so a renamed key fails here instead of
+        // passing on a key nobody reads.
+        defaults.selectedReportType = .statistics
+        #expect(defaults.string(forKey: Self.key) == "statistics")
+        defaults.set(rawValue, forKey: Self.key)
+        defaults.showChartLab = labOn
+
+        let state = AppState(defaults: defaults)
+        #expect(state.selectedReportType == .glucose)
+        #expect(ReportType.visible(labEnabled: labOn).contains(state.selectedReportType))
+    }
+
+    @Test("NIGHT is still offered and selectable with the lab on")
+    func nightStays() {
+        var state: DirectState = makeState()
+        reduce(&state, .setShowChartLab(enabled: true))
+        #expect(ReportType.visible(labEnabled: state.showChartLab).contains(.labNight))
+        reduce(&state, .setSelectedReportType(reportType: .labNight))
+        #expect(state.selectedReportType == .labNight)
+    }
+}
+
 // MARK: - Readout height source pin
 
 @Suite("Lab readout height")
