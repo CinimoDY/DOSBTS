@@ -2,11 +2,11 @@
 //  ChartLabSweepTests.swift
 //  DOSBTSTests
 //
-//  Chart Lab P3 (DMNC-1503): `LAB: SWEEP` — the event-locked response overlay.
-//  Everything pinned here is pure: the sweep builder, the per-bin percentile
+//  Food Impact's MEAL SWEEP (DMNC-1503), the event-locked response overlay.
+//  Pinned here: the sweep builder, the per-bin percentile
 //  bands, the carb buckets, the twin finder, the LAPS line, the y-domain floor,
-//  the 90-day read cap, and the transient-state reducer. No view instantiation,
-//  no GRDB.
+//  the 90-day read cap, the transient-state reducer, and when the
+//  screen loads (hosted for real, no GRDB).
 //
 //  The parity suite is the load-bearing one: `SweepStatistics` re-implements the
 //  baseline/peak/confounder rules that `MealOverlayLogic` owns (it has to — the
@@ -17,7 +17,9 @@
 
 import Combine
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 @testable import DOSBTSApp
 
 // MARK: - Shared helpers
@@ -817,7 +819,7 @@ struct LabSweepEvidenceTests {
         #expect(state.labSweeps == nil)
     }
 
-    @Test("the sweep read is capped at 90 days — the ALL chip does not read 9999")
+    @Test("the sweep read is capped at 90 days")
     func daysCap() {
         #expect(LabSweepStore.effectiveDays(7) == 7)
         #expect(LabSweepStore.effectiveDays(30) == 30)
@@ -1031,135 +1033,131 @@ struct SweepWindowingTests {
     }
 }
 
-// MARK: - Middleware trigger set
+// MARK: - Loading
 
-@Suite("Lab sweep middleware triggers")
-struct LabSweepMiddlewareTests {
-
-    /// Drain a middleware's publisher synchronously. `nil` for both "no publisher"
-    /// and "an `Empty()` that emits nothing" — from the caller's side both mean
-    /// "this action does not reload".
-    private func emitted(_ publisher: AnyPublisher<DirectAction, DirectError>?) -> DirectAction? {
-        guard let publisher else { return nil }
-        var result: DirectAction?
-        let cancellable = publisher.sink(receiveCompletion: { _ in }, receiveValue: { result = $0 })
-        cancellable.cancel()
-        return result
+@Suite("Meal sweep loading")
+@MainActor
+struct LabSweepLoadingTests {
+    private func emits(_ state: DirectState, _ action: DirectAction) -> Bool {
+        var fired = false
+        let cancellable = labSweepMiddleware()(state, action, state)?
+            .sink(receiveCompletion: { _ in }, receiveValue: { _ in fired = true })
+        cancellable?.cancel()
+        return fired
     }
 
-    private func loadDays(_ action: DirectAction?) -> Int? {
-        guard let action, case .loadLabSweeps(days: let days) = action else { return nil }
-        return days
+    @Test("a load while the scene is not active is dropped")
+    func inactiveDropsTheLoad() {
+        var state = makeState()
+        for phase in [ScenePhase.inactive, .background] {
+            state.appState = phase
+            var completedEmpty = false
+            let cancellable = labSweepMiddleware()(state, .loadLabSweeps(days: 30), state)?
+                .sink(
+                    receiveCompletion: { _ in completedEmpty = true },
+                    receiveValue: { _ in Issue.record("loaded while \(phase)") }
+                )
+            // `Empty` completes on the spot; a database read could not have.
+            #expect(completedEmpty)
+            cancellable?.cancel()
+        }
     }
 
-    /// A state parked on the sweep tab, on Overview, in an active scene.
-    private func onSweepTab(days: Int = 30) -> AppState {
-        var state = AppState(defaults: makeTestDefaults())
+    @Test("the middleware starts no load of its own, so a closed screen reads nothing")
+    func coldWithoutTheScreen() {
+        var state = makeState()
         state.appState = .active
-        state.selectedView = DirectConfig.overviewViewTag
-        state.showChartLab = true
-        state.selectedReportType = .labSweep
-        state.statisticsDays = days
-        return state
+        #expect(!emits(state, .setAppState(appState: .active)))
+        #expect(!emits(state, .setStatisticsDays(days: 7)))
+        #expect(!emits(state, .setSelectedReportType(reportType: .statistics)))
+        #expect(!emits(state, .addMealEntry(mealEntryValues: [makeMeal(at: fixedNow, carbs: 60)])))
+        #expect(!emits(state, .addSensorGlucose(glucoseValues: [])))
     }
 
-    @Test("a day chip reloads with the window the reducer already applied")
-    func chipReloads() {
-        let state = onSweepTab(days: 9999)
-        let action = emitted(labSweepMiddleware()(state, .setStatisticsDays(days: 9999), state))
-        // The ALL sentinel travels as-is; `LabSweepStore.effectiveDays` clamps it
-        // inside the load arm, so exactly one function owns the cap.
-        #expect(loadDays(action) == 9999)
-    }
+    /// Hosts the real screen and records the windows it asks for.
+    private final class Recorder { var days: [Int] = [] }
 
-    @Test("nothing reloads while the sweep tab is not what the user is looking at")
-    func gatedOnVisibility() {
-        var other = onSweepTab()
-        other.selectedReportType = .glucose
-        #expect(emitted(labSweepMiddleware()(other, .setStatisticsDays(days: 7), other)) == nil)
-
-        var inactive = onSweepTab()
-        inactive.appState = .background
-        #expect(emitted(labSweepMiddleware()(inactive, .setStatisticsDays(days: 7), inactive)) == nil)
-
-        // The day chips also live on the Lists tab's statistics; a chip tapped
-        // there must not re-read the sweep period behind a screen nobody is on.
-        var elsewhere = onSweepTab()
-        elsewhere.selectedView = DirectConfig.overviewViewTag + 1
-        #expect(emitted(labSweepMiddleware()(elsewhere, .setStatisticsDays(days: 7), elsewhere)) == nil)
-    }
-
-    @Test("becoming active reloads — a cold launch into the tab must not strand the loading pulse")
-    func appStateReloads() {
-        let state = onSweepTab(days: 7)
-        #expect(loadDays(emitted(labSweepMiddleware()(state, .setAppState(appState: .active), state))) == 7)
-        #expect(emitted(labSweepMiddleware()(state, .setAppState(appState: .background), state)) == nil)
-    }
-
-    @Test("entering the tab reloads; staying on it does not")
-    func tabEntryIsEdgeTriggered() {
-        let state = onSweepTab(days: 30)
-
-        var arriving = state
-        arriving.selectedReportType = .statistics   // where the user came FROM
-        #expect(loadDays(emitted(labSweepMiddleware()(
-            state, .setSelectedReportType(reportType: .labSweep), arriving
-        ))) == 30)
-
-        // Already on the tab (e.g. the toolbar re-asserting the selection) — no
-        // second read for a transition that did not happen.
-        #expect(emitted(labSweepMiddleware()(
-            state, .setSelectedReportType(reportType: .labSweep), state
-        )) == nil)
-    }
-
-    @Test("a new reading reloads only while something is still in progress")
-    func glucoseReloadsOnlyForLiveSweeps() {
-        let live = makeSweep(
-            mealTime: fixedNow.addingTimeInterval(minutes(-30)), carbs: 60,
-            isInProgress: true
+    private func host(_ state: AppState, _ recorder: Recorder) -> (DirectStore, UIWindow) {
+        let store = DirectStore(initialState: state, reducer: { directReducer(state: &$0, action: $1) }, middlewares: [
+            { _, action, _ in
+                if case .loadLabSweeps(days: let days) = action { recorder.days.append(days) }
+                return nil
+            }
+        ])
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.rootViewController = UIHostingController(
+            rootView: NavigationStack { LabSweepView() }.environmentObject(store)
         )
-        let done = makeSweep(mealTime: mealTime(daysAgo: 1), carbs: 60)
-
-        var withLive = onSweepTab()
-        withLive.labSweeps = LabSweepEvidence(days: 30, sweeps: [live, done], loadedAt: fixedNow)
-        #expect(loadDays(emitted(labSweepMiddleware()(
-            withLive, .addSensorGlucose(glucoseValues: []), withLive
-        ))) == 30)
-
-        var settled = onSweepTab()
-        settled.labSweeps = LabSweepEvidence(days: 30, sweeps: [done], loadedAt: fixedNow)
-        #expect(emitted(labSweepMiddleware()(
-            settled, .addSensorGlucose(glucoseValues: []), settled
-        )) == nil)
-
-        // Nothing loaded yet: `.setAppState(.active)` owns that case, not every reading.
-        let empty = onSweepTab()
-        #expect(emitted(labSweepMiddleware()(
-            empty, .addSensorGlucose(glucoseValues: []), empty
-        )) == nil)
+        window.makeKeyAndVisible()
+        return (store, window)
     }
 
-    @Test("editing the log reloads — an edit changes the drawn set as much as an add")
-    func logEditsReload() {
-        let state = onSweepTab(days: 90)
-        let meal = makeMeal(at: mealTime(daysAgo: 1), carbs: 60)
-        let delivery = InsulinDelivery(starts: fixedNow, ends: fixedNow, units: 2, type: .correctionBolus)
-        let exercise = ExerciseEntry(
-            startTime: fixedNow, endTime: fixedNow, activityType: "Running",
-            durationMinutes: 30, activeCalories: nil, source: nil
-        )
+    /// Waits for the condition rather than for a fixed time.
+    private func waitUntil(_ condition: () -> Bool) async throws -> Bool {
+        for _ in 0..<100 where !condition() {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return condition()
+    }
 
-        for action: DirectAction in [
-            .addMealEntry(mealEntryValues: [meal]),
-            .updateMealEntry(mealEntry: meal),
-            .deleteMealEntry(mealEntry: meal),
-            .addInsulinDelivery(insulinDeliveryValues: [delivery]),
-            .deleteInsulinDelivery(insulinDelivery: delivery),
-            .addExerciseEntry(exerciseEntryValues: [exercise]),
-            .deleteExerciseEntry(exerciseEntry: exercise)
-        ] {
-            #expect(loadDays(emitted(labSweepMiddleware()(state, action, state))) == 90)
+    @Test("opening the screen asks for its data, whatever the Overview has selected")
+    func openingLoads() async throws {
+        for type in [ReportType.glucose, .statistics] {
+            var state = makeState()
+            state.appState = .active
+            state.showChartLab = false
+            state.selectedReportType = type
+            state.statisticsDays = 7
+            let recorder = Recorder()
+            let (_, window) = host(state, recorder)
+            defer { window.isHidden = true }
+
+            #expect(try await waitUntil { !recorder.days.isEmpty })
+            // Its own window, not the Overview's day chip.
+            #expect(recorder.days == [30])
+        }
+    }
+
+    @Test("the open screen asks again when the scene returns, and when a meal is logged")
+    func openScreenReloads() async throws {
+        var state = makeState()
+        state.appState = .inactive
+        let recorder = Recorder()
+        let (store, window) = host(state, recorder)
+        defer { window.isHidden = true }
+        #expect(try await waitUntil { recorder.days.count == 1 })
+
+        store.dispatch(.setAppState(appState: .active))
+        #expect(try await waitUntil { recorder.days.count == 2 })
+
+        store.dispatch(.setMealEntryValues(mealEntryValues: [makeMeal(at: fixedNow, carbs: 60)]))
+        #expect(try await waitUntil { recorder.days.count == 3 })
+    }
+
+    @Test("a new reading reloads only while a meal is still in its window")
+    func readingsReloadOnlyLiveSweeps() async throws {
+        for live in [true, false] {
+            var state = makeState()
+            state.appState = .active
+            state.labSweeps = LabSweepEvidence(
+                days: 30,
+                sweeps: [makeSweep(mealTime: fixedNow, carbs: 60, isInProgress: live)],
+                loadedAt: fixedNow
+            )
+            let recorder = Recorder()
+            let (store, window) = host(state, recorder)
+            defer { window.isHidden = true }
+            #expect(try await waitUntil { recorder.days.count == 1 })
+
+            store.dispatch(.addSensorGlucose(glucoseValues: [
+                SensorGlucose(timestamp: Date(), rawGlucoseValue: 120, intGlucoseValue: 120)
+            ]))
+            // A later, unconditional reload proves the reading had its chance.
+            store.dispatch(.setMealEntryValues(mealEntryValues: [makeMeal(at: fixedNow, carbs: 60)]))
+            let expected = live ? 3 : 2
+            #expect(try await waitUntil { recorder.days.count >= expected })
+            #expect(recorder.days.count == expected)
         }
     }
 }

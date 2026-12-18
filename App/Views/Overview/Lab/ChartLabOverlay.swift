@@ -24,7 +24,7 @@ extension ReportType {
         switch self {
         case .labNight: return [.nightContext]
         case .labPatterns: return [.ghostBand]
-        case .labSweep, .glucose, .timeInRange, .statistics: return []
+        case .glucose, .timeInRange, .statistics: return []
         }
     }
 }

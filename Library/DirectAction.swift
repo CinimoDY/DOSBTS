@@ -210,9 +210,9 @@ enum DirectAction {
     // MARK: Chart Lab (DMNC-1500)
     case setShowChartLab(enabled: Bool)
 
-    // MARK: LAB: SWEEP (DMNC-1503)
-    /// On-demand, cold-path load for the sweep tab. `days` is clamped to 90 by
-    /// `LabSweepStore.effectiveDays` — the ALL chip's 9999 sentinel never reaches GRDB.
+    // MARK: Meal sweep (DMNC-1503)
+    /// On-demand, cold-path load for Food Impact's MEAL SWEEP. `days` is clamped to
+    /// 90 by `LabSweepStore.effectiveDays`.
     case loadLabSweeps(days: Int)
     case setLabSweeps(evidence: LabSweepEvidence?)
 

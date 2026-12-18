@@ -247,8 +247,8 @@ struct ChartLabFactsCopyGuardTests {
         #expect(Self.swiftFiles().count >= 5)
     }
 
-    /// Imperatives. `dose` is banned as a word; the standing safety footer is
-    /// the one sanctioned use and is exempted by exact text.
+    /// Imperatives. `dose` is banned as a word; the standing safety footers
+    /// are the one sanctioned use and are exempted by exact text.
     private static let bannedCopy = [
         "\\btake\\b", "\\btaking\\b", "\\binject", "\\bdose\\b", "\\bdosing\\b",
         "\\badminister", "\\bgive\\b", "units to", "you should", "bolus now", "bolus for", "correct with"
@@ -256,7 +256,7 @@ struct ChartLabFactsCopyGuardTests {
 
     @Test("no dosing language in anything the lab prints")
     func rule_noDosingLanguageInFactCopy() throws {
-        let exempt: Set<String> = ["LAB · EXPERIMENTAL · NOT DOSE ADVICE"]
+        let exempt: Set<String> = ["LAB · EXPERIMENTAL · NOT DOSE ADVICE", "REFERENCE ONLY · NOT DOSE ADVICE"]
         let regexes = try Self.bannedCopy.map { try NSRegularExpression(pattern: $0, options: .caseInsensitive) }
 
         var hits: [String] = []

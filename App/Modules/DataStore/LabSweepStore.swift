@@ -2,7 +2,7 @@
 //  LabSweepStore.swift
 //  DOSBTSApp
 //
-//  Raw-row loader for `LAB: SWEEP` (DMNC-1503, Chart Lab P3). The persisted
+//  Raw-row loader for Food Impact's MEAL SWEEP (DMNC-1503). The persisted
 //  `MealImpact` rows stop at 30 days and only exist for meals whose 2 h window has
 //  closed, so a 90-day sweep set has to be recomputed from raw readings.
 //
@@ -32,13 +32,8 @@ struct LabSweepRaw {
 // MARK: - LabSweepStore
 
 enum LabSweepStore {
-    /// The sweep read is capped at 90 days.
-    ///
-    /// `ChartZoomRow`'s ALL chip dispatches `DaysZoom.allDays` (9999), which is a
-    /// deliberate sentinel for the statistics SQL. Handing it to this read would
-    /// pull every reading the user has ever recorded into memory to draw at most
-    /// 120 sweeps. ALL therefore behaves as 90 d here, which is also the plan's
-    /// contract.
+    /// The sweep read is capped at 90 days: a longer window would pull every reading
+    /// the user has ever recorded into memory to draw at most 120 sweeps.
     static let maxDays = 90
 
     static func effectiveDays(_ days: Int) -> Int {

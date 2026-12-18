@@ -110,7 +110,7 @@ struct ChartZoomRow: View {
             switch store.state.selectedReportType {
             case .glucose:
                 hoursRow
-            case .timeInRange, .statistics, .labSweep, .labPatterns:
+            case .timeInRange, .statistics, .labPatterns:
                 daysRow
             case .labNight:
                 // The night window is fixed (20:00 → 10:00): there is nothing

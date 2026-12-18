@@ -11,7 +11,6 @@ enum ReportType: String, CaseIterable {
     case statistics
     // Chart Lab (DMNC-1500) — experimental, hidden unless `showChartLab`.
     case labNight
-    case labSweep
     case labPatterns
 
     /// On-screen label, deliberately separate from the persisted rawValue.
@@ -21,7 +20,6 @@ enum ReportType: String, CaseIterable {
         case .timeInRange: return "TIME IN RANGE"
         case .statistics: return "STATISTICS"
         case .labNight: return "LAB: NIGHT"
-        case .labSweep: return "LAB: SWEEP"
         case .labPatterns: return "LAB: PATTERNS"
         }
     }
@@ -29,7 +27,7 @@ enum ReportType: String, CaseIterable {
     /// Experimental surface, gated by `showChartLab`.
     var isLab: Bool {
         switch self {
-        case .labNight, .labSweep, .labPatterns: return true
+        case .labNight, .labPatterns: return true
         case .glucose, .timeInRange, .statistics: return false
         }
     }
@@ -37,7 +35,7 @@ enum ReportType: String, CaseIterable {
     /// True when the zoom row is the 7d / 30d / 90d / ALL day window.
     var usesDayWindow: Bool {
         switch self {
-        case .timeInRange, .statistics, .labSweep, .labPatterns: return true
+        case .timeInRange, .statistics, .labPatterns: return true
         case .glucose, .labNight: return false
         }
     }

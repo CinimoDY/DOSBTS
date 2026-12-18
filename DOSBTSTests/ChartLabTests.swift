@@ -84,17 +84,15 @@ struct ChartLabReportTypeTests {
     func visibleWithLabOn() {
         let visible = ReportType.visible(labEnabled: true)
         #expect(visible.prefix(3) == [.glucose, .timeInRange, .statistics])
-        #expect(Array(visible.suffix(3)) == [.labNight, .labSweep, .labPatterns])
-        #expect(visible.count == 6)
+        #expect(Array(visible.suffix(2)) == [.labNight, .labPatterns])
+        #expect(visible.count == 5)
     }
 
     @Test("lab raw values are stable persistence keys")
     func rawValuesRoundTrip() {
         #expect(ReportType(rawValue: "labNight") == .labNight)
-        #expect(ReportType(rawValue: "labSweep") == .labSweep)
         #expect(ReportType(rawValue: "labPatterns") == .labPatterns)
         #expect(ReportType.labNight.rawValue == "labNight")
-        #expect(ReportType.labSweep.rawValue == "labSweep")
         #expect(ReportType.labPatterns.rawValue == "labPatterns")
     }
 
@@ -104,7 +102,6 @@ struct ChartLabReportTypeTests {
         #expect(ReportType.timeInRange.isLab == false)
         #expect(ReportType.statistics.isLab == false)
         #expect(ReportType.labNight.isLab == true)
-        #expect(ReportType.labSweep.isLab == true)
         #expect(ReportType.labPatterns.isLab == true)
     }
 
@@ -114,14 +111,12 @@ struct ChartLabReportTypeTests {
         #expect(ReportType.labNight.usesDayWindow == false)
         #expect(ReportType.timeInRange.usesDayWindow == true)
         #expect(ReportType.statistics.usesDayWindow == true)
-        #expect(ReportType.labSweep.usesDayWindow == true)
         #expect(ReportType.labPatterns.usesDayWindow == true)
     }
 
     @Test("labels are the on-screen tab text")
     func labels() {
         #expect(ReportType.labNight.label == "LAB: NIGHT")
-        #expect(ReportType.labSweep.label == "LAB: SWEEP")
         #expect(ReportType.labPatterns.label == "LAB: PATTERNS")
     }
 }
@@ -135,11 +130,6 @@ struct ChartLabOverlayTests {
         #expect(ReportType.glucose.labOverlays.isEmpty)
         #expect(ReportType.timeInRange.labOverlays.isEmpty)
         #expect(ReportType.statistics.labOverlays.isEmpty)
-    }
-
-    @Test("LAB: SWEEP layers nothing on the lab chart (it draws its own surface)")
-    func sweepHasNoOverlays() {
-        #expect(ReportType.labSweep.labOverlays.isEmpty)
     }
 
     // `LabOverlayMarks.marks(for:series:yMax:)` switches exhaustively, so the
@@ -747,11 +737,11 @@ struct ChartLabGateTests {
     @Test("launch leaves a lab selection alone while the gate is on")
     func initKeepsValidLabSelection() {
         let defaults = makeTestDefaults()
-        defaults.selectedReportType = .labSweep
+        defaults.selectedReportType = .labNight
         defaults.showChartLab = true
 
         let state = AppState(defaults: defaults)
-        #expect(state.selectedReportType == .labSweep)
+        #expect(state.selectedReportType == .labNight)
     }
 }
 

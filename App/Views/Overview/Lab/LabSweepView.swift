@@ -2,7 +2,8 @@
 //  LabSweepView.swift
 //  DOSBTS
 //
-//  LAB: SWEEP (DMNC-1503, Chart Lab P3) — the event-locked response overlay.
+//  MEAL SWEEP (DMNC-1503), pushed from Food Impact: the event-locked response
+//  overlay.
 //
 //  Every meal in the window is one sweep, aligned at t=0 on an x axis of minutes
 //  since the meal and a y axis of change from the −15-minute baseline. Older
@@ -28,6 +29,8 @@ struct LabSweepView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            dayChips
+
             captionRow
 
             GeometryReader { geo in
@@ -49,24 +52,62 @@ struct LabSweepView: View {
                 LabLegendItem(glyph: "▬", label: "P25–P75", color: AmberTheme.amber)
             ])
 
-            LabFooter()
+            LabFooter(text: "REFERENCE ONLY · NOT DOSE ADVICE")
         }
-        // No load dispatched from here: `labSweepMiddleware` owns the trigger set
-        // (tab entry, scene activation, chips, log edits, live readings). A second
-        // trigger here raced the toolbar's day-window normalise and could flash a
-        // 3-day set under a 30d chip.
-        .onAppear { rebuild() }
+        .dosNavigationTitle("MEAL SWEEP")
+        // Loading is view-scoped: nobody pays for this read until the screen is
+        // open. The middleware drops a load while the scene is inactive, which is
+        // why `appState` is one of the triggers.
+        .onAppear {
+            load()
+            rebuild()
+        }
+        .onChange(of: loadTrigger) { load() }
+        .onChange(of: store.state.latestSensorGlucose?.timestamp) {
+            // A new reading only changes the picture while a meal is still in
+            // its window.
+            if currentEvidence?.sweeps.contains(where: \.isInProgress) == true { load() }
+        }
         .onChange(of: inputs) { rebuild() }
     }
 
     // MARK: Private
 
-    /// Local, not Redux: a chip choice is view state that should not survive a tab
-    /// switch, and nothing outside this screen reads it.
+    /// Local, not Redux: a chip choice is view state that should not survive leaving
+    /// the screen, and nothing outside it reads it. `days` in particular is NOT
+    /// `statisticsDays`: a chip here must not move the Overview's statistics.
+    @State private var days = 30
     @State private var bucket: CarbBucket?
     @State private var cleanOnly = false
     @State private var twinsExpanded = false
     @State private var model = SweepRenderModel.empty
+
+    // MARK: Loading
+
+    /// Everything that makes the drawn set wrong: the window, a scene coming back,
+    /// and a logged or edited meal, insulin or exercise (which also decides what
+    /// counts as confounded).
+    private struct LoadTrigger: Equatable {
+        let days: Int
+        let appState: ScenePhase
+        let meals: [MealEntry]
+        let insulin: [InsulinDelivery]
+        let exercise: [ExerciseEntry]
+    }
+
+    private var loadTrigger: LoadTrigger {
+        LoadTrigger(
+            days: days,
+            appState: store.state.appState,
+            meals: store.state.mealEntryValues,
+            insulin: store.state.insulinDeliveryValues,
+            exercise: store.state.exerciseEntryValues
+        )
+    }
+
+    private func load() {
+        store.dispatch(.loadLabSweeps(days: days))
+    }
 
     // MARK: Inputs
 
@@ -101,9 +142,7 @@ struct LabSweepView: View {
     /// someone else's N. Same rule `mealHistoryResults` follows (CLAUDE.md → food
     /// history search): the payload carries the question it answers.
     private var currentEvidence: LabSweepEvidence? {
-        guard let evidence = store.state.labSweeps,
-              evidence.days == LabSweepStore.effectiveDays(store.state.statisticsDays)
-        else { return nil }
+        guard let evidence = store.state.labSweeps, evidence.days == days else { return nil }
         return evidence
     }
 
@@ -175,7 +214,6 @@ struct LabSweepView: View {
     }
 
     private var emptyHeadline: String {
-        let days = currentEvidence?.days ?? LabSweepStore.effectiveDays(store.state.statisticsDays)
         if model.unfilteredCount > 0 {
             return "NO SWEEPS MATCH THIS FILTER · n=0"
         }
@@ -401,6 +439,22 @@ struct LabSweepView: View {
 
     // MARK: Chips
 
+    private var dayChips: some View {
+        HStack(spacing: DOSSpacing.md) {
+            ForEach([7, 30, 90], id: \.self) { option in
+                LabChipButton(
+                    label: "\(option)d",
+                    isSelected: days == option,
+                    accessibilityLabel: "Last \(option) days"
+                ) {
+                    days = option
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, DOSSpacing.xs)
+    }
+
     /// Meal size, then the clean toggle — both are filters on the same cloud, and
     /// giving each its own 44 pt row did not fit under the chart. The `●`/`○` prefix
     /// is what says the last chip is a toggle rather than a sixth size.
@@ -449,8 +503,7 @@ struct LabSweepView: View {
 // MARK: - LabChipButton
 
 /// The report row's chip treatment (`ChartToolbar.swift`'s `ChartTabButton`), which
-/// is `private` there. Restated locally rather than widening a shared file five
-/// parallel branches are also editing.
+/// is `private` there.
 private struct LabChipButton: View {
     let label: String
     let isSelected: Bool

@@ -64,10 +64,12 @@ struct LabLegendRow: View {
 
 // MARK: - LabFooter
 
-/// On EVERY lab tab, without exception. The lab teaches; it never prescribes.
+/// On EVERY lab screen, without exception. The lab teaches; it never prescribes.
 struct LabFooter: View {
+    var text = "LAB · EXPERIMENTAL · NOT DOSE ADVICE"
+
     var body: some View {
-        Text("LAB · EXPERIMENTAL · NOT DOSE ADVICE")
+        Text(text)
             .font(DOSTypography.micro)
             .foregroundStyle(AmberTheme.amberSoft)
             .frame(maxWidth: .infinity)

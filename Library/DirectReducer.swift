@@ -553,7 +553,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
             state.selectedReportType = .glucose
         }
 
-    // MARK: LAB: SWEEP (DMNC-1503)
+    // MARK: Meal sweep (DMNC-1503)
     case .setLabSweeps(evidence: let evidence):
         state.labSweeps = evidence
 

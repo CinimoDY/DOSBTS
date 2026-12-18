@@ -25,7 +25,6 @@ struct ChartView: View {
             case .statistics:
                 StatisticsReportView()
             case .labNight: LabNightView()
-            case .labSweep: LabSweepView()
             case .labPatterns: LabPatternsView()
             }
         }
