@@ -35,7 +35,7 @@ struct SheetCoordinatorTests {
     func dismissThenPresentPromotes() {
         let c = SheetCoordinator()
         c.present(.treatmentModal(alarmFiredAt: Date()))
-        c.dismissThenPresent(.filteredFoodEntry)
+        c.dismissThenPresent(.filteredFoodEntry(takenAt: nil))
         #expect(c.activeSheet == nil)
         #expect(c.pendingSheet?.id == "filteredFoodEntry")
 
@@ -226,7 +226,7 @@ struct SheetCoordinatorDismissalTests {
         let c = SheetCoordinator()
         c.present(.meal)
         c.present(.insulin) // staged
-        c.dismissThenPresent(.filteredFoodEntry)
+        c.dismissThenPresent(.filteredFoodEntry(takenAt: nil))
         #expect(c.activeSheet == nil)
         #expect(c.pendingSheet?.id == "filteredFoodEntry")
 
@@ -239,7 +239,7 @@ struct SheetCoordinatorDismissalTests {
     func presentDuringDismissalWins() {
         let c = SheetCoordinator()
         c.present(.meal)
-        c.dismissThenPresent(.filteredFoodEntry) // staged, dismissal in flight
+        c.dismissThenPresent(.filteredFoodEntry(takenAt: nil)) // staged, dismissal in flight
         c.present(.bloodGlucose) // user acts before onDismiss fires
         #expect(c.activeSheet?.id == "bloodGlucose")
 
@@ -407,7 +407,8 @@ struct TreatmentPromptCurrencyTests {
     func stateExtensionSingleSource() {
         var state: DirectState = AppState(defaults: makeTestDefaults())
         let now = Date()
-        // No reading → not current.
+        // No reading → not current. Set explicitly: init reads the shared App Group.
+        state.latestSensorGlucose = nil
         #expect(!state.isTreatmentPromptCurrent(predictive: false, now: now))
         state.latestSensorGlucose = SensorGlucose(timestamp: now, rawGlucoseValue: 60, intGlucoseValue: 60)
         #expect(state.isTreatmentPromptCurrent(predictive: false, now: now))

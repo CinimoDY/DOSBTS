@@ -421,7 +421,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
             state.alarmFiredAt = nil
         }
 
-    case .logHypoTreatment(favorite: _, alarmFiredAt: _, overrideTimestamp: let overrideTimestamp):
+    case .logHypoTreatment(favorite: _, alarmFiredAt: _, overrideTimestamp: let overrideTimestamp, mealEntryId: _):
         state.treatmentLoggedAt = overrideTimestamp ?? Date()
         state.showTreatmentPrompt = false
         state.recheckDispatched = false
@@ -434,6 +434,13 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.recheckDispatched = false
         state.treatmentCycleCountdownExpiry = Date().addingTimeInterval(Double(state.hypoTreatmentWaitMinutes * 60))
         state.treatmentCycleSnoozeUntil = state.treatmentCycleCountdownExpiry
+
+    case .resumeTreatmentCycle(loggedAt: let loggedAt, expiry: let expiry):
+        state.treatmentCycleActive = true
+        state.recheckDispatched = false
+        state.treatmentLoggedAt = loggedAt
+        state.treatmentCycleCountdownExpiry = expiry
+        state.treatmentCycleSnoozeUntil = expiry
 
     case .endTreatmentCycle:
         state.treatmentCycleActive = false

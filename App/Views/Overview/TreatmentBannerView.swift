@@ -95,6 +95,7 @@ struct TreatmentBannerView: View {
                     .foregroundStyle(AmberTheme.amberDark)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("End treatment countdown")
         }
         .padding(.horizontal, DOSSpacing.md)
         .padding(.vertical, DOSSpacing.sm)
@@ -111,7 +112,7 @@ struct TreatmentBannerView: View {
         .onDisappear {
             timer?.cancel()
         }
-        .onChange(of: store.state.iobDeliveries.count) { refreshBannerIOB() }
+        .onChange(of: store.state.iobDeliveries) { refreshBannerIOB() }
         .onChange(of: store.state.basalDIAMinutes) { refreshBannerIOB() }
         .onChange(of: store.state.bolusInsulinPreset) { refreshBannerIOB() }
     }
@@ -169,7 +170,7 @@ struct TreatmentBannerView: View {
             HStack(spacing: DOSSpacing.xs) {
                 Image(systemName: "checkmark.circle")
                     .foregroundStyle(AmberTheme.cgaGreen)
-                Text("STABILISED AT \(glucose) \(store.state.glucoseUnit.localizedDescription)")
+                Text("STABILISED AT \(glucose.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true))")
                     .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.cgaGreen)
             }

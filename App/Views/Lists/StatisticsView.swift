@@ -16,6 +16,7 @@ struct SelectedDatePager: View {
                 setSelectedDate(addDays: -1)
             }, label: {
                 Image(systemName: "arrowshape.turn.up.backward")
+                    .accessibilityLabel("Previous day")
             }).opacity((store.state.selectedDate ?? Date()).startOfDay > store.state.minSelectedDate.startOfDay ? 0.5 : 0)
 
             Group {
@@ -40,6 +41,7 @@ struct SelectedDatePager: View {
                 setSelectedDate(addDays: +1)
             }, label: {
                 Image(systemName: "arrowshape.turn.up.forward")
+                    .accessibilityLabel("Next day")
             }).opacity(store.state.selectedDate == nil ? 0 : 0.5)
         }
     }
@@ -93,7 +95,7 @@ struct StatisticsView: View {
                     // Hero AVG glucose, mirrors the Overview chart's Statistics tab.
                     if let avg = glucoseStatistics.avg.toInteger() {
                         HeroStatView(
-                            value: "\(avg)",
+                            value: avg.asGlucose(glucoseUnit: store.state.glucoseUnit),
                             unit: store.state.glucoseUnit.localizedDescription,
                             label: "AVERAGE"
                         )
@@ -151,7 +153,7 @@ struct StatisticsView: View {
 
                     // Target range + period footer.
                     VStack(spacing: 4) {
-                        Text("TARGET \(store.state.alarmLow)–\(store.state.alarmHigh) \(store.state.glucoseUnit.localizedDescription.uppercased())")
+                        Text("TARGET \(store.state.alarmLow.asGlucose(glucoseUnit: store.state.glucoseUnit))–\(store.state.alarmHigh.asGlucose(glucoseUnit: store.state.glucoseUnit)) \(store.state.glucoseUnit.localizedDescription.uppercased())")
                             .font(DOSTypography.mono(size: 10))
                             .foregroundStyle(AmberTheme.amberSoft)
                         Text("\(glucoseStatistics.readings) readings · \(glucoseStatistics.days) of \(glucoseStatistics.maxDays) days")

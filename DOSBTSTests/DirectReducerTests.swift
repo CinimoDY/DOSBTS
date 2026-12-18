@@ -3,6 +3,7 @@
 //  DOSBTSTests
 //
 
+import Combine
 import Foundation
 import Testing
 @testable import DOSBTSApp
@@ -125,6 +126,115 @@ struct TreatmentCycleTests {
         #expect(state.treatmentCycleCountdownExpiry == nil) // Cleared to prevent race
         #expect(state.recheckDispatched == false)
         #expect(state.showTreatmentPrompt == false)
+    }
+
+    @Test("logHypoTreatment stores the meal under the id the UNDO toast holds (DMNC-1565)")
+    func logTreatmentKeepsMealEntryId() {
+        let favorite = FavoriteFood(
+            mealDescription: "Juice",
+            carbsGrams: 15,
+            proteinGrams: nil,
+            fatGrams: nil,
+            calories: nil,
+            fiberGrams: nil,
+            sortOrder: 0,
+            isHypoTreatment: true
+        )
+        let shown = favorite.toMealEntry()
+        let state = makeState()
+        var stored: [MealEntry] = []
+        let middleware = treatmentCycleMiddleware()
+        let cancellable = middleware(
+            state,
+            .logHypoTreatment(favorite: favorite, alarmFiredAt: Date(), overrideTimestamp: nil, mealEntryId: shown.id),
+            state
+        )?.sink(receiveCompletion: { _ in }, receiveValue: { emitted in
+            if case .addMealEntry(let meals) = emitted { stored += meals }
+        })
+        cancellable?.cancel()
+        // Removes the recheck notification the middleware just scheduled.
+        _ = middleware(state, .dismissTreatmentCycle, state)
+
+        #expect(stored.map(\.id) == [shown.id])
+    }
+
+    @Test("the time picked in the low prompt is the logged meal's time")
+    func logTreatmentUsesPickedTime() throws {
+        let favorite = FavoriteFood(
+            mealDescription: "Juice",
+            carbsGrams: 15,
+            proteinGrams: nil,
+            fatGrams: nil,
+            calories: nil,
+            fiberGrams: nil,
+            sortOrder: 0,
+            isHypoTreatment: true
+        )
+        let picked = Date().addingTimeInterval(-12 * 60)
+        let state = makeState()
+        var stored: [MealEntry] = []
+        let middleware = treatmentCycleMiddleware()
+        let cancellable = middleware(
+            state,
+            .logHypoTreatment(favorite: favorite, alarmFiredAt: picked, overrideTimestamp: picked),
+            state
+        )?.sink(receiveCompletion: { _ in }, receiveValue: { emitted in
+            if case .addMealEntry(let meals) = emitted { stored += meals }
+        })
+        cancellable?.cancel()
+        // Removes the recheck notification the middleware just scheduled.
+        _ = middleware(state, .dismissTreatmentCycle, state)
+
+        // MealEntry stores whole minutes.
+        let logged = try #require(stored.first)
+        #expect(abs(logged.timestamp.timeIntervalSince(picked)) < 60)
+    }
+
+    @Test("a picked time is never in the future, and 23:50 after midnight is yesterday")
+    @MainActor
+    func pickedTimeResolution() throws {
+        let calendar = Calendar.current
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 0, minute: 10)))
+        let earlier = now.addingTimeInterval(-5 * 60)
+        #expect(TreatmentModalView.takenAt(picked: earlier, now: now) == earlier)
+
+        let lateEvening = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 23, minute: 50)))
+        #expect(TreatmentModalView.takenAt(picked: lateEvening, now: now) == now.addingTimeInterval(-20 * 60))
+
+        #expect(TreatmentModalView.takenAt(picked: now.addingTimeInterval(60 * 60), now: now) == now)
+
+        // Prompt opened before midnight: the wheel still carries yesterday's date.
+        let staleDate = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 0, minute: 1)))
+        #expect(TreatmentModalView.takenAt(picked: staleDate, now: now) == now.addingTimeInterval(-9 * 60))
+    }
+
+    @Test("a countdown counts as running only while a cycle is active and not expired (DMNC-1565)")
+    func runningCountdown() {
+        var state: DirectState = makeState()
+        let now = Date()
+        #expect(state.runningTreatmentExpiry(at: now) == nil)
+
+        reduce(&state, .startTreatmentCycle)
+        #expect(state.runningTreatmentExpiry(at: now) == state.treatmentCycleCountdownExpiry)
+
+        // Still low at the recheck: the countdown is over, so undoing the next
+        // treatment must end the cycle instead of muting the low alarm.
+        state.treatmentCycleCountdownExpiry = now.addingTimeInterval(-1)
+        #expect(state.runningTreatmentExpiry(at: now) == nil)
+    }
+
+    @Test("undoing a second treatment puts the first countdown and alarm mute back")
+    func resumeEarlierCountdown() {
+        var state: DirectState = makeState()
+        reduce(&state, .startTreatmentCycle)
+        let loggedAt = Date().addingTimeInterval(-14 * 60)
+        let expiry = Date().addingTimeInterval(60)
+
+        reduce(&state, .resumeTreatmentCycle(loggedAt: loggedAt, expiry: expiry))
+        #expect(state.treatmentCycleActive)
+        #expect(state.treatmentLoggedAt == loggedAt)
+        #expect(state.treatmentCycleCountdownExpiry == expiry)
+        #expect(state.treatmentCycleSnoozeUntil == expiry)
     }
 }
 
@@ -288,6 +398,38 @@ struct IOBStateTests {
         reduce(&state, .setIOBDeliveries(deliveries: [delivery]))
         reduce(&state, .setIOBDeliveries(deliveries: []))
         #expect(state.iobDeliveries.isEmpty)
+    }
+
+    @Test("editing or restoring a delivery reloads the IOB deliveries")
+    func editAndRestoreReloadIOB() {
+        let delivery = InsulinDelivery(starts: Date(), ends: Date(), units: 10, type: .mealBolus)
+        #expect(reloadsIOB(.updateInsulinDelivery(insulinDelivery: delivery)))
+        #expect(reloadsIOB(.restoreInsulinDelivery(insulinDelivery: delivery)))
+        #expect(reloadsIOB(.deleteInsulinDelivery(insulinDelivery: delivery)))
+        #expect(!reloadsIOB(.setShowSplitIOB(enabled: true)))
+    }
+
+    @Test("an edited delivery or meal is not equal to its original, so views observing it refresh")
+    func editedEntriesAreNotEqual() {
+        let now = Date()
+        let delivery = InsulinDelivery(starts: now, ends: now, units: 10, type: .mealBolus)
+        #expect(delivery == InsulinDelivery(id: delivery.id, starts: now, ends: now, units: 10, type: .mealBolus))
+        #expect(delivery != InsulinDelivery(id: delivery.id, starts: now, ends: now, units: 1, type: .mealBolus))
+
+        let meal = MealEntry(timestamp: now, mealDescription: "Toast", carbsGrams: 15)
+        #expect(meal == MealEntry(id: meal.id, timestamp: now, mealDescription: "Toast", carbsGrams: 15))
+        #expect(meal != MealEntry(id: meal.id, timestamp: now, mealDescription: "3× Toast", carbsGrams: 45))
+    }
+
+    private func reloadsIOB(_ action: DirectAction) -> Bool {
+        let state = makeState()
+        var reloaded = false
+        let cancellable = iobMiddleware()(state, action, state)?
+            .sink(receiveCompletion: { _ in }, receiveValue: { emitted in
+                if case .loadIOBDeliveries = emitted { reloaded = true }
+            })
+        cancellable?.cancel()
+        return reloaded
     }
 
     @Test("default state has rapidActing preset and 360 basalDIAMinutes")

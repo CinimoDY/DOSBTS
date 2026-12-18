@@ -149,7 +149,7 @@ struct GlucoseView: View {
                 .buttonStyle(.plain)
             }
         }
-        .onChange(of: store.state.iobDeliveries.count) { refreshIOB() }
+        .onChange(of: store.state.iobDeliveries) { refreshIOB() }
         .onChange(of: store.state.latestSensorGlucose?.timestamp) { refreshIOB() }
         .onChange(of: store.state.bolusInsulinPreset) { refreshIOB() }
         .onChange(of: store.state.basalDIAMinutes) { refreshIOB() }

@@ -22,7 +22,7 @@ struct FoodImpactView: View {
                 List {
                     Section(footer: footerView) {
                         ForEach(scoredFoods) { food in
-                            FoodImpactRow(food: food)
+                            FoodImpactRow(food: food, glucoseUnit: store.state.glucoseUnit)
                         }
                     }
                 }
@@ -54,6 +54,7 @@ struct FoodImpactView: View {
 
 private struct FoodImpactRow: View {
     let food: PersonalFood
+    let glucoseUnit: GlucoseUnit
 
     var body: some View {
         HStack {
@@ -65,8 +66,7 @@ private struct FoodImpactRow: View {
 
             HStack(alignment: .firstTextBaseline, spacing: DOSSpacing.xs) {
                 if let avg = food.avgDeltaMgDL {
-                    let sign = avg >= 0 ? "+" : ""
-                    Text("\(sign)\(Int(avg.rounded()))")
+                    Text(SweepLapsFormatter.signedDelta(Int(avg.rounded()), glucoseUnit: glucoseUnit))
                         .font(DOSTypography.body)
                         .foregroundStyle(deltaColor)
                     Text("avg · n=\(food.observationCount)")

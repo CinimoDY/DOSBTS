@@ -25,7 +25,7 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
                 return Future<DirectAction, DirectError> { promise in
                     service.value.requestAccess { granted in
                         if !granted {
-                            promise(.failure(.withMessage("Calendar access declined")))
+                            promise(.failure(.withMessage("Apple Health access declined")))
                             
                         } else {
                             promise(.success(.setAppleHealthExport(enabled: true)))
@@ -90,6 +90,18 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
             
             service.value.deleteInsulinDelivery(insulinDelivery: insulinDelivery)
             
+        case .updateInsulinDelivery(insulinDelivery: let insulinDelivery),
+             .restoreInsulinDelivery(insulinDelivery: let insulinDelivery):
+            guard state.appleHealthExport else {
+                break
+            }
+
+            guard service.value.healthStoreAvailable else {
+                break
+            }
+
+            service.value.replaceInsulinDelivery(insulinDelivery: insulinDelivery)
+
         case .addMealEntry(mealEntryValues: let mealEntryValues):
             guard state.appleHealthExport else {
                 break
@@ -111,6 +123,32 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
             }
 
             service.value.replaceMealNutrition(meal: mealEntry)
+
+        case .deleteMealEntry(mealEntry: let mealEntry):
+            guard state.appleHealthExport else {
+                break
+            }
+
+            guard service.value.healthStoreAvailable else {
+                break
+            }
+
+            service.value.deleteMealNutrition(meal: mealEntry)
+
+        // Undo of a swipe-delete: the delete removed the sample, so put it back.
+        case .restoreBloodGlucose(glucose: let glucose):
+            guard state.appleHealthExport, service.value.healthStoreAvailable else {
+                break
+            }
+
+            service.value.addGlucose(glucoseValues: [glucose])
+
+        case .restoreSensorGlucose(glucose: let glucose):
+            guard state.appleHealthExport, service.value.healthStoreAvailable else {
+                break
+            }
+
+            service.value.addGlucose(glucoseValues: [glucose])
 
         case .addSensorGlucose(glucoseValues: let glucoseValues):
             guard state.appleHealthExport else {
@@ -331,6 +369,12 @@ private class AppleHealthExportService {
     /// Delete-then-add of every nutrition sample keyed to this entry id
     /// (count-mode ADD / UNDO rewrite an existing entry in place).
     func replaceMealNutrition(meal: MealEntry) {
+        deleteMealNutrition(meal: meal) {
+            self.addMealNutrition(meals: [meal])
+        }
+    }
+
+    func deleteMealNutrition(meal: MealEntry, completion: @escaping () -> Void = {}) {
         guard let healthStore = healthStore else {
             return
         }
@@ -355,9 +399,7 @@ private class AppleHealthExportService {
                 }
             }
 
-            group.notify(queue: .main) {
-                self.addMealNutrition(meals: [meal])
-            }
+            group.notify(queue: .main, execute: completion)
         }
     }
 
@@ -423,7 +465,14 @@ private class AppleHealthExportService {
         }
     }
     
-    func deleteInsulinDelivery(insulinDelivery: InsulinDelivery) {
+    /// Delete-then-add, like `replaceMealNutrition`.
+    func replaceInsulinDelivery(insulinDelivery: InsulinDelivery) {
+        deleteInsulinDelivery(insulinDelivery: insulinDelivery) {
+            self.addInsulinDelivery(insulinDeliveryValues: [insulinDelivery])
+        }
+    }
+
+    func deleteInsulinDelivery(insulinDelivery: InsulinDelivery, completion: @escaping () -> Void = {}) {
         guard let healthStore = healthStore else {
             return
         }
@@ -438,10 +487,12 @@ private class AppleHealthExportService {
                                                                                                    allowedValues: [insulinDelivery.id.uuidString])) { success, numberDeleted, error in
                 if !success {
                     DirectLog.info("Guard: Deleting insulin data in apple health store failed, error: \(error?.localizedDescription)")
-                    return
+                } else {
+                    DirectLog.info("Deleted \(numberDeleted) insulin delivery records from HealthKit")
                 }
-                
-                DirectLog.info("Deleted \(numberDeleted) insulin delivery records from HealthKit")
+
+                // Also after a failure: a dose that was never exported must still be added.
+                completion()
             }
         }
     }

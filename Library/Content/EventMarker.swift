@@ -40,7 +40,7 @@ enum EventMarkerType: Hashable {
 
 // MARK: - EventMarker
 
-struct EventMarker: Identifiable {
+struct EventMarker: Identifiable, Equatable {
     let id: String
     let time: Date
     let type: EventMarkerType
@@ -60,14 +60,13 @@ struct ConsolidatedMarkerGroup: Identifiable {
 }
 
 extension ConsolidatedMarkerGroup: Equatable {
-    /// Identity plus marker count. Merges preserve the first-in-cluster `id`
+    /// Identity plus markers. Merges preserve the first-in-cluster `id`
     /// (stable sheet identity), so a new entry accreting into an on-screen
-    /// cluster changes `markers` but NOT `id` — an id-only `==` would let
-    /// SwiftUI's diff see "equal" and skip re-rendering the summed chip label.
-    /// Comparing `markers.count` too is cheap and catches accretion; marker
-    /// contents beyond the count are deliberately not compared.
+    /// cluster, or an edited one, changes `markers` but NOT `id` — an id-only
+    /// `==` would let SwiftUI's diff see "equal" and skip re-rendering the
+    /// summed chip label.
     static func == (lhs: ConsolidatedMarkerGroup, rhs: ConsolidatedMarkerGroup) -> Bool {
-        lhs.id == rhs.id && lhs.markers.count == rhs.markers.count
+        lhs.id == rhs.id && lhs.markers == rhs.markers
     }
 }
 

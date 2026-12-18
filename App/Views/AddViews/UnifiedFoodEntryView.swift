@@ -150,6 +150,8 @@ struct UnifiedFoodEntryView: View {
     @Environment(\.dismiss) var dismiss
 
     var filterToHypoTreatments: Bool = false
+    /// Hypo mode only: the time picked in the low prompt, used for what is logged here.
+    var treatmentTakenAt: Date?
 
     @State private var searchText = ""
     @State private var showingFavoriteManagement = false
@@ -215,6 +217,11 @@ struct UnifiedFoodEntryView: View {
             ScrollViewReader { scrollProxy in
             List {
                 if filterToHypoTreatments {
+                    if let treatmentTakenAt {
+                        Text("Taken at \(treatmentTakenAt.toLocalTime())")
+                            .font(DOSTypography.caption)
+                            .foregroundStyle(AmberTheme.amber)
+                    }
                     if model.showsEmptyHypoMessage {
                         Section {
                             DOSEmptyState(
@@ -801,23 +808,29 @@ struct UnifiedFoodEntryView: View {
     /// Hypo mode (DMNC-1564): every selectable food is logged AS the treatment
     /// via `.logHypoTreatment` — the only action that records a TreatmentEvent
     /// and starts the countdown. 1-tap only; never count mode or staging.
-    /// The middleware builds its own MealEntry (fresh id), so the toast shows a
-    /// local copy and UNDO deletes the stored entry that matches it.
+    /// The stored entry carries the toast entry's id, so UNDO deletes exactly
+    /// that one. UNDO also ends the cycle this log started (DMNC-1565), or puts
+    /// an earlier treatment's still-running countdown back.
     private func logHypoTreatment(_ favorite: FavoriteFood) {
         let loggedAt = Date()
-        let shown = favorite.toMealEntry()
+        let shown = favorite.toMealEntry(timestamp: treatmentTakenAt ?? loggedAt)
+        let earlierExpiry = store.state.runningTreatmentExpiry(at: loggedAt)
+        let earlierLoggedAt = store.state.treatmentLoggedAt
         exitCountMode()
         store.dispatch(.logHypoTreatment(
             favorite: favorite,
             alarmFiredAt: store.state.alarmFiredAt ?? loggedAt,
-            overrideTimestamp: nil
+            overrideTimestamp: treatmentTakenAt,
+            mealEntryId: shown.id
         ))
         DirectNotifications.shared.hapticNotification(.success)
         toast.show(shown, undo: {
-            let stored = store.state.mealEntryValues
-                .filter { $0.mealDescription == shown.mealDescription && $0.timestamp >= loggedAt.addingTimeInterval(-1) }
-                .max { $0.timestamp < $1.timestamp }
-            if let stored { store.dispatch(.deleteMealEntry(mealEntry: stored)) }
+            store.dispatch(.deleteMealEntry(mealEntry: shown))
+            if let earlierExpiry {
+                store.dispatch(.resumeTreatmentCycle(loggedAt: earlierLoggedAt, expiry: earlierExpiry))
+            } else {
+                store.dispatch(.dismissTreatmentCycle)
+            }
         })
         addedHighlighter.flash(shown.id)
         // Stay put; never follow the new entry (the chips must stay under thumb).

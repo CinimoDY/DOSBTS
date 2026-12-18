@@ -33,7 +33,8 @@ enum ActiveSheet: Identifiable {
     /// The prefill is presentation detail, NOT identity — see `id` below.
     case journalNote(prefill: JournalNotePrefill?)
     case treatmentModal(alarmFiredAt: Date)
-    case filteredFoodEntry
+    /// `takenAt` is the time picked in the low prompt; not part of the id.
+    case filteredFoodEntry(takenAt: Date?)
     case treatmentRecheck(glucoseValue: Int)
     case entryGroupReadOverlay(ConsolidatedMarkerGroup)
     case combinedEntryEdit(ConsolidatedMarkerGroup)

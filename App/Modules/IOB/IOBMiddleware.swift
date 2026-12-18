@@ -19,7 +19,7 @@ func iobMiddleware() -> Middleware<DirectState, DirectAction> {
                 .setFailureType(to: DirectError.self)
                 .eraseToAnyPublisher()
 
-        case .deleteInsulinDelivery:
+        case .deleteInsulinDelivery, .updateInsulinDelivery, .restoreInsulinDelivery:
             return Just(DirectAction.loadIOBDeliveries)
                 .setFailureType(to: DirectError.self)
                 .eraseToAnyPublisher()

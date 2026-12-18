@@ -60,11 +60,8 @@ struct MealEntry: CustomStringConvertible, Codable, Identifiable {
 
 // MARK: Equatable
 
-extension MealEntry: Equatable {
-    static func == (lhs: MealEntry, rhs: MealEntry) -> Bool {
-        lhs.id == rhs.id
-    }
-}
+/// Compares every field, not just `id`: see `InsulinDelivery`.
+extension MealEntry: Equatable {}
 
 // MARK: Hashable
 

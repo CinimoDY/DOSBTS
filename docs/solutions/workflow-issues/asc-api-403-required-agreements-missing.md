@@ -50,9 +50,9 @@ When the ASC API returns this 403:
    J="$(python3 scripts/asc-jwt.py "$HOME/.private_keys/AuthKey_2CY3778TFY.p8" 2CY3778TFY 69a6de7d-b4e1-47e3-e053-5b8c7c11a4d1 300)"
    curl -sS -H "Authorization: Bearer $J" "https://api.appstoreconnect.apple.com/v1/builds?filter%5Bapp%5D=6759833209&sort=-uploadedDate&limit=1"
    ```
-   Run `./deploy.sh` only once this returns a build. If you deploy while the 403 persists, the pre-flight guard is skipped and the notes push fails.
+   Run `./deploy.sh` only once this returns a build. While the 403 persists, the pre-flight aborts before archiving.
 3. **Allow for propagation.** Recheck a few minutes after accepting.
 
-## Prevention (proposed, not written)
+## Prevention
 
-The pre-flight in `deploy.sh` could detect `REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED` in the response and abort with a pointer to App Store Connect → Business. Today it degrades to a WARN and proceeds. This would be a change to the deploy script. The capture step did not make it.
+Since DMNC-1667 the pre-flight in `deploy.sh` detects `REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED` in the response and aborts before archiving, with a pointer to App Store Connect → Business → Agreements. Other query failures (no network, bad credentials) still print the WARN and proceed. The check needs `ASC_APP_ID`; without it the whole pre-flight is skipped.

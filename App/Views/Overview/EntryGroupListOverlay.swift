@@ -412,8 +412,7 @@ struct EntryGroupListOverlay: View {
 
             // PersonalFood avg
             if let pf = personalFoodAvg {
-                let sign = pf.avgDelta >= 0 ? "+" : ""
-                parts.append("avg \(sign)\(pf.avgDelta) (\(pf.observationCount))")
+                parts.append("avg \(SweepLapsFormatter.signedDelta(pf.avgDelta, glucoseUnit: glucoseUnit)) (\(pf.observationCount))")
             }
 
             // Confounder summary

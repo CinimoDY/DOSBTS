@@ -10,10 +10,13 @@ struct TreatmentModalView: View {
     @Environment(\.dismiss) var dismiss
 
     let alarmFiredAt: Date
-    let onMoreTapped: () -> Void
+    /// Carries the picked "taken at" time, nil when none was picked.
+    let onMoreTapped: (Date?) -> Void
 
     @State private var overrideTimestamp: Date = .init()
     @State private var showTimePicker = false
+    /// Stays true after Confirm closes the picker, so the picked time is used.
+    @State private var hasPickedTime = false
 
     private var defaultFavorite: FavoriteFood? {
         store.state.favoriteFoodValues
@@ -28,6 +31,28 @@ struct TreatmentModalView: View {
 
     private var needsTimestampNudge: Bool {
         timeSinceAlarm > 5 * 60 // >5 minutes
+    }
+
+    private var takenAt: Date {
+        Self.takenAt(picked: overrideTimestamp, now: Date())
+    }
+
+    /// Nil unless the user picked a time in the nudge.
+    private var pickedTakenAt: Date? {
+        needsTimestampNudge && !isRecheckMode && hasPickedTime ? takenAt : nil
+    }
+
+    /// The wheel only sets hours and minutes, and its date can be stale when
+    /// the prompt stays open across midnight. So take the latest such time up
+    /// to now; yesterday only counts shortly after midnight, otherwise now.
+    static func takenAt(picked: Date, now: Date) -> Date {
+        let calendar = Calendar.current
+        let time = calendar.dateComponents([.hour, .minute], from: picked)
+        guard let latest = calendar.nextDate(after: now, matching: time, matchingPolicy: .nextTime, direction: .backward) else {
+            return now
+        }
+        let isRecent = now.timeIntervalSince(latest) <= 2 * 60 * 60
+        return calendar.isDate(latest, inSameDayAs: now) || isRecent ? latest : now
     }
 
     // MARK: - Result mode (still-low recheck)
@@ -104,8 +129,10 @@ struct TreatmentModalView: View {
                     .font(DOSTypography.displayMedium)
                     .foregroundStyle(AmberTheme.cgaRed)
 
-                Text("\(recheckGlucoseValue) \(store.state.glucoseUnit.localizedDescription)")
+                Text(recheckGlucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true))
                     .font(DOSTypography.glucoseHero)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .foregroundStyle(AmberTheme.cgaRed)
 
                 Text("Treat again?")
@@ -117,8 +144,10 @@ struct TreatmentModalView: View {
                     .foregroundStyle(AmberTheme.cgaRed)
 
                 if let glucose = store.state.latestSensorGlucose {
-                    Text("\(glucose.glucoseValue) \(store.state.glucoseUnit.localizedDescription)")
+                    Text(glucose.glucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true))
                         .font(DOSTypography.glucoseHero)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .foregroundStyle(AmberTheme.cgaRed)
                 }
             }
@@ -130,7 +159,9 @@ struct TreatmentModalView: View {
     @ViewBuilder
     private var timestampNudge: some View {
         VStack(spacing: DOSSpacing.xs) {
-            Text("When did you take this?")
+            Text(hasPickedTime && !showTimePicker
+                ? "Taken at \(takenAt.toLocalTime())"
+                : "When did you take this?")
                 .font(DOSTypography.caption)
                 .foregroundStyle(AmberTheme.amber)
 
@@ -150,6 +181,7 @@ struct TreatmentModalView: View {
                 } else {
                     // "Just now" = use current time, no override
                     overrideTimestamp = Date()
+                    hasPickedTime = false
                 }
             }
             .font(DOSTypography.caption)
@@ -157,7 +189,9 @@ struct TreatmentModalView: View {
 
             if !showTimePicker {
                 Button("Pick a time") {
+                    if !hasPickedTime { overrideTimestamp = Date() }
                     showTimePicker = true
+                    hasPickedTime = true
                 }
                 .font(DOSTypography.caption)
                 .foregroundStyle(AmberTheme.amberSoft)
@@ -174,11 +208,10 @@ struct TreatmentModalView: View {
             if let favorite = defaultFavorite {
                 // Primary: Treat now
                 Button(action: {
-                    let timestamp = needsTimestampNudge && showTimePicker ? overrideTimestamp : nil
                     store.dispatch(.logHypoTreatment(
                         favorite: favorite,
                         alarmFiredAt: alarmFiredAt,
-                        overrideTimestamp: timestamp
+                        overrideTimestamp: pickedTakenAt
                     ))
                     dismiss()
                 }) {
@@ -198,7 +231,7 @@ struct TreatmentModalView: View {
             // Secondary: More options
             Button(action: {
                 dismiss()
-                onMoreTapped()
+                onMoreTapped(pickedTakenAt)
             }) {
                 HStack {
                     Image(systemName: "list.bullet")

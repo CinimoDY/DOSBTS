@@ -76,15 +76,13 @@ struct InsulinDelivery: CustomStringConvertible, Codable, Identifiable {
 
 // MARK: Equatable
 
+/// Compares every field, not just `id`: an edit keeps the id, and an id-only
+/// `==` hides it from `.onChange`, leaving IOB, chart and Log rows stale.
 extension InsulinDelivery: Equatable {
     func isMinutly(ofMinutes: Int) -> Bool {
         let minutes = Calendar.current.component(.minute, from: starts)
 
         return minutes % ofMinutes == 0
-    }
-
-    static func == (lhs: InsulinDelivery, rhs: InsulinDelivery) -> Bool {
-        lhs.id == rhs.id
     }
 }
 

@@ -14,7 +14,8 @@ private let graceIntervalSeconds: Double = 20 * 60
 
 // MARK: - missedBolusNudgeMiddleware
 
-/// Watches .addMealEntry and schedules a single nudge notification after a 20-min grace if
+/// Watches .addMealEntry (and edits of a just-logged meal) and schedules a single
+/// nudge notification after a 20-min grace if
 /// no paired meal/snack bolus (±15 min, ≥0.5 U) has been logged.
 ///
 /// Cross-middleware: .addMealEntry is also handled by mealEntryStoreMiddleware and
@@ -22,10 +23,22 @@ private let graceIntervalSeconds: Double = 20 * 60
 /// insulinDeliveryStoreMiddleware and iobMiddleware.
 func missedBolusNudgeMiddleware() -> Middleware<DirectState, DirectAction> {
     var scheduledMealIds = Set<UUID>()
+    /// Food logged to treat a low never needs a bolus, also not when edited later.
+    var hypoTreatmentMealIds = Set<UUID>()
 
     return { state, action, _ in
         switch action {
-        case .addMealEntry(mealEntryValues: let meals):
+        case .logHypoTreatment(favorite: _, alarmFiredAt: _, overrideTimestamp: _, mealEntryId: let mealEntryId):
+            hypoTreatmentMealIds.insert(mealEntryId)
+
+        case .addMealEntry, .updateMealEntry:
+            // Before the guards below: a late correction must still cancel.
+            if case .updateMealEntry(mealEntry: let meal) = action,
+               !MissedBolusDetector.needsBolus(meal: meal, deliveries: state.insulinDeliveryValues, now: Date()) {
+                DirectNotifications.shared.removeNotification(identifier: "\(nudgeNotificationBase)-\(meal.id.uuidString)")
+                scheduledMealIds.remove(meal.id)
+            }
+
             guard state.showMissedBolusNudge else { break }
             // treatmentLoggedAt is set by .logHypoTreatment before startTreatmentCycle fires,
             // so it catches the brief race window where treatmentCycleActive is still false.
@@ -37,13 +50,13 @@ func missedBolusNudgeMiddleware() -> Middleware<DirectState, DirectAction> {
                     .map { $0.mealDescription }
             )
 
-            for meal in meals {
+            for meal in MissedBolusDetector.mealsToCheck(for: action, now: Date()) {
                 guard MissedBolusDetector.shouldNudge(
                     meal: meal,
                     deliveries: state.insulinDeliveryValues,
                     now: Date(),
                     treatmentCycleActive: state.treatmentCycleActive,
-                    isHypoTreatmentMeal: hypoDescriptions.contains(meal.mealDescription),
+                    isHypoTreatmentMeal: hypoTreatmentMealIds.contains(meal.id) || hypoDescriptions.contains(meal.mealDescription),
                     showMissedBolusNudge: state.showMissedBolusNudge,
                     nudgedMealIds: scheduledMealIds
                 ) else { continue }

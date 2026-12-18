@@ -77,23 +77,23 @@ struct RootSheetContent: View {
         case .treatmentModal(let alarmFiredAt):
             TreatmentModalView(
                 alarmFiredAt: alarmFiredAt,
-                onMoreTapped: {
+                onMoreTapped: { takenAt in
                     // Stage the filtered entry sheet — presented via
                     // onDismiss after this modal closes.
-                    sheets.dismissThenPresent(.filteredFoodEntry)
+                    sheets.dismissThenPresent(.filteredFoodEntry(takenAt: takenAt))
                 }
             )
             .environmentObject(store)
 
-        case .filteredFoodEntry:
-            UnifiedFoodEntryView(filterToHypoTreatments: true)
+        case .filteredFoodEntry(let takenAt):
+            UnifiedFoodEntryView(filterToHypoTreatments: true, treatmentTakenAt: takenAt)
                 .environmentObject(store)
 
         case .treatmentRecheck(let glucoseValue):
             TreatmentModalView(
                 alarmFiredAt: store.state.alarmFiredAt ?? Date(),
-                onMoreTapped: {
-                    sheets.dismissThenPresent(.filteredFoodEntry)
+                onMoreTapped: { takenAt in
+                    sheets.dismissThenPresent(.filteredFoodEntry(takenAt: takenAt))
                 },
                 isRecheckMode: true,
                 recheckGlucoseValue: glucoseValue

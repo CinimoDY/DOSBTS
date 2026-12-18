@@ -7,6 +7,22 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+- Digest: tap the date to jump back to today, as in the Log — PR #133
+
+### Changed
+- Readings older than two hours now say how many hours or days old they are, instead of a long count of minutes — PR #133
+
+### Fixed
+- Low-glucose prompt: the time you pick under "When did you take this?" is now kept when you tap Confirm, shown as "Taken at", and used as the time of the logged food, also when you go on to CHOOSE FOOD. It was dropped and the food was logged as eaten just now — PR #133
+- Missed-bolus reminder: holding a favourite again to log several servings now counts the full carbs. A 3g biscuit logged as 15× was still treated as 3g, so no reminder came. Undoing the count, or correcting a meal down to a small snack, cancels the reminder — DMNC-1566, PR #133
+- VoiceOver now names the alarm limit buttons and sliders, the day arrows in the Digest and the Log, and the button that ends a treatment countdown — PR #133
+- Declining Apple Health access no longer reports that calendar access was declined — PR #133
+- With mmol/L selected, the low-glucose prompt, the recheck screen, the "stabilised" banner, the Digest average and the average, SD and target range in both statistics views now show converted values. They printed the mg/dL number with a mmol/L label, so a low of 3.4 read as "62 mmol/L". Food averages in Food Impact and in the entry details are converted too — PR #133
+- Hypo treatment picker: UNDO now removes the food you just logged and stops the countdown it started, so a mis-tap no longer leaves the carbs in your log or the low alarm muted for 15 minutes. If an earlier treatment was still counting down, that countdown carries on unchanged — DMNC-1565, PR #133
+- Apple Health export: deleting a meal now removes its nutrition from Apple Health, and correcting an insulin dose updates it there. Both used to leave the old numbers behind. Undoing a deleted dose or glucose reading puts it back in Apple Health too — DMNC-1566, PR #133
+- Correcting an insulin dose, or undoing a deleted one, now updates your insulin on board straight away. Before, changing a mistyped 10U to 1U could leave the old IOB on the Overview, in the stacking warning and on the treatment banner until a later refresh. Edited meals and doses also refresh on the chart markers and in the Log — PR #133
+
 ## [Build 141] — 2026-11-27
 
 ### Changed

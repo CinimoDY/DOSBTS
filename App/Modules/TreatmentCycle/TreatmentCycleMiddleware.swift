@@ -9,12 +9,27 @@ import UserNotifications
 
 private let recheckNotificationIdentifier = "treatment-recheck"
 
+/// Replaces any pending recheck notification (same identifier).
+private func scheduleRecheckNotification(after interval: TimeInterval) {
+    let content = UNMutableNotificationContent()
+    content.title = LocalizedString("Treatment Recheck")
+    content.body = LocalizedString("Time to recheck your glucose")
+    content.sound = .default
+    content.interruptionLevel = .timeSensitive
+
+    DirectNotifications.shared.addNotification(
+        identifier: recheckNotificationIdentifier,
+        content: content,
+        trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+    )
+}
+
 func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
     return { state, action, _ in
         switch action {
-        case .logHypoTreatment(favorite: let favorite, alarmFiredAt: let alarmFiredAt, overrideTimestamp: let overrideTimestamp):
-            let mealEntry = favorite.toMealEntry()
+        case .logHypoTreatment(favorite: let favorite, alarmFiredAt: let alarmFiredAt, overrideTimestamp: let overrideTimestamp, mealEntryId: let mealEntryId):
             let treatmentLoggedAt = overrideTimestamp ?? Date()
+            let mealEntry = favorite.toMealEntry(id: mealEntryId, timestamp: treatmentLoggedAt)
 
             let treatmentEvent = TreatmentEvent(
                 mealEntryId: mealEntry.id,
@@ -30,23 +45,7 @@ func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
             // The "Trending Low" alert has been acted on (DMNC-1560).
             DirectNotifications.shared.removeNotification(identifier: predictiveLowNotificationIdentifier)
 
-            // Schedule recheck notification for when the countdown expires
-            let content = UNMutableNotificationContent()
-            content.title = LocalizedString("Treatment Recheck")
-            content.body = LocalizedString("Time to recheck your glucose")
-            content.sound = .default
-            content.interruptionLevel = .timeSensitive
-
-            let trigger = UNTimeIntervalNotificationTrigger(
-                timeInterval: Double(state.hypoTreatmentWaitMinutes * 60),
-                repeats: false
-            )
-
-            DirectNotifications.shared.addNotification(
-                identifier: recheckNotificationIdentifier,
-                content: content,
-                trigger: trigger
-            )
+            scheduleRecheckNotification(after: Double(state.hypoTreatmentWaitMinutes * 60))
 
             DirectLog.info("Treatment cycle: logged treatment '\(favorite.mealDescription)', recheck in \(state.hypoTreatmentWaitMinutes) min")
 
@@ -98,6 +97,11 @@ func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
             DirectNotifications.shared.removeNotification(identifier: predictiveLowNotificationIdentifier)
             DirectLog.info("Treatment cycle: dismissed, cancelled recheck notification")
 
+        case .resumeTreatmentCycle(loggedAt: _, expiry: let expiry):
+            // A later treatment was undone: its recheck goes back to the earlier time.
+            scheduleRecheckNotification(after: max(1, expiry.timeIntervalSinceNow))
+            DirectLog.info("Treatment cycle: later treatment undone, earlier countdown resumed")
+
         case .endTreatmentCycle:
             DirectNotifications.shared.removeNotification(identifier: recheckNotificationIdentifier)
             DirectNotifications.shared.removeNotification(identifier: predictiveLowNotificationIdentifier)
@@ -124,22 +128,7 @@ func treatmentCycleMiddleware() -> Middleware<DirectState, DirectAction> {
             // If countdown not yet expired, re-schedule the recheck notification with remaining time
             let remaining = expiryDate.timeIntervalSinceNow
             if remaining > 0 {
-                let content = UNMutableNotificationContent()
-                content.title = LocalizedString("Treatment Recheck")
-                content.body = LocalizedString("Time to recheck your glucose")
-                content.sound = .default
-                content.interruptionLevel = .timeSensitive
-
-                let trigger = UNTimeIntervalNotificationTrigger(
-                    timeInterval: remaining,
-                    repeats: false
-                )
-
-                DirectNotifications.shared.addNotification(
-                    identifier: recheckNotificationIdentifier,
-                    content: content,
-                    trigger: trigger
-                )
+                scheduleRecheckNotification(after: remaining)
 
                 DirectLog.info("Treatment cycle: app became active, re-scheduled recheck in \(Int(remaining)) seconds")
             }

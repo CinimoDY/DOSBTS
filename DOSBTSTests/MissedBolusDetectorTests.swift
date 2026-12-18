@@ -169,6 +169,43 @@ private func reduce(_ state: inout DirectState, _ action: DirectAction) {
     directReducer(state: &state, action: action)
 }
 
+// MARK: - MissedBolusEditTests
+
+@Suite("Missed-Bolus Nudge — edited meals (DMNC-1566)")
+struct MissedBolusEditTests {
+
+    @Test("a single serving rewritten as N× is checked again and nudges")
+    func countStepperRewrite() {
+        let single = makeMeal(carbs: 3)
+        #expect(shouldNudge(meal: single) == false)
+
+        let scaled = MealEntry(id: single.id, timestamp: single.timestamp, mealDescription: "15× test meal", carbsGrams: 45)
+        let checked = MissedBolusDetector.mealsToCheck(for: .updateMealEntry(mealEntry: scaled), now: baseMealTime.addingTimeInterval(10))
+        #expect(checked.map(\.id) == [scaled.id])
+        #expect(checked.allSatisfy { shouldNudge(meal: $0) })
+    }
+
+    @Test("a meal that already has a nudge is not nudged twice after an edit")
+    func noDoubleNudge() {
+        let meal = makeMeal(carbs: 45)
+        #expect(shouldNudge(meal: meal, nudgedMealIds: [meal.id]) == false)
+    }
+
+    @Test("undoing a count back to a small snack no longer needs a bolus")
+    func countUndone() {
+        #expect(MissedBolusDetector.needsBolus(meal: makeMeal(carbs: 45), deliveries: [], now: baseMealTime))
+        #expect(!MissedBolusDetector.needsBolus(meal: makeMeal(carbs: 3), deliveries: [], now: baseMealTime))
+    }
+
+    @Test("correcting an old entry is not checked")
+    func oldEntryIgnored() {
+        let meal = makeMeal(carbs: 45)
+        let later = baseMealTime.addingTimeInterval(3 * 60 * 60)
+        #expect(MissedBolusDetector.mealsToCheck(for: .updateMealEntry(mealEntry: meal), now: later).isEmpty)
+        #expect(MissedBolusDetector.mealsToCheck(for: .addMealEntry(mealEntryValues: [meal]), now: later).count == 1)
+    }
+}
+
 // MARK: - MissedBolusNudgeReducerTests
 
 @Suite("Missed-Bolus Nudge Reducer")
