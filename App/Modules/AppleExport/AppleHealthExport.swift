@@ -25,7 +25,7 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
                 return Future<DirectAction, DirectError> { promise in
                     service.value.requestAccess { granted in
                         if !granted {
-                            promise(.failure(.withMessage("Calendar access declined")))
+                            promise(.failure(.withMessage("Apple Health access declined")))
                             
                         } else {
                             promise(.success(.setAppleHealthExport(enabled: true)))
