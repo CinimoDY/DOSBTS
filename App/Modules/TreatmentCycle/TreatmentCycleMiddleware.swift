@@ -39,6 +39,14 @@ struct RecheckNotifications {
 /// sensor, app in the background), so the notification follows shortly after.
 private let overdueRecheckDelay: TimeInterval = 60
 
+/// Only a reading from after the wait can tell whether the food worked; a delayed
+/// cloud reading may be older. Readings are stamped with whole minutes, so the
+/// minute in which the wait ends counts. This delays the recheck by the sensor's
+/// lag at most, since the stamps move on with every new reading.
+private func isFromAfterWait(_ reading: SensorGlucose, expiry: Date) -> Bool {
+    reading.timestamp >= expiry.toRounded(on: 1, .minute)
+}
+
 /// The recheck verdict for a reading: recovered at/above `alarmLow`, else still low.
 private func recheckVerdict(glucose: Int, alarmLow: Int) -> AnyPublisher<DirectAction, DirectError> {
     let isRecovered = glucose >= alarmLow
@@ -98,7 +106,7 @@ func treatmentCycleMiddleware(notifications: RecheckNotifications = .live) -> Mi
             guard state.treatmentCycleActive, !state.recheckDispatched,
                   let expiryDate = state.treatmentCycleCountdownExpiry, now >= expiryDate,
                   let latest = state.latestSensorGlucose,
-                  latest.timestamp >= expiryDate,
+                  isFromAfterWait(latest, expiry: expiryDate),
                   GlucoseStaleness.of(readingTimestamp: latest.timestamp, now: now) == .fresh
             else {
                 // Nothing usable yet: the next .addSensorGlucose decides.
@@ -121,13 +129,13 @@ func treatmentCycleMiddleware(notifications: RecheckNotifications = .live) -> Mi
                 break
             }
 
-            let glucoseValue = glucoseValues.last?.glucoseValue ?? state.latestSensorGlucose?.glucoseValue
-
-            guard let glucose = glucoseValue else {
+            guard let reading = glucoseValues.last ?? state.latestSensorGlucose,
+                  isFromAfterWait(reading, expiry: expiryDate)
+            else {
                 break
             }
 
-            return recheckVerdict(glucose: glucose, alarmLow: state.alarmLow)
+            return recheckVerdict(glucose: reading.glucoseValue, alarmLow: state.alarmLow)
 
         case .dismissTreatmentCycle:
             DirectNotifications.shared.removeNotification(identifier: recheckNotificationIdentifier)

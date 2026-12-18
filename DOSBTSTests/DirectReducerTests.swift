@@ -374,6 +374,20 @@ struct TreatmentCycleTests {
         #expect(abs((delays.last ?? 0) - 15 * 60) < 5)
     }
 
+    @Test("a delayed reading from before the wait ended is not judged, but a constant delay only postpones the recheck")
+    func delayedReadingIsNotJudged() {
+        var state: DirectState = makeState()
+        func verdicts(endedSecondsAgo: Double, lagSeconds: Double) -> Int {
+            reduce(&state, .resumeTreatmentCycle(loggedAt: nil, expiry: Date().addingTimeInterval(-endedSecondsAgo)))
+            let delayed = reading(90, at: Date().addingTimeInterval(-lagSeconds))
+            return emitted(.addSensorGlucose(glucoseValues: [delayed]), state).count
+        }
+        #expect(verdicts(endedSecondsAgo: 60, lagSeconds: 5 * 60) == 0)
+        #expect(verdicts(endedSecondsAgo: 6 * 60, lagSeconds: 5 * 60) == 1)
+        // Same minute as the end of the wait: the stamp has no seconds.
+        #expect(verdicts(endedSecondsAgo: 0, lagSeconds: 0) == 1)
+    }
+
     @Test("a countdown from a picked time is judged when it ends, not before")
     func runningCountdownIsNotJudged() throws {
         var state: DirectState = makeState()
