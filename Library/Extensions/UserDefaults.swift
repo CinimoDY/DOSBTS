@@ -120,6 +120,7 @@ private enum Keys: String {
     // Widget shared data (App Group)
     case sharedTIR = "glucosedirect--tir"
     case sharedIOBDoses = "glucosedirect--iob-doses"
+    case unloadedDoses = "glucosedirect--unloaded-doses"
     case sharedLastMealDescription = "glucosedirect--last-meal-description"
     case sharedLastMealCarbs = "glucosedirect--last-meal-carbs"
     case sharedLastMealTimestamp = "glucosedirect--last-meal-timestamp"
@@ -626,6 +627,15 @@ extension UserDefaults {
             } else {
                 removeObject(forKey: Keys.sharedIOBDoses.rawValue)
             }
+        }
+    }
+
+    var unloadedDoses: [InsulinDelivery] {
+        get {
+            return getObject(forKey: Keys.unloadedDoses.rawValue) ?? []
+        }
+        set {
+            setObject(newValue, forKey: Keys.unloadedDoses.rawValue)
         }
     }
 

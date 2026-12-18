@@ -56,9 +56,12 @@ struct AddInsulinIntent: AppIntent {
         let delivery = InsulinDelivery(starts: now, ends: ends, units: units, type: resolvedType)
 
         try await persist(delivery)
-        // No action is dispatched here, so add the dose to the widget's IOB directly.
-        UserDefaults.shared.sharedIOBDoses?.deliveries.append(delivery)
-        await MainActor.run { WidgetCenter.shared.reloadAllTimelines() }
+        // No action is dispatched here, so add the dose to the shared IOB directly.
+        await MainActor.run {
+            UserDefaults.shared.shareDoseStoredOutsideStore(delivery)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        await refreshLiveActivityIOB()
 
         let unitLabel = units == 1 ? "unit" : "units"
         let formattedUnits = units == units.rounded() ? "\(Int(units))" : String(format: "%.1f", units)

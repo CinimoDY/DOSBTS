@@ -17,7 +17,7 @@ func widgetCenterMiddleware() -> Middleware<DirectState, DirectAction> {
 /// Day/night alarm profile snapshot threaded through Live Activity ContentState.
 /// Live Activity views compute the active profile at render time using these
 /// values, avoiding push churn at the day/night boundary.
-private struct AlarmProfilePayload {
+struct AlarmProfilePayload {
     let dayAlarmHigh: Int
     let dayAlarmLow: Int
     let nightAlarmHigh: Int
@@ -43,7 +43,8 @@ private extension DirectState {
     }
 }
 
-private func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>) -> Middleware<DirectState, DirectAction> {
+// Internal (not private), with the service, so the tests can replace it.
+func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>) -> Middleware<DirectState, DirectAction> {
     return { state, action, _ in
         switch action {
         case .startup:
@@ -125,12 +126,13 @@ private func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>
                 service.value.update(alarmLow: state.dayAlarmLow, alarmHigh: state.dayAlarmHigh, sensorState: state.sensor?.state, connectionState: state.connectionState, glucose: state.latestSensorGlucose, glucoseUnit: state.glucoseUnit, profile: state.liveActivityAlarmProfilePayload)
             }
 
-        case .setDayAlarmHigh, .setDayAlarmLow,
+        case _ where action.changesIOBDoses,
+             .setIOBDeliveries,
+             .setDayAlarmHigh, .setDayAlarmLow,
              .setNightAlarmHigh, .setNightAlarmLow,
-             .setNightScheduleStart, .setNightScheduleEnd,
-             .setIOBDeliveries:
-            // `.setIOBDeliveries`: appGroupSharingMiddleware runs first and has shared
-            // the new doses, so a logged or edited dose shows up right away.
+             .setNightScheduleStart, .setNightScheduleEnd:
+            // IOB: appGroupSharingMiddleware runs first. A changed dose or insulin setting
+            // takes the old IOB off the lock screen, and the loaded doses bring back the new.
             //
             // Push the schedule + per-profile thresholds into the in-flight Live
             // Activity ContentState so users see settings changes without waiting
@@ -176,9 +178,17 @@ private func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>
     }
 }
 
+/// For a dose logged outside the store (Siri): puts the shared IOB into the running
+/// activities and leaves everything else in them as it was.
+func refreshLiveActivityIOB() async {
+    for activity in Activity<SensorGlucoseActivityAttributes>.activities {
+        await activity.update(activity.content.state.withIOB(UserDefaults.shared.sharedIOBDoses?.iob(at: Date())).activityContent)
+    }
+}
+
 // MARK: - ActivityGlucoseService
 
-private class ActivityGlucoseService {
+class ActivityGlucoseService {
     // MARK: Lifecycle
 
     init() {
@@ -247,7 +257,12 @@ private class ActivityGlucoseService {
             return
         }
 
-        Task {
+        // In order, and from the values at that time: an update without the IOB must not
+        // land after the one that brings it back.
+        let previous = lastUpdate
+        lastUpdate = Task {
+            await previous?.value
+
             let updatedStatus = getStatus(alarmLow: alarmLow, alarmHigh: alarmHigh, sensorState: sensorState, connectionState: connectionState, glucose: glucose, glucoseUnit: glucoseUnit, profile: profile)
             await activity.update(updatedStatus.activityContent)
         }
@@ -273,6 +288,7 @@ private class ActivityGlucoseService {
     private var activityStart: Date?
     private var activityRestart: Date?
     private var activityStop: Date?
+    private var lastUpdate: Task<Void, Never>?
 
     private func getStatus() -> SensorGlucoseActivityAttributes.GlucoseStatus {
         return SensorGlucoseActivityAttributes.GlucoseStatus(alarmLow: 0, alarmHigh: 0)

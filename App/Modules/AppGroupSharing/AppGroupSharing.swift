@@ -105,16 +105,24 @@ private func appGroupSharingMiddleware(service: LazyService<AppGroupSharingServi
 
             service.value.writeAlarmProfileData(state: state)
 
-        case .addInsulinDelivery, .updateInsulinDelivery, .deleteInsulinDelivery, .restoreInsulinDelivery,
-             .setBolusInsulinPreset, .setBasalDIAMinutes:
+        case _ where action.changesIOBDoses:
             // Cross-middleware: iobMiddleware reloads the doses on these actions and
             // `.setIOBDeliveries` below shares them. Until then the old list may lack
             // a dose, so the IOB is unknown, not old. It stays unknown if the reload fails.
             UserDefaults.shared.sharedIOBDoses = nil
+            if case .deleteInsulinDelivery(insulinDelivery: let deleted) = action {
+                UserDefaults.shared.unloadedDoses.removeAll { $0.id == deleted.id }
+            }
             WidgetCenter.shared.reloadAllTimelines()
 
         case .setIOBDeliveries(deliveries: let deliveries):
-            let doses = SharedIOBDoses(deliveries: deliveries, bolusInsulinPreset: state.bolusInsulinPreset, basalDIAMinutes: state.basalDIAMinutes)
+            let doses = SharedIOBDoses(
+                deliveries: UserDefaults.shared.mergeUnloadedDoses(into: deliveries),
+                bolusInsulinPreset: state.bolusInsulinPreset,
+                basalDIAMinutes: state.basalDIAMinutes,
+                // The state does not know doses logged by Siri; the last shared list does.
+                hasLoggedInsulin: state.latestInsulinDelivery != nil || UserDefaults.shared.sharedIOBDoses?.iob(at: Date()) != nil
+            )
 
             // Also reloaded on every glucose reading, so skip unchanged doses.
             guard doses != UserDefaults.shared.sharedIOBDoses else {
@@ -145,6 +153,19 @@ private func appGroupSharingMiddleware(service: LazyService<AppGroupSharingServi
         }
 
         return Empty().eraseToAnyPublisher()
+    }
+}
+
+extension DirectAction {
+    /// The shared IOB is unknown after these until the doses are loaded again.
+    var changesIOBDoses: Bool {
+        switch self {
+        case .addInsulinDelivery, .updateInsulinDelivery, .deleteInsulinDelivery, .restoreInsulinDelivery,
+             .setBolusInsulinPreset, .setBasalDIAMinutes:
+            return true
+        default:
+            return false
+        }
     }
 }
 

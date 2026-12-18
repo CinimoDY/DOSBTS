@@ -57,4 +57,15 @@ struct LiveActivityStalenessTests {
         #expect(tier(6, false) == .stale(minutes: 6))
         #expect(tier(20, true) == .veryStale(minutes: 20))
     }
+
+    @Test("a new IOB changes nothing else, so an old reading stays stale")
+    func newIOBKeepsReading() {
+        let glucose = SensorGlucose(timestamp: reading, rawGlucoseValue: 100, intGlucoseValue: 100)
+        let state = SensorGlucoseActivityAttributes.ContentState(alarmLow: 80, alarmHigh: 180, glucose: glucose, iob: 1)
+        var expected = state
+        expected.iob = 3
+        #expect(state.withIOB(3) == expected)
+        #expect(state.withIOB(nil).iob == nil)
+        #expect(state.withIOB(3).activityContent.staleDate == state.activityContent.staleDate)
+    }
 }

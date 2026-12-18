@@ -120,7 +120,7 @@ struct AppGroupMiddlewareDispatchTests {
         let shared = try #require(UserDefaults.shared.sharedIOBDoses)
         let overview = computeIOB(deliveries: [Self.dose, basal], bolusModel: InsulinPreset.ultraRapid.model, basalModel: .basal(diaMinutes: 1440), at: Self.now)
         #expect(shared.iob(at: Self.now) == overview.total)
-        #expect(shared.iob(at: Self.now.addingTimeInterval(30 * 60)) < overview.total)
+        #expect(try #require(shared.iob(at: Self.now.addingTimeInterval(30 * 60))) < overview.total)
         #expect(shared.iob(at: Self.now.addingTimeInterval(48 * 60 * 60)) == 0)
     }
 
@@ -148,5 +148,83 @@ struct AppGroupMiddlewareDispatchTests {
         dispatch(.disconnectConnection, state: makeMockState())
         dispatch(.startup, state: makeMockState())
         #expect(UserDefaults.shared.sharedIOBDoses?.deliveries == [Self.dose])
+    }
+
+    @Test("IOB is hidden for someone who never logged insulin, and 0 once the doses have run out")
+    func zeroOrHidden() {
+        var state = makeMockState()
+        state.latestInsulinDelivery = nil
+        UserDefaults.shared.sharedIOBDoses = nil
+        UserDefaults.shared.unloadedDoses = []
+        dispatch(.setIOBDeliveries(deliveries: []), state: state)
+        #expect(UserDefaults.shared.sharedIOBDoses != nil)
+        #expect(UserDefaults.shared.sharedIOBDoses?.iob(at: Self.now) == nil)
+
+        // Logged by Siri only, so the state has no latest dose.
+        dispatch(.setIOBDeliveries(deliveries: [Self.dose]), state: state)
+        dispatch(.setIOBDeliveries(deliveries: []), state: state)
+        #expect(UserDefaults.shared.sharedIOBDoses?.iob(at: Self.now) == 0)
+
+        UserDefaults.shared.sharedIOBDoses = nil
+        state.latestInsulinDelivery = Self.dose
+        dispatch(.setIOBDeliveries(deliveries: []), state: state)
+        #expect(UserDefaults.shared.sharedIOBDoses?.iob(at: Self.now) == 0)
+        state.latestInsulinDelivery = nil
+    }
+
+    @Test("a Siri dose counts at once, survives a load that missed it, and never counts twice")
+    @MainActor func siriDose() {
+        let state = makeMockState()
+        let siri = InsulinDelivery(starts: Self.now, ends: Self.now, units: 2, type: .snackBolus)
+        func shared() -> [InsulinDelivery]? { UserDefaults.shared.sharedIOBDoses?.deliveries }
+        UserDefaults.shared.unloadedDoses = []
+
+        dispatch(.setIOBDeliveries(deliveries: [Self.dose]), state: state)
+        UserDefaults.shared.shareDoseStoredOutsideStore(siri)
+        #expect(shared() == [Self.dose, siri])
+
+        // Read from the database before Siri stored the dose, delivered after.
+        dispatch(.setIOBDeliveries(deliveries: [Self.dose]), state: state)
+        #expect(shared() == [Self.dose, siri])
+
+        // Loaded by now, also when the load arrives before Siri shares the dose.
+        dispatch(.setIOBDeliveries(deliveries: [Self.dose, siri]), state: state)
+        UserDefaults.shared.shareDoseStoredOutsideStore(siri)
+        #expect(shared() == [Self.dose, siri])
+
+        dispatch(.deleteInsulinDelivery(insulinDelivery: siri), state: state)
+        #expect(shared() == nil)
+        dispatch(.setIOBDeliveries(deliveries: [Self.dose]), state: state)
+        #expect(shared() == [Self.dose])
+    }
+
+    @Test("a changed dose or insulin setting updates the Live Activity at once, before any reload")
+    func liveActivityFollowsDoses() {
+        final class Activity: ActivityGlucoseService {
+            var updates = 0
+            override var isActivated: Bool { true }
+            override var startRequired: Bool { false }
+            override func update(alarmLow: Int, alarmHigh: Int, sensorState: SensorState?, connectionState: SensorConnectionState, glucose: SensorGlucose?, glucoseUnit: GlucoseUnit, profile: AlarmProfilePayload) {
+                updates += 1
+            }
+        }
+        let activity = Activity()
+        let middleware = widgetCenterMiddleware(service: LazyService(initialization: { activity }))
+        var state = makeMockState()
+        state.glucoseLiveActivity = true
+
+        for action in [
+            DirectAction.addInsulinDelivery(insulinDeliveryValues: [Self.dose]),
+            .updateInsulinDelivery(insulinDelivery: Self.dose),
+            .deleteInsulinDelivery(insulinDelivery: Self.dose),
+            .restoreInsulinDelivery(insulinDelivery: Self.dose),
+            .setBolusInsulinPreset(preset: .ultraRapid),
+            .setBasalDIAMinutes(minutes: 720),
+            .setIOBDeliveries(deliveries: [])
+        ] {
+            activity.updates = 0
+            _ = middleware(state, action, state)
+            #expect(activity.updates == 1, "\(action)")
+        }
     }
 }
