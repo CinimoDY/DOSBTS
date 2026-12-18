@@ -104,8 +104,10 @@ struct TreatmentModalView: View {
                     .font(DOSTypography.displayMedium)
                     .foregroundStyle(AmberTheme.cgaRed)
 
-                Text("\(recheckGlucoseValue) \(store.state.glucoseUnit.localizedDescription)")
+                Text(recheckGlucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true))
                     .font(DOSTypography.glucoseHero)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .foregroundStyle(AmberTheme.cgaRed)
 
                 Text("Treat again?")
@@ -117,8 +119,10 @@ struct TreatmentModalView: View {
                     .foregroundStyle(AmberTheme.cgaRed)
 
                 if let glucose = store.state.latestSensorGlucose {
-                    Text("\(glucose.glucoseValue) \(store.state.glucoseUnit.localizedDescription)")
+                    Text(glucose.glucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true))
                         .font(DOSTypography.glucoseHero)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .foregroundStyle(AmberTheme.cgaRed)
                 }
             }

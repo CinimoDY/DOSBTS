@@ -30,7 +30,7 @@ struct TimeInRangeReportView: View {
                     .padding(.horizontal, DOSSpacing.md)
 
                 VStack(spacing: 4) {
-                    Text("TARGET \(store.state.alarmLow)–\(store.state.alarmHigh) \(store.state.glucoseUnit.localizedDescription.uppercased())")
+                    Text("TARGET \(store.state.alarmLow.asGlucose(glucoseUnit: store.state.glucoseUnit))–\(store.state.alarmHigh.asGlucose(glucoseUnit: store.state.glucoseUnit)) \(store.state.glucoseUnit.localizedDescription.uppercased())")
                         .font(DOSTypography.mono(size: 10))
                         .foregroundStyle(AmberTheme.amberSoft)
                     Text("\(stats.days) of \(stats.maxDays) days")
@@ -56,7 +56,7 @@ struct StatisticsReportView: View {
         VStack(spacing: DOSSpacing.md) {
             if let stats = store.state.glucoseStatistics {
                 HeroStatView(
-                    value: String(format: "%.0f", stats.avg),
+                    value: Int(stats.avg.rounded()).asGlucose(glucoseUnit: store.state.glucoseUnit),
                     unit: store.state.glucoseUnit.localizedDescription,
                     label: "AVERAGE"
                 )
@@ -75,7 +75,7 @@ struct StatisticsReportView: View {
                     HStack(spacing: DOSSpacing.sm) {
                         StatCard(
                             label: "SD",
-                            value: String(format: "%.1f", stats.stdev),
+                            value: Int(stats.stdev.rounded()).asGlucose(glucoseUnit: store.state.glucoseUnit),
                             help: store.state.glucoseUnit.localizedDescription
                         )
                         StatCard(

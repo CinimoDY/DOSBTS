@@ -122,7 +122,7 @@ struct DigestView: View {
             )
             StatCard(
                 label: "AVG",
-                value: "\(Int(digest.avg))",
+                value: Int(digest.avg.rounded()).asGlucose(glucoseUnit: store.state.glucoseUnit),
                 valueColor: AmberTheme.amber,
                 help: store.state.glucoseUnit.localizedDescription
             )

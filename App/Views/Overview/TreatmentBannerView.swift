@@ -169,7 +169,7 @@ struct TreatmentBannerView: View {
             HStack(spacing: DOSSpacing.xs) {
                 Image(systemName: "checkmark.circle")
                     .foregroundStyle(AmberTheme.cgaGreen)
-                Text("STABILISED AT \(glucose) \(store.state.glucoseUnit.localizedDescription)")
+                Text("STABILISED AT \(glucose.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true))")
                     .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.cgaGreen)
             }

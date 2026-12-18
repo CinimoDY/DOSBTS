@@ -8,6 +8,7 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 ## [Unreleased]
 
 ### Fixed
+- With mmol/L selected, the low-glucose prompt, the recheck screen, the "stabilised" banner, the Digest average and the average, SD and target range in both statistics views now show converted values. They printed the mg/dL number with a mmol/L label, so a low of 3.4 read as "62 mmol/L"
 - Hypo treatment picker: UNDO now removes the food you just logged and stops the countdown it started, so a mis-tap no longer leaves the carbs in your log or the low alarm muted for 15 minutes. If an earlier treatment was still counting down, the countdown keeps running — DMNC-1565
 - Apple Health export: deleting a meal now removes its nutrition from Apple Health, and correcting an insulin dose updates it there. Both used to leave the old numbers behind — DMNC-1566
 - Correcting an insulin dose, or undoing a deleted one, now updates your insulin on board straight away. Before, changing a mistyped 10U to 1U could leave the old IOB on the Overview, in the stacking warning and on the treatment banner until a later refresh. Edited meals and doses also refresh on the chart markers and in the Log
