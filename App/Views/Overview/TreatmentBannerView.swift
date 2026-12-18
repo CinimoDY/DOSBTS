@@ -111,7 +111,7 @@ struct TreatmentBannerView: View {
         .onDisappear {
             timer?.cancel()
         }
-        .onChange(of: store.state.iobDeliveries.count) { refreshBannerIOB() }
+        .onChange(of: store.state.iobDeliveries) { refreshBannerIOB() }
         .onChange(of: store.state.basalDIAMinutes) { refreshBannerIOB() }
         .onChange(of: store.state.bolusInsulinPreset) { refreshBannerIOB() }
     }

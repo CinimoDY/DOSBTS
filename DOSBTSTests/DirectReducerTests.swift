@@ -3,6 +3,7 @@
 //  DOSBTSTests
 //
 
+import Combine
 import Foundation
 import Testing
 @testable import DOSBTSApp
@@ -288,6 +289,38 @@ struct IOBStateTests {
         reduce(&state, .setIOBDeliveries(deliveries: [delivery]))
         reduce(&state, .setIOBDeliveries(deliveries: []))
         #expect(state.iobDeliveries.isEmpty)
+    }
+
+    @Test("editing or restoring a delivery reloads the IOB deliveries")
+    func editAndRestoreReloadIOB() {
+        let delivery = InsulinDelivery(starts: Date(), ends: Date(), units: 10, type: .mealBolus)
+        #expect(reloadsIOB(.updateInsulinDelivery(insulinDelivery: delivery)))
+        #expect(reloadsIOB(.restoreInsulinDelivery(insulinDelivery: delivery)))
+        #expect(reloadsIOB(.deleteInsulinDelivery(insulinDelivery: delivery)))
+        #expect(!reloadsIOB(.setShowSplitIOB(enabled: true)))
+    }
+
+    @Test("an edited delivery or meal is not equal to its original, so views observing it refresh")
+    func editedEntriesAreNotEqual() {
+        let now = Date()
+        let delivery = InsulinDelivery(starts: now, ends: now, units: 10, type: .mealBolus)
+        #expect(delivery == InsulinDelivery(id: delivery.id, starts: now, ends: now, units: 10, type: .mealBolus))
+        #expect(delivery != InsulinDelivery(id: delivery.id, starts: now, ends: now, units: 1, type: .mealBolus))
+
+        let meal = MealEntry(timestamp: now, mealDescription: "Toast", carbsGrams: 15)
+        #expect(meal == MealEntry(id: meal.id, timestamp: now, mealDescription: "Toast", carbsGrams: 15))
+        #expect(meal != MealEntry(id: meal.id, timestamp: now, mealDescription: "3× Toast", carbsGrams: 45))
+    }
+
+    private func reloadsIOB(_ action: DirectAction) -> Bool {
+        let state = makeState()
+        var reloaded = false
+        let cancellable = iobMiddleware()(state, action, state)?
+            .sink(receiveCompletion: { _ in }, receiveValue: { emitted in
+                if case .loadIOBDeliveries = emitted { reloaded = true }
+            })
+        cancellable?.cancel()
+        return reloaded
     }
 
     @Test("default state has rapidActing preset and 360 basalDIAMinutes")

@@ -128,7 +128,8 @@ struct ChartView: View {
                                     }.onChange(of: store.state.bloodGlucoseValues) {
                                         scrollToEnd(scrollViewProxy: scrollViewProxy)
 
-                                    }.onChange(of: store.state.insulinDeliveryValues) {
+                                    }.onChange(of: store.state.insulinDeliveryValues.map(\.id)) {
+                                        // Ids only: editing an entry must not scroll the chart away from it.
                                         scrollToEnd(scrollViewProxy: scrollViewProxy)
 
                                     }.onChange(of: store.state.chartZoomLevel) {
@@ -475,7 +476,7 @@ struct ChartView: View {
                 updateMarkerGroups()
             }
 
-        }.onChange(of: store.state.iobDeliveries.count) {
+        }.onChange(of: store.state.iobDeliveries) {
             if shouldRefresh {
                 DirectLog.info("onChange: iobDeliveries")
                 updateInsulinSeries()

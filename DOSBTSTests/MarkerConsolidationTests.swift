@@ -173,6 +173,18 @@ struct MarkerConsolidationTests {
         #expect(one == ConsolidatedMarkerGroup(id: one.id, time: one.time.addingTimeInterval(60), markers: one.markers))
     }
 
+    @Test("groups whose marker was edited in place are NOT equal (the chip label must re-render)")
+    func equalityIncludesMarkerContents() {
+        func group(units: Double) -> ConsolidatedMarkerGroup {
+            let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001") ?? UUID()
+            let time = Date(timeIntervalSince1970: 0)
+            let marker = EventMarker(id: "a", time: time, type: .bolus, label: "\(units)U", rawValue: units, sourceID: id)
+            return ConsolidatedMarkerGroup(id: "a", time: time, markers: [marker])
+        }
+        #expect(group(units: 10) == group(units: 10))
+        #expect(group(units: 10) != group(units: 1))
+    }
+
     // MARK: merge distance uses the average of the two half-widths (design pin)
 
     @Test("merge threshold is the average of the two chips' widths plus gap")
