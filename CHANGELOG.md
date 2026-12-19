@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 150] — 2026-12-19
+
 ### Added
 
 - {test} Siri can do more. Ask "What's my glucose in DOSBTS?" or "How much insulin is active in DOSBTS?" without opening the app. — DMNC-1805, PR #142
