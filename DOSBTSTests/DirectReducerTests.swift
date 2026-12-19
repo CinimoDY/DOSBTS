@@ -864,7 +864,31 @@ struct GlucoseUnitTests {
 @Suite("Sensor Reset")
 struct SensorResetTests {
 
-    @Test("resetSensor clears sensor, calibrations, and errors")
+    private func sensor(_ serial: String?) -> Sensor {
+        Sensor(family: .libre2, type: .libre2EU, region: .european, serial: serial, state: .ready, age: 100, lifetime: 20160)
+    }
+
+    @Test("Calibrations survive a failed read, but never move to another sensor", arguments: [
+        ("A", "A", true), ("A", "B", false), ("A", nil, false), (nil, "B", false),
+    ] as [(String?, String?, Bool)])
+    func calibrationsAfterReset(before: String?, after: String?, areKept: Bool) {
+        let defaults = makeTestDefaults()
+        var state: DirectState = AppState(defaults: defaults)
+        reduce(&state, .setSensor(sensor: sensor(before), keepDevice: true))
+        state.customCalibration = [CustomCalibration(x: 100, y: 110)]
+
+        reduce(&state, .resetSensor)
+        reduce(&state, .resetSensor)
+
+        // The new sensor can be found after a restart.
+        state = AppState(defaults: defaults)
+        state.sensor = nil
+        reduce(&state, .setSensor(sensor: sensor(after), keepDevice: true))
+        #expect(state.customCalibration.isEmpty != areKept)
+        #expect(state.calibratedSensorSerial == nil)
+    }
+
+    @Test("resetSensor clears sensor and errors")
     func resetSensor() {
         var state: DirectState = makeState()
         let sensor = Sensor(
@@ -881,7 +905,6 @@ struct SensorResetTests {
 
         reduce(&state, .resetSensor)
         #expect(state.sensor == nil)
-        #expect(state.customCalibration.isEmpty)
         #expect(state.connectionError == nil)
     }
 }
@@ -1204,5 +1227,86 @@ struct ViewStatePersistenceTests {
         #expect(reloaded.listSectionExpanded["Meals"] == true)
         #expect(reloaded.listSectionExpanded["Insulin"] == true)
         #expect(reloaded.listSectionExpanded["CGM"] == nil)
+    }
+}
+
+// MARK: - Siri (DMNC-1805)
+
+@Suite("Siri answers")
+struct SpokenStatusTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func glucose(_ value: Int, minutesAgo: Double, change: Double? = 0, unit: GlucoseUnit = .mgdL) -> String {
+        let reading = SensorGlucose(timestamp: now.addingTimeInterval(-minutesAgo * 60), rawGlucoseValue: value, intGlucoseValue: value, minuteChange: change)
+        return SpokenStatus.glucose(reading, unit: unit, now: now)
+    }
+
+    @Test("Only a fresh reading is called current, and only that one has a trend")
+    func age() {
+        #expect(glucose(112, minutesAgo: 1) == "Your glucose is 112 mg/dL, steady.")
+        #expect(glucose(112, minutesAgo: 1, change: nil) == "Your glucose is 112 mg/dL.")
+        #expect(glucose(112, minutesAgo: 8) == "Your glucose was 112 mg/dL, 8 minutes ago.")
+        #expect(glucose(112, minutesAgo: 40) == "There is no current reading. The last one was 112 mg/dL, 40 minutes ago.")
+        #expect(glucose(112, minutesAgo: 60 * 24 * 3).hasSuffix("3 days ago."))
+        #expect(SpokenStatus.glucose(nil, unit: .mgdL, now: now) == "There is no glucose reading yet.")
+    }
+
+    @Test("A value outside the sensor's range is not given as exact")
+    func range() {
+        #expect(glucose(20, minutesAgo: 1).contains("39 mg/dL or lower"))
+        #expect(glucose(600, minutesAgo: 1).contains("501 mg/dL or higher"))
+        #expect(glucose(112, minutesAgo: 1, unit: .mmolL).contains("mmol/L"))
+    }
+
+    @Test("Unknown insulin is not zero, and basal is named when split")
+    func insulin() {
+        let both = IOBResult(total: 10, mealSnackIOB: 1, correctionBasalIOB: 9)
+        #expect(SpokenStatus.insulinOnBoard(nil, isSplit: false) == "No insulin is logged.")
+        #expect(SpokenStatus.insulinOnBoard(IOBResult(total: 0, mealSnackIOB: 0, correctionBasalIOB: 0), isSplit: true) == "You have no insulin on board.")
+        #expect(SpokenStatus.insulinOnBoard(both, isSplit: false) == "You have 10 units on board.")
+        #expect(SpokenStatus.insulinOnBoard(both, isSplit: true) == "You have 1 unit of bolus and 9 units of basal on board.")
+    }
+}
+
+@Suite("Foods Siri knows by name")
+struct UsualFoodsTests {
+    private func meal(_ name: String, _ carbs: Double?, daysAgo: Double) -> MealEntry {
+        MealEntry(timestamp: Date().addingTimeInterval(-daysAgo * 86400), mealDescription: name, carbsGrams: carbs)
+    }
+
+    @Test("Favourites first, then the most logged, without duplicates or foods that lack carbs")
+    func ranking() {
+        let favorites = [
+            FavoriteFood(mealDescription: "Oat porridge with banana", carbsGrams: 50, shortLabel: "Porridge"),
+            FavoriteFood(mealDescription: "Mystery", carbsGrams: nil),
+        ]
+        let meals = [
+            meal("Toast", 20, daysAgo: 9), meal("toast", 30, daysAgo: 1), meal("Äpfel", 15, daysAgo: 1),
+            meal("äpfel", 15, daysAgo: 2), meal("Äpfel", 12, daysAgo: 3), meal("Once", 10, daysAgo: 1),
+            meal("oat porridge with banana", 60, daysAgo: 1), meal("Oat porridge with banana", 60, daysAgo: 2),
+            meal("No carbs", nil, daysAgo: 1), meal("No carbs", nil, daysAgo: 2),
+            meal("meal", 40, daysAgo: 1), meal("meal", 10, daysAgo: 2),
+        ]
+
+        let foods = UsualFoods.rank(favorites: favorites, meals: meals)
+        #expect(foods.map(\.name) == ["Porridge", "Äpfel", "toast"])
+        #expect(foods.map(\.carbsGrams) == [50, 15, 30])
+    }
+
+    @Test("A logged food is a new entry with the same carbs")
+    func entry() throws {
+        let original = meal("Toast", 20, daysAgo: 2)
+        let food = try #require(UsualFoods.rank(favorites: [], meals: [original], minimumCount: 1).first)
+        let entry = try #require(food.entry())
+        #expect(entry.id != original.id)
+        #expect(entry.carbsGrams == 20)
+        #expect(abs(entry.timestamp.timeIntervalSinceNow) <= 60) // rounded to the minute
+    }
+
+    @Test("A request to open the camera runs out")
+    func request() {
+        let request = FoodEntryRequest(kind: .photo)
+        #expect(request.isCurrent())
+        #expect(!request.isCurrent(now: Date().addingTimeInterval(120)))
     }
 }

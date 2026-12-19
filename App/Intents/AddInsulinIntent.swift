@@ -4,15 +4,11 @@
 //
 //  "Hey Siri, log 2 units of insulin" / "log 3 units of basal".
 //
-//  Writes directly via DataStore.shared (the async GRDB writer), so Siri only
-//  confirms a dose that is really stored. After the write completes, the store
-//  exports it and the widget timelines reload.
+//  Stored through `SiriLogging`, so Siri only confirms a dose that is really stored.
 //
 
 import AppIntents
-import Combine
 import Foundation
-import WidgetKit
 
 struct AddInsulinIntent: AppIntent {
     static let title: LocalizedStringResource = "Log insulin"
@@ -22,7 +18,7 @@ struct AddInsulinIntent: AppIntent {
         categoryName: "Logging"
     )
 
-    @Parameter(title: "Units", controlStyle: .field)
+    @Parameter(title: "Units", controlStyle: .field, inclusiveRange: (0.05, 50))
     var units: Double
 
     @Parameter(
@@ -53,46 +49,9 @@ struct AddInsulinIntent: AppIntent {
             : now
         let delivery = InsulinDelivery(starts: now, ends: ends, units: units, type: resolvedType)
 
-        try await persist(delivery)
-        // The export action doesn't reach the IOB, so add the dose to the shared IOB directly.
-        await MainActor.run {
-            UserDefaults.shared.shareDoseStoredOutsideStore(delivery)
-            WidgetCenter.shared.reloadAllTimelines()
-            AppStore.current?.dispatch(.exportInsulinStoredOutsideStore(insulinDelivery: delivery))
-        }
-        await refreshLiveActivityIOB()
-        await cancelMissedBolusNudges(coveredBy: delivery)
+        try await SiriLogging.log(delivery)
 
-        let unitLabel = units == 1 ? "unit" : "units"
-        let formattedUnits = units == units.rounded() ? "\(Int(units))" : String(format: "%.1f", units)
         let typeLabel = InsulinTypeAppEnum.caseDisplayRepresentations[type]?.title ?? "insulin"
-        return .result(dialog: "Logged \(formattedUnits) \(unitLabel) of \(typeLabel).")
-    }
-
-    private func persist(_ delivery: InsulinDelivery) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            var cancellable: AnyCancellable?
-            var resumed = false
-            cancellable = DataStore.shared.insertInsulinDelivery([delivery])
-                .sink(
-                    receiveCompletion: { completion in
-                        guard !resumed else { return }
-                        resumed = true
-                        switch completion {
-                        case .finished:
-                            continuation.resume()
-                        case .failure(let error):
-                            continuation.resume(throwing: error)
-                        }
-                        cancellable?.cancel()
-                    },
-                    receiveValue: { _ in
-                        guard !resumed else { return }
-                        resumed = true
-                        continuation.resume()
-                        cancellable?.cancel()
-                    }
-                )
-        }
+        return .result(dialog: "Logged \(SpokenStatus.units(units)) of \(typeLabel).")
     }
 }

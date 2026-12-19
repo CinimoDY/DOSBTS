@@ -196,7 +196,7 @@ final class SFSpeechEngine: SpeechEngine {
     private var observers: [NSObjectProtocol] = []
 
     private var didActivateSession = false
-    private var latestText = ""
+    private var transcript = TranscriptAssembler()
     private var captureStartedAt = Date()
     private var lastResultAt = Date()
 
@@ -326,7 +326,7 @@ final class SFSpeechEngine: SpeechEngine {
 
         self.request = request
         self.audioEngine = audioEngine
-        latestText = ""
+        transcript = TranscriptAssembler()
         captureStartedAt = Date()
         lastResultAt = captureStartedAt
         phase = .capturing
@@ -340,10 +340,12 @@ final class SFSpeechEngine: SpeechEngine {
             // else — never to `DirectLog`.
             let text = result?.bestTranscription.formattedString
             let isFinal = result?.isFinal ?? false
+            // Only set on the result that closes an utterance (after a pause).
+            let endsUtterance = result?.speechRecognitionMetadata != nil
             let failed = error != nil
 
             Task { @MainActor in
-                self?.handleRecognition(token: token, text: text, isFinal: isFinal, failed: failed)
+                self?.handleRecognition(token: token, text: text, endsUtterance: endsUtterance, isFinal: isFinal, failed: failed)
             }
         }
 
@@ -351,7 +353,7 @@ final class SFSpeechEngine: SpeechEngine {
         startCaptureWatchdog(token: token)
     }
 
-    private func handleRecognition(token: Int, text: String?, isFinal: Bool, failed: Bool) {
+    private func handleRecognition(token: Int, text: String?, endsUtterance: Bool, isFinal: Bool, failed: Bool) {
         // The recognition handler fires repeatedly and can fire again after an
         // error or after we have already torn down. Both guards matter.
         guard token == sessionToken, phase != .idle else {
@@ -359,7 +361,7 @@ final class SFSpeechEngine: SpeechEngine {
         }
 
         if let text {
-            latestText = text
+            transcript.add(text, endsUtterance: endsUtterance)
             lastResultAt = Date()
         }
 
@@ -373,7 +375,7 @@ final class SFSpeechEngine: SpeechEngine {
             // response to a hiccup, so anything already recognized commits as
             // if the user had tapped STOP. Only a failure with nothing at all
             // to show surfaces as an error.
-            if latestText.isEmpty {
+            if transcript.text.isEmpty {
                 DirectLog.error("Voice, recognition failed before any speech was recognized")
                 releaseEverything()
                 finishStream(throwing: SpeechEngineError.recognitionFailed)
@@ -383,15 +385,15 @@ final class SFSpeechEngine: SpeechEngine {
             return
         }
 
-        if let text {
-            yield(SpeechTranscript(text: text, isFinal: false))
+        if text != nil {
+            yield(SpeechTranscript(text: transcript.text, isFinal: false))
         }
     }
 
     /// Commit whatever we have and close the stream. Never throws — this is the
     /// path an interruption, a lost route and the watchdogs all end on.
     private func deliverFinalAndFinish() {
-        let text = latestText
+        let text = transcript.text
         releaseEverything()
         yield(SpeechTranscript(text: text, isFinal: true))
         finishStream()
@@ -498,6 +500,14 @@ final class SFSpeechEngine: SpeechEngine {
             return
         }
         didActivateSession = false
+
+        // The notice that an alarm took the session arrives a moment after the alarm starts.
+        // A STOP tap in between must not switch off the sound.
+        guard AVAudioSession.sharedInstance().category == .playAndRecord,
+              !DirectNotifications.shared.isPlayingSound else {
+            DirectLog.info("Voice, audio session left to another sound")
+            return
+        }
 
         do {
             // `.notifyOthersOnDeactivation` is only meaningful when the first
@@ -614,7 +624,7 @@ final class SFSpeechEngine: SpeechEngine {
         recognitionTask = nil
         request = nil
 
-        latestText = ""
+        transcript = TranscriptAssembler()
         phase = .idle
     }
 

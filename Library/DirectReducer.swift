@@ -88,8 +88,15 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         }
         
     case .resetSensor:
+        // Bubble sends this for a single failed read, so the calibrations stay until
+        // `.setSensor` shows whether it is still the same sensor.
+        if let sensor = state.sensor {
+            state.calibratedSensorSerial = sensor.serial
+            if sensor.serial == nil {
+                state.customCalibration = []
+            }
+        }
         state.sensor = nil
-        state.customCalibration = []
         state.connectionError = nil
         state.connectionErrorTimestamp = nil
         
@@ -116,6 +123,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.transmitter = nil
         state.selectedConfiguration = []
         state.customCalibration = []
+        state.calibratedSensorSerial = nil
         state.connectionError = nil
         state.connectionErrorTimestamp = nil
         
@@ -276,6 +284,9 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setRecentMealEntries(recentMealEntries: let recentMealEntries):
         state.recentMealEntries = recentMealEntries
 
+    case .setFoodEntryRequest(request: let request):
+        state.foodEntryRequest = request
+
     case .setMealEntryValues(mealEntryValues: let mealEntryValues):
         state.mealEntryValues = mealEntryValues
 
@@ -333,7 +344,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
             if !keepDevice {
                 state.connectionPeripheralUUID = nil
             }
+        } else if state.sensor == nil, let calibratedSerial = state.calibratedSensorSerial, calibratedSerial != sensor.serial {
+            state.customCalibration = []
         }
+        state.calibratedSensorSerial = nil
         
         state.sensor = sensor
         state.connectionError = nil

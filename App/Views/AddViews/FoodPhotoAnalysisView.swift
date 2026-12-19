@@ -21,6 +21,8 @@ struct FoodPhotoAnalysisView: View {
     var relogMeal: MealEntry?
     /// The plate as it was before a low prompt replaced the sheet.
     var kept: PlateDraft?
+    /// Opened by Siri for a photo.
+    var opensCamera = false
 
     var body: some View {
         // Pushed onto the caller's NavigationStack in every path (PHOTO / ASK AI /
@@ -142,6 +144,7 @@ struct FoodPhotoAnalysisView: View {
 
     @State private var selectedItem: Any?
     @State private var showCamera = false
+    @State private var didOpenCamera = false
     @State private var showConsentSheet = false
     // Staging plate state
     @State private var stagedItems: [EditableFoodItem] = []
@@ -301,6 +304,11 @@ struct FoodPhotoAnalysisView: View {
                     CameraView { image in
                         analyzeImage(image)
                     }
+                }
+                .onAppear {
+                    guard opensCamera, !didOpenCamera else { return }
+                    didOpenCamera = true
+                    showCamera = true
                 }
             },
             header: {

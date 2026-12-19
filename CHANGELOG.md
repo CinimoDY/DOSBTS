@@ -7,6 +7,18 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+
+- {test} Siri can do more. Ask "What's my glucose in DOSBTS?" or "How much insulin is active in DOSBTS?" without opening the app. — DMNC-1805, PR #142
+- {test} Siri logs a meal and its insulin together, and your favourites and most logged foods by name: "Log porridge in DOSBTS". — DMNC-1805, PR #142
+- {test} Siri opens the camera, the barcode scanner or an estimate: "Take a photo of my meal in DOSBTS", "Scan food in DOSBTS", "Estimate a meal in DOSBTS". — DMNC-1805, PR #142
+
+### Fixed
+
+- {test} Dictation keeps what you said before a pause. — PR #142
+- {test} An alarm that starts while you dictate is no longer cut off when you stop. — PR #142
+- A failed Bubble read no longer deletes your calibrations. They are only removed when the sensor is a different one. — PR #142
+
 ## [Build 149] — 2026-12-19
 
 ### Changed

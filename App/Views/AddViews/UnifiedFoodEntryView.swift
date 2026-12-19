@@ -169,6 +169,8 @@ struct UnifiedFoodEntryView: View {
     @State private var relogMeal: MealEntry?
     @State private var showingAnalysis = false
     @State private var showingScanner = false
+    /// PHOTO asked for by Siri: go on to the camera without another tap.
+    @State private var opensCamera = false
     /// All matches instead of the first few. Only matters while searching.
     @State private var showsAllMatches = false
     @State private var searchDebounceTask: DispatchWorkItem?
@@ -324,6 +326,7 @@ struct UnifiedFoodEntryView: View {
             .onChange(of: relogMeal == nil && !showingAnalysis) { _, isPlateClosed in
                 guard isPlateClosed else { return }
                 keptPlate = nil
+                opensCamera = false
                 sheets.restoredFormClosed()
             }
             .onChange(of: showingKeptMeal) { _, isShowing in
@@ -331,7 +334,7 @@ struct UnifiedFoodEntryView: View {
             }
             // PHOTO and ASK AI: the same plate, with or without a question sent.
             .navigationDestination(isPresented: $showingAnalysis) {
-                FoodPhotoAnalysisView(kept: keptPlate)
+                FoodPhotoAnalysisView(kept: keptPlate, opensCamera: opensCamera)
                     .environmentObject(store)
             }
             .navigationDestination(isPresented: $showingScanner) {
@@ -357,7 +360,9 @@ struct UnifiedFoodEntryView: View {
             clearHistoryResults()
             restoreKept()
             debounceHistorySearch(searchText)
+            takeFoodEntryRequest()
         }
+        .onChange(of: store.state.foodEntryRequest) { _, _ in takeFoodEntryRequest() }
         .keepsDraft(\.foodSearch, searchText)
         // Re-arm after backgrounding. A debounce timer that fired while the scene
         // was inactive was swallowed by the middleware's `.active` guard, and the
@@ -398,6 +403,27 @@ struct UnifiedFoodEntryView: View {
         } else if let meal = kept.manualMeal {
             keptMeal = meal
             showingKeptMeal = true
+        }
+    }
+
+    /// Starts where Siri was asked to. A form that is already open is left alone: it
+    /// may hold food that isn't logged yet.
+    private func takeFoodEntryRequest() {
+        guard !filterToHypoTreatments, let request = store.state.foodEntryRequest else { return }
+        store.dispatch(.setFoodEntryRequest(request: nil))
+
+        let isFormOpen = showingAnalysis || showingScanner || showingKeptMeal || relogMeal != nil
+        guard request.isCurrent(), !isFormOpen else { return }
+
+        switch request.kind {
+        case .photo:
+            opensCamera = true
+            openCamera($showingAnalysis)
+        case .barcode:
+            openCamera($showingScanner)
+        case .estimate(let meal):
+            searchText = meal
+            askAI(FoodHistorySearchModel.normalizedQuery(meal))
         }
     }
 

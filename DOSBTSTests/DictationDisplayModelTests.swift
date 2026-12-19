@@ -248,3 +248,38 @@ struct DictationDisplayModelTests {
         #expect(make(.unsupportedLocale, .idle).showsKeyboardHint)
     }
 }
+
+@Suite("Dictation after a pause")
+struct TranscriptAssemblerTests {
+
+    private func assembled(_ results: [(text: String, ends: Bool)]) -> String {
+        var transcript = TranscriptAssembler()
+        for result in results {
+            transcript.add(result.text, endsUtterance: result.ends)
+        }
+        return transcript.text
+    }
+
+    @Test("A transcript that starts again after a pause is added")
+    func restart() {
+        #expect(assembled([("two", false), ("two toasts", true), ("and", false), ("and butter", true), ("", false)]) == "two toasts and butter")
+        #expect(assembled([("toast", true), ("with jam", false)]) == "toast with jam")
+    }
+
+    @Test("A transcript that goes on is not doubled")
+    func cumulative() {
+        #expect(assembled([("two toasts", true), ("two toasts and", false), ("two toasts and butter", true)]) == "two toasts and butter")
+        #expect(assembled([("to toasts with jam", true), ("two toasts with jam and tea", false)]) == "two toasts with jam and tea")
+    }
+
+    @Test("Corrections while speaking replace the text")
+    func revision() {
+        #expect(assembled([("to", false), ("two pizzas", false)]) == "two pizzas")
+        #expect(assembled([("I scream", false), ("icecream", false)]) == "icecream")
+    }
+
+    @Test("An unannounced restart keeps the first part")
+    func unannounced() {
+        #expect(assembled([("a bowl of oat porridge", false), ("banana", false), ("banana and honey", false)]) == "a bowl of oat porridge banana and honey")
+    }
+}
