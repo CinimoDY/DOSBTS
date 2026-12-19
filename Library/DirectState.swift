@@ -79,6 +79,8 @@ protocol DirectState {
     var sensor: Sensor? { get set }
     var sensorErrorValues: [SensorError] { get set }
     var sensorGlucoseValues: [SensorGlucose] { get set }
+    /// Live readings of the last 6 h, also filled in the background. See `RecentGlucose`.
+    var recentSensorGlucose: [SensorGlucose] { get set }
     var sensorInterval: Int { get set }
     var showAnnotations: Bool { get set }
     var statisticsDays: Int { get set }
@@ -96,6 +98,9 @@ protocol DirectState {
     var foodAnalysisResult: NutritionEstimate? { get set }
     var foodAnalysisError: String? { get set }
     var foodAnalysisLoading: Bool { get set }
+    /// The AI or barcode request whose answer belongs on the plate.
+    var foodAnalysisRequestID: UUID? { get set }
+    var claudeAPIKeyError: String? { get set }
     var personalFoodValues: [PersonalFood] { get set }
     var recentFoodCorrections: [FoodCorrection] { get set }
     var servingPresets: [ServingPreset] { get set }
@@ -194,6 +199,8 @@ protocol DirectState {
 
     // MARK: Daily Digest
     var currentDailyDigest: DailyDigest? { get set }
+    /// The day the Digest asked for last. An answer for another day is dropped.
+    var dailyDigestDate: Date? { get set }
     var dailyDigestLoading: Bool { get set }
     var dailyDigestInsightLoading: Bool { get set }
     var dailyDigestEvents: DailyDigestEvents? { get set }

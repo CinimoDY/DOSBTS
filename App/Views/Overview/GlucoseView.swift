@@ -14,6 +14,8 @@ struct GlucoseView: View {
     @State private var lowPulse = false
     @State private var iobResult = IOBResult(total: 0, mealSnackIOB: 0, correctionBasalIOB: 0)
     @State private var iobTimer: Timer?
+    /// Moves with the timer, so a reading grows old on screen while nothing else changes.
+    @State private var now = Date()
     @State private var showingConnectDialog = false
 
     var body: some View {
@@ -70,6 +72,7 @@ struct GlucoseView: View {
         .onAppear {
             refreshIOB()
             iobTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
+                now = Date()
                 refreshIOB()
             }
         }
@@ -97,7 +100,7 @@ struct GlucoseView: View {
     /// on stale salience.
     private var staleness: GlucoseStaleness {
         guard let glucose = store.state.latestSensorGlucose else { return .fresh }
-        return GlucoseStaleness.of(readingTimestamp: glucose.timestamp)
+        return GlucoseStaleness.of(readingTimestamp: glucose.timestamp, now: max(now, Date()))
     }
 
     @ViewBuilder
@@ -113,7 +116,7 @@ struct GlucoseView: View {
                 .dosGlowLarge(color: color)
                 .opacity(isDangerouslyLow ? (lowPulse ? 0.4 : 1.0) : 1.0)
                 .animation(isDangerouslyLow ? AnimationTokens.pulse : .default, value: lowPulse)
-                .onAppear { lowPulse = true }
+                .onChange(of: isDangerouslyLow, initial: true) { _, isLow in lowPulse = isLow }
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: latestGlucose.trend.description)

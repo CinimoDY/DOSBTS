@@ -35,31 +35,18 @@ private func dailyDigestMiddleware(service: LazyService<ClaudeService>) -> Middl
                     .eraseToAnyPublisher()
             }
 
-            let isToday = Calendar.current.isDateInToday(date)
-
             return Future<DirectAction, DirectError> { promise in
                 Task {
-                    // For today, always recompute (data is still accumulating).
-                    // For past days, use cache if available.
-                    if !isToday {
-                        if let cached = try? await DataStore.shared.getDailyDigest(date: date).asyncValue() {
-                            promise(.success(.setDailyDigest(digest: cached)))
-                            return
-                        }
-                    }
-
-                    // Compute fresh stats from raw data
+                    // Counted every time: a stored row may date from the middle of its day.
                     do {
-                        let digest = try await DataStore.shared.computeDailyDigest(
+                        let fresh = try await DataStore.shared.computeDailyDigest(
                             date: date,
                             alarmLow: state.alarmLow,
                             alarmHigh: state.alarmHigh
                         ).asyncValue()
 
-                        // Save to GRDB cache (outside the read transaction)
-                        DataStore.shared.saveDailyDigest(digest)
-
-                        promise(.success(.setDailyDigest(digest: digest)))
+                        // Saved outside the read transaction
+                        promise(.success(.setDailyDigest(digest: DataStore.shared.saveDailyDigest(fresh: fresh))))
                     } catch {
                         DirectLog.error("DailyDigest computation failed: \(error)")
                         promise(.success(.setDailyDigestError))
@@ -70,7 +57,7 @@ private func dailyDigestMiddleware(service: LazyService<ClaudeService>) -> Middl
 
         case .setDailyDigest(digest: let digest):
             // After stats are set, load events for timeline display
-            guard let digest = digest else {
+            guard let digest = digest, state.currentDailyDigest == digest else {
                 return Empty().eraseToAnyPublisher()
             }
 
@@ -79,16 +66,17 @@ private func dailyDigestMiddleware(service: LazyService<ClaudeService>) -> Middl
                 Task {
                     if let events = try? await DataStore.shared.getDailyEvents(date: digest.date).asyncValue() {
                         // First dispatch events, then check AI
-                        promise(.success(.setDailyDigestEvents(events: events)))
+                        promise(.success(.setDailyDigestEvents(date: digest.date, events: events)))
                     } else {
-                        promise(.success(.setDailyDigestEvents(events: DailyDigestEvents(meals: [], insulin: [], exercise: []))))
+                        promise(.success(.setDailyDigestEvents(date: digest.date, events: DailyDigestEvents(meals: [], insulin: [], exercise: []))))
                     }
                 }
             }
             .eraseToAnyPublisher()
 
-        case .setDailyDigestEvents:
-            // After events are loaded, check if AI insight should be generated
+        case .setDailyDigestEvents, .setDailyDigestInsight:
+            // After events are loaded, check if AI insight should be generated. Also once one for
+            // another day is done: the day on screen had to wait for it.
             guard let digest = state.currentDailyDigest else {
                 return Empty().eraseToAnyPublisher()
             }
@@ -139,11 +127,11 @@ private func dailyDigestMiddleware(service: LazyService<ClaudeService>) -> Middl
                         // Run GRDB reads concurrently
                         async let eventsTask = DataStore.shared.getDailyEvents(date: date).asyncValue()
                         async let samplesTask = DataStore.shared.getGlucoseSamples(date: date).asyncValue()
-                        async let digestsTask = DataStore.shared.getLast7Digests().asyncValue()
+                        async let digestsTask = DataStore.shared.getLast7Digests(before: date).asyncValue()
 
                         let events = try await eventsTask
                         let glucoseSamples = try await samplesTask
-                        let recentDigests = (try await digestsTask).filter { !Calendar.current.isDate($0.date, inSameDayAs: date) }
+                        let recentDigests = try await digestsTask
 
                         let insight = try await service.value.generateDigestInsight(
                             digest: digest,

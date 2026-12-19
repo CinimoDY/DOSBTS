@@ -991,6 +991,11 @@ struct UnifiedFoodEntryView: View {
 
     private func commitCount() {
         guard let session = countSession else { return }
+        // Undone while the stepper was open: an update would bring it back on screen only.
+        guard store.state.mealEntryValues.contains(where: { $0.id == session.entryID }) else {
+            exitCountMode()
+            return
+        }
         let base = session.baseEntry
         let scaledEntry = QuantityCommit.scaled(base, count: session.count)
         store.dispatch(.updateMealEntry(mealEntry: scaledEntry))
@@ -1160,31 +1165,31 @@ struct EditFavoriteView: View {
                     }
                     HStack {
                         Text("Carbs (g)")
-                        TextField("", value: $carbsGrams, format: .number)
+                        DecimalField(value: $carbsGrams)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                     }
                     HStack {
                         Text("Protein (g)")
-                        TextField("", value: $proteinGrams, format: .number)
+                        DecimalField(value: $proteinGrams)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                     }
                     HStack {
                         Text("Fat (g)")
-                        TextField("", value: $fatGrams, format: .number)
+                        DecimalField(value: $fatGrams)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                     }
                     HStack {
                         Text("Calories")
-                        TextField("", value: $calories, format: .number)
+                        DecimalField(value: $calories)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                     }
                     HStack {
                         Text("Fiber (g)")
-                        TextField("", value: $fiberGrams, format: .number)
+                        DecimalField(value: $fiberGrams)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                     }

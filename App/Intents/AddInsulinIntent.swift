@@ -62,6 +62,7 @@ struct AddInsulinIntent: AppIntent {
             WidgetCenter.shared.reloadAllTimelines()
         }
         await refreshLiveActivityIOB()
+        await cancelMissedBolusNudges(coveredBy: delivery)
 
         let unitLabel = units == 1 ? "unit" : "units"
         let formattedUnits = units == units.rounded() ? "\(Int(units))" : String(format: "%.1f", units)

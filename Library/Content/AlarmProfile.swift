@@ -223,11 +223,24 @@ func shouldClearTreatmentPromptAtSource(
 }
 
 /// The predictive alarm's slope: mean of the last ≤3 known `minuteChange`
-/// values among the latest 10 readings, nil with fewer than 2 samples.
+/// values among the latest 10 readings, nil with fewer than 2 samples. Readings from
+/// before a gap say nothing about the current direction, so only the last 20 minutes
+/// count (wide enough for two readings at the 15-minute interval), and the first reading
+/// after the gap doesn't: its change is measured across it.
 /// Shared by the predictive-low check and the prompt-currency predicate so
 /// the two can never disagree on "still heading low".
 func smoothedMinuteChange(of readings: [SensorGlucose]) -> Double? {
-    let recent = readings.suffix(10).compactMap(\.minuteChange).suffix(3)
+    let maxAge: TimeInterval = 20 * 60
+    guard let newest = readings.last?.timestamp else { return nil }
+    let recent = readings.indices.suffix(10)
+        .filter { index in
+            let time = readings[index].timestamp
+            let followsGap = index > readings.startIndex
+                && time.timeIntervalSince(readings[index - 1].timestamp) > maxAge
+            return newest.timeIntervalSince(time) <= maxAge && !followsGap
+        }
+        .compactMap { readings[$0].minuteChange }
+        .suffix(3)
     guard recent.count >= 2 else { return nil }
     return recent.reduce(0, +) / Double(recent.count)
 }
@@ -274,7 +287,7 @@ extension DirectState {
             latestGlucose: latestSensorGlucose,
             alarmLow: alarmLow,
             predictive: predictive,
-            smoothedMinuteChange: smoothedMinuteChange(of: sensorGlucoseValues),
+            smoothedMinuteChange: smoothedMinuteChange(of: recentSensorGlucose),
             now: now
         )
     }

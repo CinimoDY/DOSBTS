@@ -108,8 +108,12 @@ struct TreatmentModalView: View {
             // predictive clear line for a Trending Low. A merely flattened
             // slope does NOT close it (that dismissed mid-interaction while the
             // predictive flag stayed set, so the alarm couldn't re-fire).
-            // Recheck mode is owned by the treatment cycle and stays untouched.
-            guard !isRecheckMode, let newValue else { return }
+            guard let newValue else { return }
+            if isRecheckMode {
+                // The treatment cycle ends on this reading too: STILL LOW is over.
+                if newValue.glucoseValue >= store.state.alarmLow { dismiss() }
+                return
+            }
             let recoveryLine = store.state.predictiveLowAlarmFired
                 ? store.state.alarmLow + predictiveLowClearMargin
                 : store.state.alarmLow
@@ -129,7 +133,8 @@ struct TreatmentModalView: View {
                     .font(DOSTypography.displayMedium)
                     .foregroundStyle(AmberTheme.cgaRed)
 
-                Text(recheckGlucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true))
+                // The sheet can stay open while glucose keeps falling.
+                Text((store.state.latestSensorGlucose?.glucoseValue ?? recheckGlucoseValue).asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true))
                     .font(DOSTypography.glucoseHero)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)

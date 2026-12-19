@@ -50,7 +50,7 @@ private func scheduleOrCancel(hour: Int?, minute: Int?) {
 
         let content = UNMutableNotificationContent()
         content.title = LocalizedString("Your daily digest is ready")
-        content.body = LocalizedString("Tap to review yesterday's glucose, meals, and insulin.")
+        content.body = LocalizedString("Tap to review your glucose, meals, and insulin.")
         content.userInfo = ["action": "openDailyDigest"]
         if notificationState == .sound {
             content.sound = .default

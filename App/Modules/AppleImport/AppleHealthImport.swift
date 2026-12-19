@@ -61,6 +61,14 @@ private func appleHealthImportMiddleware(service: LazyService<AppleHealthImportS
             service.value.syncAll(state: state, publisher: publisher)
             return publisher.eraseToAnyPublisher()
 
+        // Whether or not import is on now: it may be turned back on within the day.
+        case .deleteMealEntry(mealEntry: let meal):
+            DeletedHealthImports.add(meal.id)
+
+        case .deleteExerciseEntry(exerciseEntry: let exercise):
+            DeletedHealthImports.add(exercise.id)
+            DeletedHealthImports.addWorkout(startingAt: exercise.startTime)
+
         case .setSelectedDate(selectedDate: _):
             guard state.appleHealthImport else {
                 break
@@ -158,7 +166,6 @@ private class AppleHealthImportService {
         isSyncing = true
 
         let dateRange = dateInterval(for: state)
-        let existingExercises = state.exerciseEntryValues
         let ownBundleID = Bundle.main.bundleIdentifier ?? ""
         let date = state.selectedDate ?? Date()
         let excludedSources = Set(state.healthImportExcludedSources)
@@ -181,7 +188,7 @@ private class AppleHealthImportService {
 
             // Exercise sync
             do {
-                let exercises = try await fetchExerciseSamples(dateRange: dateRange, existingExercises: existingExercises, ownBundleID: ownBundleID, excludedSources: excludedSources)
+                let exercises = try await fetchExerciseSamples(dateRange: dateRange, ownBundleID: ownBundleID, excludedSources: excludedSources)
                 if !exercises.isEmpty {
                     publisher.send(.addExerciseEntry(exerciseEntryValues: exercises))
                 }
@@ -244,12 +251,12 @@ private class AppleHealthImportService {
             orWithIDs: externalSamples.map(\.uuid)
         )
 
-        return newImportedMeals(from: externalSamples.map(HealthCarbs.init), existingMeals: existingMeals)
+        return newImportedMeals(from: externalSamples.map(HealthCarbs.init), existingMeals: existingMeals, deletedIDs: DeletedHealthImports.ids())
     }
 
     // MARK: - Private: Exercise Fetch
 
-    private func fetchExerciseSamples(dateRange: DateInterval, existingExercises: [ExerciseEntry], ownBundleID: String, excludedSources: Set<String> = []) async throws -> [ExerciseEntry] {
+    private func fetchExerciseSamples(dateRange: DateInterval, ownBundleID: String, excludedSources: Set<String> = []) async throws -> [ExerciseEntry] {
         let predicate = HKQuery.predicateForSamples(withStart: dateRange.start, end: dateRange.end)
 
         let descriptor = HKSampleQueryDescriptor(
@@ -263,12 +270,21 @@ private class AppleHealthImportService {
                 && !excludedSources.contains($0.sourceRevision.source.name)
         }
 
-        let existingStarts = Set(existingExercises.map { $0.startTime })
+        guard !externalWorkouts.isEmpty else { return [] }
+
+        // From the database: `state.exerciseEntryValues` is still empty on a cold launch.
+        // The start time also finds workouts stored before they took Health's UUID.
+        let existing = try await DataStore.shared.getExerciseEntries(
+            in: DateInterval(start: dateRange.start.addingTimeInterval(-24 * 3600), end: dateRange.end.addingTimeInterval(60)),
+            orWithIDs: externalWorkouts.map(\.uuid)
+        )
+        let knownIDs = Set(existing.map(\.id)).union(DeletedHealthImports.ids())
+        var knownStarts = Set(existing.map(\.startTime)).union(DeletedHealthImports.workoutStarts())
 
         var exercises: [ExerciseEntry] = []
         for workout in externalWorkouts {
             let roundedStart = workout.startDate.toRounded(on: 1, .minute)
-            if existingStarts.contains(roundedStart) { continue }
+            if knownIDs.contains(workout.uuid) || !knownStarts.insert(roundedStart).inserted { continue }
 
             let duration = workout.duration / 60.0
             let calories = workout.statistics(for: HKQuantityType(.activeEnergyBurned))?
@@ -276,6 +292,7 @@ private class AppleHealthImportService {
             let sourceName = workout.sourceRevision.source.name
 
             exercises.append(ExerciseEntry(
+                id: workout.uuid,
                 startTime: workout.startDate,
                 endTime: workout.endDate,
                 activityType: workout.workoutActivityType.displayName,
@@ -317,24 +334,6 @@ private class AppleHealthImportService {
                     }
                 }
                 continuation.resume(returning: hourlyRates)
-            }
-            healthStore.execute(query)
-        }
-    }
-
-    // MARK: - Source Discovery
-
-    func availableSources() async -> [String] {
-        let carbType = HKQuantityType(.dietaryCarbohydrates)
-        let ownBundleID = Bundle.main.bundleIdentifier ?? ""
-
-        return await withCheckedContinuation { continuation in
-            let query = HKSourceQuery(sampleType: carbType, samplePredicate: nil) { _, sources, _ in
-                let names = (sources ?? [])
-                    .filter { $0.bundleIdentifier != ownBundleID }
-                    .map { $0.name }
-                    .sorted()
-                continuation.resume(returning: names)
             }
             healthStore.execute(query)
         }
@@ -384,11 +383,40 @@ extension HealthCarbs {
     }
 }
 
-/// Turns carb samples from other apps into meals, skipping those already stored.
+/// Entries the user deleted. Their samples are still in Health, so the next sync would
+/// bring them back.
+enum DeletedHealthImports {
+    private static let key = "libre-direct.settings.deleted-health-imports"
+    private static let limit = 500
+
+    static func ids(in defaults: UserDefaults = .standard) -> Set<UUID> {
+        Set((defaults.stringArray(forKey: key) ?? []).compactMap(UUID.init(uuidString:)))
+    }
+
+    /// Workouts stored before they took Health's UUID can only be known by their start.
+    static func workoutStarts(in defaults: UserDefaults = .standard) -> Set<Date> {
+        Set((defaults.stringArray(forKey: key) ?? []).compactMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:)))
+    }
+
+    static func add(_ id: UUID, to defaults: UserDefaults = .standard) {
+        add(id.uuidString, to: defaults)
+    }
+
+    static func addWorkout(startingAt start: Date, to defaults: UserDefaults = .standard) {
+        add(String(start.toRounded(on: 1, .minute).timeIntervalSince1970), to: defaults)
+    }
+
+    private static func add(_ entry: String, to defaults: UserDefaults) {
+        let stored = (defaults.stringArray(forKey: key) ?? []).filter { $0 != entry }
+        defaults.set(Array((stored + [entry]).suffix(limit)), forKey: key)
+    }
+}
+
+/// Turns carb samples from other apps into meals, skipping those already stored or deleted.
 /// The meal takes the sample's UUID, so an imported meal is still recognised after
 /// the user changes its carbs or time.
-func newImportedMeals(from samples: [HealthCarbs], existingMeals: [MealEntry]) -> [MealEntry] {
-    let existingIDs = Set(existingMeals.map { $0.id.uuidString })
+func newImportedMeals(from samples: [HealthCarbs], existingMeals: [MealEntry], deletedIDs: Set<UUID> = []) -> [MealEntry] {
+    let existingIDs = Set(existingMeals.map { $0.id.uuidString }).union(deletedIDs.map(\.uuidString))
 
     // Stored samples as Health has them: the meal may have been edited since, and a second
     // app's copy would no longer match it.

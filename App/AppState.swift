@@ -206,6 +206,7 @@ struct AppState: DirectState {
     var sensorErrorValues: [SensorError] = []
     var sensorGlucoseHistory: [SensorGlucose] = []
     var sensorGlucoseValues: [SensorGlucose] = []
+    var recentSensorGlucose: [SensorGlucose] = [] // transient — refilled from the live readings and the database
     var glucoseStatistics: GlucoseStatistics?
     var targetValue = 100
     var selectedView = DirectConfig.overviewViewTag
@@ -290,6 +291,8 @@ struct AppState: DirectState {
     var foodAnalysisResult: NutritionEstimate?
     var foodAnalysisError: String?
     var foodAnalysisLoading = false
+    var foodAnalysisRequestID: UUID?
+    var claudeAPIKeyError: String?
 
     // MARK: Treatment Cycle
     var treatmentCycleActive: Bool { didSet { defaults.treatmentCycleActive = treatmentCycleActive } }
@@ -333,6 +336,7 @@ struct AppState: DirectState {
 
     // MARK: Daily Digest
     var currentDailyDigest: DailyDigest?
+    var dailyDigestDate: Date?
     var dailyDigestLoading: Bool = false
     var dailyDigestInsightLoading: Bool = false
     var dailyDigestEvents: DailyDigestEvents?

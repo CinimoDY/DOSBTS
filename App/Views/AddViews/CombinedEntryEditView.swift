@@ -154,6 +154,7 @@ struct CombinedEntryEditView: View {
             if i.units != (units ?? 0) { dirty = true }
             if i.type != insulinType { dirty = true }
             if abs(i.starts.timeIntervalSince(time)) > 1 { dirty = true }
+            if insulinType == .basal, abs(i.ends.timeIntervalSince(savedEnd)) > 1 { dirty = true }
         }
         return dirty
     }
@@ -214,7 +215,7 @@ struct CombinedEntryEditView: View {
                 let updated = InsulinDelivery(
                     id: original.id,
                     starts: time,
-                    ends: insulinType == .basal ? endsTime : time,
+                    ends: insulinType == .basal ? savedEnd : time,
                     units: u,
                     type: insulinType
                 )
@@ -309,6 +310,16 @@ struct CombinedEntryEditView: View {
         }
     }
 
+    /// A basal dose keeps its length when its start moves.
+    private var movingTime: Binding<Date> {
+        Binding(get: { time }, set: { newTime in
+            endsTime.addTimeInterval(newTime.timeIntervalSince(time))
+            time = newTime
+        })
+    }
+
+    private var savedEnd: Date { max(endsTime, time) }
+
     private var timeSection: some View {
         VStack(alignment: .leading, spacing: DOSSpacing.sm) {
             HStack {
@@ -317,7 +328,7 @@ struct CombinedEntryEditView: View {
                     .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.amber)
                 Spacer()
-                DatePicker("", selection: $time, displayedComponents: [.date, .hourAndMinute])
+                DatePicker("", selection: movingTime, displayedComponents: [.date, .hourAndMinute])
                     .labelsHidden()
             }
             if originalInsulinDelivery != nil, insulinType == .basal {
@@ -325,7 +336,7 @@ struct CombinedEntryEditView: View {
                     Image(systemName: "clock.badge.checkmark").foregroundStyle(AmberTheme.amberDark)
                     Text("ENDS").font(DOSTypography.caption).foregroundStyle(AmberTheme.amber)
                     Spacer()
-                    DatePicker("", selection: $endsTime, displayedComponents: [.date, .hourAndMinute])
+                    DatePicker("", selection: $endsTime, in: time..., displayedComponents: [.date, .hourAndMinute])
                         .labelsHidden()
                 }
             }

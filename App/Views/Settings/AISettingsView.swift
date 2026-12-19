@@ -32,7 +32,7 @@ struct AISettingsView: View {
                     }
                 }
 
-                if let error = validationError {
+                if let error = validationError ?? store.state.claudeAPIKeyError {
                     Text(error)
                         .foregroundStyle(AmberTheme.cgaRed)
                         .font(DOSTypography.caption)
@@ -51,8 +51,8 @@ struct AISettingsView: View {
             },
             footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Enter your Anthropic API key to enable AI-powered food photo analysis.")
-                    Text("Estimated cost: less than $0.01 per analysis (~$0.30/month at 3 meals/day)")
+                    Text("Enter your Anthropic API key to enable AI food analysis from photos and text, and AI Daily Insights.")
+                    Text("Estimated cost: less than $0.01 per analysis or daily insight")
                         .foregroundStyle(AmberTheme.amber)
                 }
             }
@@ -64,7 +64,7 @@ struct AISettingsView: View {
                     HStack {
                         Text("Thumb width")
                         Spacer()
-                        TextField("--", value: $thumbWidthInput, format: .number)
+                        DecimalField(placeholder: "--", value: $thumbWidthInput)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 60)
@@ -91,7 +91,8 @@ struct AISettingsView: View {
                 thumbWidthInput = store.state.thumbCalibrationMM
             }
             .onChange(of: thumbWidthInput) { _, newValue in
-                if let mm = newValue, mm > 0, mm < 50 {
+                // From 10: the first digit of "18" is not a thumb.
+                if let mm = newValue, mm >= 10, mm < 50 {
                     store.dispatch(.setThumbCalibration(widthMM: mm))
                 }
             }

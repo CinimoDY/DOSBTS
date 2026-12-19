@@ -37,7 +37,7 @@ struct AddMealView: View {
                     HStack {
                         Text("Carbs (g)")
 
-                        TextField("", value: $carbsGrams, format: .number)
+                        DecimalField(value: $carbsGrams)
                             .textFieldStyle(.automatic)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)

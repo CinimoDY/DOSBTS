@@ -18,14 +18,15 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
         self.enableStreaming = enableStreaming
 
         return try await withCheckedThrowingContinuation { continuation in
-            activeContinuation = continuation
+            session = nil
+            activeContinuation.set(continuation, cancellingPreviousWith: LibrePairingError.canceled)
 
             if NFCTagReaderSession.readingAvailable {
                 session = NFCTagReaderSession(pollingOption: .iso15693, delegate: self, queue: nfcQueue)
                 session?.alertMessage = LocalizedString("Hold the top edge of your iPhone close to the sensor.")
                 session?.begin()
             } else {
-                returnWithError(LibrePairingError.nfcNotAvailable)
+                returnWithError(LibrePairingError.nfcNotAvailable, in: nil)
             }
         }
     }
@@ -33,24 +34,24 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
     func tagReaderSessionDidBecomeActive(_ session: NFCTagReaderSession) {}
 
     func tagReaderSession(_ session: NFCTagReaderSession, didInvalidateWithError error: Error) {
-        if let error = error as? NFCReaderError {
-            if error.code != .readerSessionInvalidationErrorFirstNDEFTagRead, error.code != .readerSessionInvalidationErrorUserCanceled {
-                returnWithError(LibrePairingError.unknownError)
-            }
-        }
+        // Always finish the scan: this is the only callback after a cancel or a timeout.
+        // After a completed scan there is nothing left to finish, so this does nothing.
+        // The late end of an earlier scan must not finish a new one.
+        guard self.session === session else { return }
 
+        activeContinuation.resume(with: .failure(LibrePairingError.forInvalidation(error)))
         self.session = nil
     }
 
     func tagReaderSession(_ session: NFCTagReaderSession, didDetect tags: [NFCTag]) {
         Task {
             guard let firstTag = tags.first else {
-                returnWithError(LibrePairingError.noTagFound)
+                returnWithError(LibrePairingError.noTagFound, in: session)
                 return
             }
 
             guard case .iso15693(let tag) = firstTag else {
-                returnWithError(LibrePairingError.noIsoTagFound)
+                returnWithError(LibrePairingError.noIsoTagFound, in: session)
                 return
             }
 
@@ -60,7 +61,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                     break
                 } catch {
                     if retry == retryCount - 1 {
-                        returnWithError(LibrePairingError.failedToConnect)
+                        returnWithError(LibrePairingError.failedToConnect, in: session)
                         return
                     } else {
                         continue
@@ -80,7 +81,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                     break
                 } catch {
                     if retry == retryCount - 1 {
-                        returnWithError(LibrePairingError.invalidPatchInfo(patchInfo: patchInfo.hex))
+                        returnWithError(LibrePairingError.invalidPatchInfo(patchInfo: patchInfo.hex), in: session)
                         return
                     } else {
                         continue
@@ -89,7 +90,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
             }
 
             guard patchInfo.count >= 6 else {
-                returnWithError(LibrePairingError.invalidPatchInfo(patchInfo: patchInfo.hex))
+                returnWithError(LibrePairingError.invalidPatchInfo(patchInfo: patchInfo.hex), in: session)
                 return
             }
 
@@ -97,13 +98,13 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
 
             if type == .libre3 {
                 guard patchInfo.count >= 28 else {
-                    returnWithError(LibrePairingError.invalidPatchInfo(patchInfo: patchInfo.hex))
+                    returnWithError(LibrePairingError.invalidPatchInfo(patchInfo: patchInfo.hex), in: session)
                     return
                 }
 
                 let sensor = Sensor.libre3Sensor(uuid: sensorUID, patchInfo: patchInfo)
 
-                returnWithResult(isPaired: true, sensor: sensor, readings: [])
+                returnWithResult(isPaired: true, sensor: sensor, readings: [], in: session)
                 return
             }
 
@@ -127,7 +128,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                         break
                     } catch {
                         if retry == retryCount - 1 {
-                            returnWithError(LibrePairingError.failedToRead)
+                            returnWithError(LibrePairingError.failedToRead, in: session)
                             return
                         } else {
                             continue
@@ -144,7 +145,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                     }
 
                     guard rxBuffer.count >= 344 else {
-                        returnWithError(LibrePairingError.invalidBuffer)
+                        returnWithError(LibrePairingError.invalidBuffer, in: session)
                         return
                     }
 
@@ -155,7 +156,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                         if let factoryCalibration = sensor.factoryCalibration {
                             let readings = LibreUtility.parseFRAM(calibration: factoryCalibration, pairingTimestamp: sensor.pairingTimestamp, fram: rxBuffer)
 
-                            returnWithResult(isPaired: false, sensor: sensor, readings: readings.history + readings.trend)
+                            returnWithResult(isPaired: false, sensor: sensor, readings: readings.history + readings.trend, in: session)
                             return
                         }
 
@@ -169,7 +170,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                         if let factoryCalibration = sensor.factoryCalibration {
                             let readings = LibreUtility.parseFRAM(calibration: factoryCalibration, pairingTimestamp: sensor.pairingTimestamp, fram: fram)
 
-                            returnWithResult(isPaired: false, sensor: sensor, readings: readings.history + readings.trend)
+                            returnWithResult(isPaired: false, sensor: sensor, readings: readings.history + readings.trend, in: session)
                             return
                         }
 
@@ -185,11 +186,10 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
 
                             if enableStreaming {
                                 let streamingCmd = self.nfcCommand(.enableStreaming, unlockCode: self.unlockCode, patchInfo: patchInfo, sensorUID: sensorUID)
-                                let streaminResponse = try await tag.customCommand(requestFlags: .highDataRate, customCommandCode: Int(streamingCmd.code), customRequestParameters: streamingCmd.parameters)
-                                let streamingEnabled = streaminResponse.count == 6
+                                let streaminResponse = try? await tag.customCommand(requestFlags: .highDataRate, customCommandCode: Int(streamingCmd.code), customRequestParameters: streamingCmd.parameters)
 
-                                guard streamingEnabled else {
-                                    returnWithError(LibrePairingError.streamingNotEnabled)
+                                guard let streaminResponse, streaminResponse.count == 6 else {
+                                    returnWithError(LibrePairingError.streamingNotEnabled, in: session)
                                     return
                                 }
 
@@ -197,7 +197,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                                 sensor.macAddress = macAddress
                             }
 
-                            returnWithResult(isPaired: true, sensor: sensor, readings: readings.history + readings.trend)
+                            returnWithResult(isPaired: true, sensor: sensor, readings: readings.history + readings.trend, in: session)
                             return
                         }
 
@@ -205,7 +205,7 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
                         break
                     }
 
-                    returnWithError(LibrePairingError.unsupportedSensor(type: type.localizedDescription))
+                    returnWithError(LibrePairingError.unsupportedSensor(type: type.localizedDescription), in: session)
                 }
             }
         }
@@ -215,27 +215,28 @@ class LibreNFC: NSObject, NFCTagReaderSessionDelegate {
 
     private let retryCount = 5
     private var enableStreaming: Bool = false
-    private var activeContinuation: CheckedContinuation<LibrePairingResult, Error>?
+    private let activeContinuation = SingleResumeContinuation<LibrePairingResult>()
     private var session: NFCTagReaderSession?
     private let nfcQueue = DispatchQueue(label: "libre-direct.nfc-queue")
     private let unlockCode: UInt32 = 42
 
-    private func returnWithError(_ error: LibrePairingError) {
+    private func returnWithError(_ error: LibrePairingError, in scan: NFCTagReaderSession?) {
         DirectLog.error("\(error)")
+        guard session === scan else { return }
+
+        // Finish before invalidating, or the invalidation callback could report a cancel first.
+        activeContinuation.resume(with: .failure(error))
 
         session?.alertMessage = error.errorDescription ?? error.description
         session?.invalidate()
-
-        activeContinuation?.resume(throwing: error)
-        activeContinuation = nil
     }
 
-    private func returnWithResult(isPaired: Bool, sensor: Sensor, readings: [SensorReading]) {
+    private func returnWithResult(isPaired: Bool, sensor: Sensor, readings: [SensorReading], in scan: NFCTagReaderSession) {
+        guard session === scan else { return }
+        activeContinuation.resume(with: .success(LibrePairingResult(isPaired: isPaired, sensor: sensor, readings: readings)))
+
         session?.alertMessage = LocalizedString("Scan completed successfully")
         session?.invalidate()
-
-        activeContinuation?.resume(returning: LibrePairingResult(isPaired: isPaired, sensor: sensor, readings: readings))
-        activeContinuation = nil
     }
 
     private func nfcCommand(_ code: Subcommand, unlockCode: UInt32, patchInfo: Data, sensorUID: Data) -> NFCCommand {
@@ -288,7 +289,15 @@ enum LibrePairingError: Error {
     case failedToRead
     case streamingNotEnabled
     case invalidBuffer
+    case canceled
     case unknownError
+
+    // MARK: Internal
+
+    /// Why the system closed the scan sheet. Closing it yourself is not an error to show.
+    static func forInvalidation(_ error: Error) -> LibrePairingError {
+        (error as? NFCReaderError)?.code == .readerSessionInvalidationErrorUserCanceled ? .canceled : .unknownError
+    }
 }
 
 extension LibrePairingError: CustomStringConvertible {
@@ -320,6 +329,9 @@ extension LibrePairingError: CustomStringConvertible {
 
         case .invalidBuffer:
             return "Invalid buffer"
+
+        case .canceled:
+            return "Scan canceled"
 
         case .unknownError:
             return "Unknown error"

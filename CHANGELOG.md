@@ -7,6 +7,49 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+
+- The "Trending Low" notification opens Overview when you tap it. It no longer snoozes your alarms. — PR #137
+- The small round Lock Screen widget shows OLD instead of a trend arrow once its reading is 5 minutes old, and the other widgets that kept an old number bright now dim it. — PR #137
+- Today's Digest counts the day again each time you open it. Its AI insight is written again after 4 hours instead of after every app start. — PR #137
+- The daily Digest reminder no longer says it shows yesterday. — PR #137
+
+### Fixed
+
+- The early low warning now works while the phone is locked or you're looking at a past day. It judged the trend from the readings on screen, which stop updating then. — PR #137
+- A break in the readings no longer feeds an old trend into the early low warning. — PR #137
+- Cancelling a sensor scan, or a failed last step of Libre 2 pairing, no longer leaves the app on "PAIRING…" until you restart it. — PR #137
+- A new calibration and a snooze use your latest reading, not the last one on the chart of a past day. A calibration no longer uses a reading you deleted. — PR #137
+- STILL LOW shows your latest reading and closes once you're back in range. The treatment countdown updates its insulin on board and no longer sticks at 0:00 when the sensor goes quiet. — PR #137
+- The missed-bolus reminder sees insulin logged with Siri, and insulin logged while you're looking at a past day. — PR #137
+- A low number on Overview pulses again. It had turned permanently dim, which made it harder to read. — PR #137
+- "MIN AGO" appears on Overview when readings stop while the screen stays open. — PR #137
+
+- Numbers count as soon as you type them. Tapping Add, Save or Log Meal straight after typing could use the old carbs. — PR #137
+- Repeating an AI meal keeps all of its carbs. If you had corrected only some items, the rest were left out. — PR #137
+- An AI answer you cancelled no longer turns up on your next meal. — PR #137
+- Serving sizes like "37,5 g" and "1 glass (250 ml)" are read correctly. They could multiply the carbs when you changed the amount. — PR #137
+- A custom portion accepts a decimal comma. — PR #137
+- A clarified AI estimate always replaces the old one, even when its name stays the same. — PR #137
+- Meals without logged carbs stay that way when you repeat them, and show ?g instead of 0g in the marker details. — PR #137
+- You can change only the end time of a basal dose, and moving its start keeps its length. — PR #137
+- Moving a meal to another time scores its glucose rise again. — PR #137
+
+- A past day in the Digest covers the whole day. If you had opened it only in the morning, it stopped there. Meals and insulin you add later count too. — PR #137
+- The Digest moves on to the new day after midnight, its > button works again, and one day's insight or numbers no longer appear under another. — PR #137
+- A past day without readings keeps the chart's day buttons, so you can get back. — PR #137
+- LAB: NIGHT reloads when you come back to the app. — PR #137
+- The sensor uptime is right when you choose ALL, and statistics count whole days in your time zone. — PR #137
+- The heart rate shows up wherever you drag along the chart, also on another day. It only appeared near the full hour. — PR #137
+
+- Workouts from Apple Health are no longer added again at every app start, and a meal or workout you deleted no longer comes back. Copies already in your log stay until you delete them. — PR #137
+- Source Apps lists apps that only write workouts. — PR #137
+- Undoing the deletion of a glucose value also restores it in Nightscout. — PR #137
+- The widget's glucose line keeps moving while the phone is locked, and the widget switches units straight away. — PR #137
+- The app no longer starts two Live Activities at once. — PR #137
+- AI settings tell you when a key is rejected or can't be checked. — PR #137
+- VoiceOver names the chart's day buttons and can go back to today. — PR #137
+
 ## [Build 144] — 2026-12-19
 
 ### Changed

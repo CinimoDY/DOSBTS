@@ -10,6 +10,8 @@ struct TreatmentBannerView: View {
     @EnvironmentObject var store: DirectStore
 
     @State private var remainingSeconds: Int = 0
+    /// Moves every second, also after the countdown has reached 0.
+    @State private var now = Date()
     @State private var timer: AnyCancellable?
     @State private var autoDismissTask: DispatchWorkItem?
     @State private var currentIOB: Double = 0
@@ -37,7 +39,8 @@ struct TreatmentBannerView: View {
             return .countdown
         }
 
-        if Date() < expiry {
+        let now = max(now, Date())
+        if now < expiry {
             return .countdown
         }
 
@@ -53,7 +56,7 @@ struct TreatmentBannerView: View {
 
         // Check for stale data (no glucose reading for >5 min after expiry)
         if let latestGlucose = store.state.latestSensorGlucose {
-            let staleness = Date().timeIntervalSince(latestGlucose.timestamp)
+            let staleness = now.timeIntervalSince(latestGlucose.timestamp)
             if staleness > 5 * 60 {
                 return .staleData
             }
@@ -176,8 +179,8 @@ struct TreatmentBannerView: View {
             }
             .onAppear {
                 // Auto-dismiss after 5 seconds (cancellable if user taps X first)
-                let task = DispatchWorkItem { [weak store] in
-                    guard let store = store, store.state.treatmentCycleActive else { return }
+                let task = DispatchWorkItem { [store] in
+                    guard store.state.treatmentCycleActive else { return }
                     store.dispatch(.endTreatmentCycle)
                 }
                 autoDismissTask = task
@@ -229,7 +232,10 @@ struct TreatmentBannerView: View {
         timer = Timer.publish(every: 1, on: .main, in: .common)
             .autoconnect()
             .sink { _ in
+                now = Date()
                 updateRemaining()
+                // Decays with time, like the number above it.
+                refreshBannerIOB()
             }
     }
 

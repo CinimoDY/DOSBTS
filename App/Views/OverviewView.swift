@@ -22,7 +22,7 @@ struct OverviewView: View {
 
             ChartReportTypeRow()
 
-            if !store.state.sensorGlucoseValues.isEmpty || !store.state.bloodGlucoseValues.isEmpty {
+            if showsChart {
                 ChartView(
                     selectedReportType: store.state.selectedReportType,
                     onTapMarkerGroup: { group in
@@ -42,4 +42,12 @@ struct OverviewView: View {
         }
     }
 
+    /// A day without readings keeps the chart: its day buttons are the way back. The other
+    /// reports have data of their own.
+    private var showsChart: Bool {
+        !store.state.sensorGlucoseValues.isEmpty
+            || !store.state.bloodGlucoseValues.isEmpty
+            || store.state.selectedDate != nil
+            || store.state.selectedReportType != .glucose
+    }
 }

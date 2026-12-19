@@ -137,8 +137,11 @@ enum DirectAction {
     case setAIConsentFoodPhoto(enabled: Bool)
     case setHasSeenBGRelocationHint(seen: Bool)
     case incrementAppOpenCount
-    case setClaudeAPIKeyValid(isValid: Bool)
+    case setClaudeAPIKeyValid(isValid: Bool, error: String? = nil)
     case setFoodAnalysisResult(result: NutritionEstimate?)
+    /// The answer to `analyzeFood`, `analyzeFoodText` or `analyzeFoodBarcode`. Dropped unless it
+    /// is the one being waited for: a cancelled request still delivers.
+    case receiveFoodAnalysis(requestID: UUID?, answer: FoodAnalysisAnswer)
     case setFoodAnalysisError(error: String)
     case setFoodAnalysisLoading(isLoading: Bool)
     case setThumbCalibration(widthMM: Double?)
@@ -237,7 +240,7 @@ enum DirectAction {
     case generateDailyDigestInsight(date: Date, force: Bool = false)
     case setDailyDigestInsight(date: Date, insight: String)
     case setDailyDigestInsightError
-    case setDailyDigestEvents(events: DailyDigestEvents)
+    case setDailyDigestEvents(date: Date, events: DailyDigestEvents)
     case loadDigestFood(date: Date)
     /// `events` refresh the timeline here rather than through
     /// `.setDailyDigestEvents`, which starts a paid AI call when no insight is stored.

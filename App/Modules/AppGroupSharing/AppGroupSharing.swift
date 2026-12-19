@@ -93,12 +93,15 @@ private func appGroupSharingMiddleware(service: LazyService<AppGroupSharingServi
             let todayMeal = state.mealEntryValues
                 .filter { Calendar.current.isDateInToday($0.timestamp) }
                 .max(by: { $0.timestamp < $1.timestamp })
-            let glucoseValues = state.sensorGlucoseValues
+            // The meals loaded are another day's while one is selected: keep the last one then.
+            let mealsAreCurrent = state.selectedDate == nil
+            let glucoseValues = state.recentSensorGlucose
 
             DispatchQueue.global(qos: .utility).async {
                 service.value.setWidgetData(
                     tir: tir,
                     lastMeal: todayMeal,
+                    updatesLastMeal: mealsAreCurrent,
                     glucoseValues: glucoseValues
                 )
             }
@@ -231,14 +234,17 @@ private class AppGroupSharingService {
     func setWidgetData(
         tir: Double?,
         lastMeal: MealEntry?,
+        updatesLastMeal: Bool,
         glucoseValues: [SensorGlucose]
     ) {
         UserDefaults.shared.sharedTIR = tir
 
         // Last meal
-        UserDefaults.shared.sharedLastMealDescription = lastMeal?.mealDescription
-        UserDefaults.shared.sharedLastMealCarbs = lastMeal?.carbsGrams
-        UserDefaults.shared.sharedLastMealTimestamp = lastMeal?.timestamp
+        if updatesLastMeal {
+            UserDefaults.shared.sharedLastMealDescription = lastMeal?.mealDescription
+            UserDefaults.shared.sharedLastMealCarbs = lastMeal?.carbsGrams
+            UserDefaults.shared.sharedLastMealTimestamp = lastMeal?.timestamp
+        }
 
         // Sparkline: sample glucose at ~30-min intervals over last 6h
         let sixHoursAgo = Date().addingTimeInterval(-6 * 60 * 60)

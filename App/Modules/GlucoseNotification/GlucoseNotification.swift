@@ -49,7 +49,7 @@ private func glucoseNotificationMiddleware(service: LazyService<GlucoseNotificat
                 // Require at least 2 samples to avoid single-reading noise spikes
                 // Shared helper (AlarmProfile.swift) so the prompt-currency
                 // predicate uses the identical slope — DMNC-1560.
-                guard let smoothedChange = smoothedMinuteChange(of: state.sensorGlucoseValues) else { break predictiveCheck }
+                guard let smoothedChange = smoothedMinuteChange(of: state.recentSensorGlucose) else { break predictiveCheck }
 
                 // R3: Linear extrapolation over 20 minutes
                 let predictedGlucose = Double(glucose.glucoseValue) + (smoothedChange * 20.0)
@@ -291,9 +291,8 @@ private class GlucoseNotificationService {
 
             let notification = UNMutableNotificationContent()
             notification.sound = .default // Softer than the actual low alarm
-            var userInfo = self.actions
-            userInfo["alarmFiredAt"] = Date().timeIntervalSince1970
-            notification.userInfo = userInfo
+            // No "snooze" on tap: it would mute the actual low alarm this one warns about.
+            notification.userInfo = ["alarmFiredAt": Date().timeIntervalSince1970]
             notification.interruptionLevel = .timeSensitive
             notification.categoryIdentifier = "predictiveLowAlarm"
 

@@ -495,3 +495,56 @@ struct FoodQuickAddTests {
         #expect(FoodQuickAdd.searchText(for: "vitamin b12") == "vitamin b12")
     }
 }
+
+// MARK: - Late AI answers
+
+@Suite("AI food answers")
+struct FoodAnalysisAnswerTests {
+    private func estimate(_ name: String) -> FoodAnalysisAnswer {
+        .estimate(NutritionEstimate(description: name, items: [], totalCarbsG: 0, confidence: .high))
+    }
+
+    private func ask(_ query: String, _ state: inout DirectState) -> UUID? {
+        reduce(&state, .setFoodAnalysisLoading(isLoading: true))
+        reduce(&state, .analyzeFoodText(query: query))
+        return state.foodAnalysisRequestID
+    }
+
+    @Test("an answer to a cancelled request never reaches the plate")
+    func cancelled() {
+        var state: DirectState = AppState(defaults: makeTestDefaults())
+        let pizza = ask("pizza", &state)
+        reduce(&state, .setFoodAnalysisResult(result: nil))
+        reduce(&state, .receiveFoodAnalysis(requestID: pizza, answer: estimate("Pizza")))
+        #expect(state.foodAnalysisResult == nil)
+    }
+
+    @Test("only the newest request is answered")
+    func newestWins() {
+        var state: DirectState = AppState(defaults: makeTestDefaults())
+        let pizza = ask("pizza", &state)
+        reduce(&state, .setFoodAnalysisResult(result: nil))
+        let yogurt = ask("yogurt", &state)
+        reduce(&state, .receiveFoodAnalysis(requestID: pizza, answer: .failure("offline")))
+        #expect(state.foodAnalysisLoading)
+        #expect(state.foodAnalysisError == nil)
+        reduce(&state, .receiveFoodAnalysis(requestID: yogurt, answer: estimate("Yogurt")))
+        #expect(state.foodAnalysisResult?.description == "Yogurt")
+        #expect(!state.foodAnalysisLoading)
+    }
+
+    @Test("a follow-up keeps the plate, and each answer ends its request even with the same text")
+    func followUp() {
+        var state: DirectState = AppState(defaults: makeTestDefaults())
+        reduce(&state, .receiveFoodAnalysis(requestID: ask("oats", &state), answer: estimate("Oats")))
+        for _ in 0 ..< 2 {
+            reduce(&state, .analyzeFoodText(query: "a small bowl"))
+            #expect(state.foodAnalysisResult != nil)
+            #expect(state.foodAnalysisError == nil)
+            #expect(state.foodAnalysisRequestID != nil)
+            reduce(&state, .receiveFoodAnalysis(requestID: state.foodAnalysisRequestID, answer: .failure("offline")))
+            #expect(state.foodAnalysisRequestID == nil)
+            #expect(state.foodAnalysisError == "offline")
+        }
+    }
+}

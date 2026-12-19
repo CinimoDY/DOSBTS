@@ -122,7 +122,8 @@ struct StepperField: View {
             .trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: ",", with: ".")
         guard !normalized.isEmpty else { return nil }
-        return Double(normalized)
+        // The bound keeps a held-down key from overflowing the Int conversions in the displays.
+        return Double(normalized).flatMap { abs($0) <= 1_000_000 ? $0 : nil }
     }
 
     /// Value → editor seed text, matching the unfocused display: whole
