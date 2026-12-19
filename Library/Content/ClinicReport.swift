@@ -93,6 +93,9 @@ struct ClinicReportData {
     let hypoEpisodeCount: Int
     let period: DateInterval
 
+    /// The last day counted. The period ends at the midnight after it.
+    var lastDay: Date { period.end.addingTimeInterval(-1) }
+
     /// Total boluses of any type (meal + snack + correction).
     var totalBolusCount: Int { bolusCounts.values.reduce(0, +) }
 

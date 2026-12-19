@@ -1,5 +1,7 @@
 # Requirements Specification
 
+> **Outdated.** Written in 2025 for EatThisDie, the planned app that DOSBTS replaced. It does not describe this code. See `CLAUDE.md` for the current structure.
+
 ## Project Overview
 
 **EatThisDie** is a diabetes management app that enhances existing glucose monitoring solutions by providing intelligent food logging with comprehensive life context integration. Built on Apple HealthKit as the central data hub, it connects glucose data with food intake, activities, mood, stress, and journal entries to create a complete picture of diabetes management factors.

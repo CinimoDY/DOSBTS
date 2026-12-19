@@ -253,7 +253,7 @@ struct EntryGroupListOverlay: View {
     /// originating entity (e.g. "5.0U" for insulin, "30g" for a meal).
     private func valueText(for stub: MarkerEntryStub?, marker: EventMarker) -> String {
         switch stub {
-        case .meal(let m): return m.carbsGrams.map { "\(Int($0))g" } ?? "?g"
+        case .meal(let m): return m.carbsGrams.map { "\(Int($0.rounded()))g" } ?? "?g"
         case .insulin(let i): return String(format: "%.1fU", i.units)
         case .exercise(let e): return "\(Int(e.durationMinutes))m"
         case .none: return marker.label

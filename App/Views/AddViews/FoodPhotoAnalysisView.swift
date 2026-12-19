@@ -394,7 +394,7 @@ struct FoodPhotoAnalysisView: View {
             Section(
                 content: {
                     HStack {
-                        Text("\(Int(computedCarbs))g C")
+                        Text("\(Int(computedCarbs.rounded()))g C")
                             .font(DOSTypography.body)
                             .foregroundStyle(AmberTheme.amber)
                         Spacer()

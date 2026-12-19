@@ -28,7 +28,7 @@ struct MealItemDisplayModel: Equatable {
         // Never clipped here: truncation is a rendering concern
         // (lineLimit + tail in the view); the label keeps the full string.
         name = meal.mealDescription
-        carbsLabel = meal.carbsGrams.map { "\(Int($0))g carbs" }
+        carbsLabel = meal.carbsGrams.map { "\(Int($0.rounded()))g carbs" }
 
         switch variant {
         case .recent:

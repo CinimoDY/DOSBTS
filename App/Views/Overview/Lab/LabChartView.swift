@@ -713,7 +713,7 @@ private struct LabReadoutStrip: View {
         let contextParts: [String] = {
             var parts: [String] = []
             if let meal, let carbs = meal.carbs {
-                parts.append("MEAL \(Int(carbs))g (\(minutesAgoLabel(from: meal.time, to: cursor)))")
+                parts.append("MEAL \(Int(carbs.rounded()))g (\(minutesAgoLabel(from: meal.time, to: cursor)))")
             }
             if let heartRate {
                 parts.append("HR \(Int(heartRate))")

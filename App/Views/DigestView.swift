@@ -619,7 +619,7 @@ private func buildTimelineItems(events: DailyDigestEvents) -> [TimelineItem] {
     var items: [TimelineItem] = []
 
     for meal in events.meals {
-        let carbs = meal.carbsGrams.map { "\(Int($0))g" } ?? "?"
+        let carbs = meal.carbsGrams.map { "\(Int($0.rounded()))g" } ?? "?"
         items.append(TimelineItem(
             timestamp: meal.timestamp,
             timeString: timeFormatter.string(from: meal.timestamp),

@@ -48,6 +48,14 @@ func writeFile(temporaryURL: URL, values: [[String]]) {
     }
 }
 
+/// Whole days in the user's time zone: from the start of last month up to the end of yesterday.
+func exportedHistoryPeriod(now: Date, calendar: Calendar = .current) -> DateInterval {
+    let today = calendar.startOfDay(for: now)
+    let thisMonth = calendar.dateInterval(of: .month, for: now)?.start ?? today
+    let lastMonth = calendar.date(byAdding: .month, value: -1, to: thisMonth) ?? thisMonth
+    return DateInterval(start: lastMonth, end: today)
+}
+
 func storeExportMiddleware() -> Middleware<DirectState, DirectAction> {
     return { state, action, _ in
         switch action {
@@ -56,6 +64,7 @@ func storeExportMiddleware() -> Middleware<DirectState, DirectAction> {
                 DispatchQueue.global().async {
                     if let fileURL = createFile(filename: "glucose-direct") {
                         let dateFormatter = DateFormatter()
+                        dateFormatter.locale = Locale(identifier: "en_US_POSIX") // else a 12-hour setting changes the format
                         dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
                         
                         let mmolLFormatter = NumberFormatter()
@@ -103,6 +112,7 @@ func storeExportMiddleware() -> Middleware<DirectState, DirectAction> {
                 DispatchQueue.global().async {
                     if let fileURL = createFile(filename: "tidepool") {
                         let dateFormatter = DateFormatter()
+                        dateFormatter.locale = Locale(identifier: "en_US_POSIX") // else a 12-hour setting changes the format
                         dateFormatter.dateFormat = "dd-MM-yyyy HH:mm"
                         
                         let headerPrefix = [
@@ -123,7 +133,8 @@ func storeExportMiddleware() -> Middleware<DirectState, DirectAction> {
                         ]
                         
                         let glucoseValueLimit = 1000
-                        let glucoseValuePages = DataStore.shared.getSensorGlucoseHistoryPages(limit: glucoseValueLimit)
+                        let period = exportedHistoryPeriod(now: Date())
+                        let glucoseValuePages = DataStore.shared.getSensorGlucoseHistoryPages(in: period, limit: glucoseValueLimit)
                         
                         writeFile(temporaryURL: fileURL, values: [
                             headerPrefix,
@@ -131,7 +142,7 @@ func storeExportMiddleware() -> Middleware<DirectState, DirectAction> {
                         ])
                         
                         for i in 0 ... glucoseValuePages {
-                            let glucoseValues = DataStore.shared.getSensorGlucoseHistory(offset: i * glucoseValueLimit, limit: glucoseValueLimit).map { value in
+                            let glucoseValues = DataStore.shared.getSensorGlucoseHistory(in: period, offset: i * glucoseValueLimit, limit: glucoseValueLimit).map { value in
                                 [
                                     "Glucose Direct",
                                     state.appSerial,
@@ -157,6 +168,7 @@ func storeExportMiddleware() -> Middleware<DirectState, DirectAction> {
                 DispatchQueue.global().async {
                     if let fileURL = createFile(filename: "glooko") {
                         let dateFormatter = DateFormatter()
+                        dateFormatter.locale = Locale(identifier: "en_US_POSIX") // else a 12-hour setting changes the format
                         dateFormatter.timeZone = TimeZone(abbreviation: "UTC")
                         dateFormatter.dateFormat = "dd-MM-yyyy HH:mm"
                         
@@ -178,7 +190,8 @@ func storeExportMiddleware() -> Middleware<DirectState, DirectAction> {
                         ]
                         
                         let glucoseValueLimit = 1000
-                        let glucoseValuePages = DataStore.shared.getSensorGlucoseHistoryPages(limit: glucoseValueLimit)
+                        let period = exportedHistoryPeriod(now: Date())
+                        let glucoseValuePages = DataStore.shared.getSensorGlucoseHistoryPages(in: period, limit: glucoseValueLimit)
                         
                         writeFile(temporaryURL: fileURL, values: [
                             headerPrefix,
@@ -186,7 +199,7 @@ func storeExportMiddleware() -> Middleware<DirectState, DirectAction> {
                         ])
                         
                         for i in 0 ... glucoseValuePages {
-                            let glucoseValues = DataStore.shared.getSensorGlucoseHistory(offset: i * glucoseValueLimit, limit: glucoseValueLimit).map { value in
+                            let glucoseValues = DataStore.shared.getSensorGlucoseHistory(in: period, offset: i * glucoseValueLimit, limit: glucoseValueLimit).map { value in
                                 [
                                     "Glucose Direct",
                                     state.appSerial,
@@ -253,19 +266,18 @@ private extension DataStore {
         return []
     }
     
-    func getSensorGlucoseHistoryPages(limit: Int) -> Int {
-        let count = getSensorGlucoseHistoryCount()
+    func getSensorGlucoseHistoryPages(in period: DateInterval, limit: Int) -> Int {
+        let count = getSensorGlucoseHistoryCount(in: period)
         return Int(count / limit)
     }
     
-    func getSensorGlucoseHistoryCount() -> Int {
+    func getSensorGlucoseHistoryCount(in period: DateInterval) -> Int {
         if let dbQueue = dbQueue {
             do {
                 return try dbQueue.read { db in
                     try SensorGlucose
                         .select(SensorGlucose.Columns.timegroup)
-                        .filter(sql: "\(SensorGlucose.Columns.timegroup.name) >= DATETIME('now', 'start of month', '-1 month', 'utc')")
-                        .filter(sql: "\(SensorGlucose.Columns.timegroup.name) <= DATETIME('now', 'start of day', 'utc')")
+                        .filter(SensorGlucose.Columns.timegroup >= period.start && SensorGlucose.Columns.timegroup < period.end)
                         .group(SensorGlucose.Columns.timegroup)
                         .fetchCount(db)
                 }
@@ -277,7 +289,7 @@ private extension DataStore {
         return 0
     }
     
-    func getSensorGlucoseHistory(offset: Int, limit: Int = 100) -> [SensorGlucose] {
+    func getSensorGlucoseHistory(in period: DateInterval, offset: Int, limit: Int = 100) -> [SensorGlucose] {
         if let dbQueue = dbQueue {
             do {
                 return try dbQueue.read { db in
@@ -290,8 +302,7 @@ private extension DataStore {
                             average(SensorGlucose.Columns.intGlucoseValue).forKey(SensorGlucose.Columns.intGlucoseValue.name),
                             SensorGlucose.Columns.timegroup
                         )
-                        .filter(sql: "\(SensorGlucose.Columns.timegroup.name) >= DATETIME('now', 'start of month', '-1 month', 'utc')")
-                        .filter(sql: "\(SensorGlucose.Columns.timegroup.name) <= DATETIME('now', 'start of day', 'utc')")
+                        .filter(SensorGlucose.Columns.timegroup >= period.start && SensorGlucose.Columns.timegroup < period.end)
                         .group(SensorGlucose.Columns.timegroup)
                         .order(Column(SensorGlucose.Columns.timestamp.name).desc)
                         .limit(limit, offset: offset)

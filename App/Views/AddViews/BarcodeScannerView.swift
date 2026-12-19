@@ -81,10 +81,7 @@ struct BarcodeScannerView: View {
             // is device-only — avoids the box/icon overlap in the simulator.
             simulatorFallback
             #else
-            ScannerVC_Wrapper(onScan: handleScan)
-                .edgesIgnoringSafeArea(.all)
-
-            viewfinderOverlay
+            BarcodeCameraView(caption: "Point camera at barcode", onScan: handleScan)
             #endif
         }
     }
@@ -113,30 +110,6 @@ struct BarcodeScannerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AmberTheme.dosBlack)
     }
-
-    // MARK: - Viewfinder Overlay
-
-    // Device-only: frames the live camera feed. In the simulator the icon is
-    // framed inside simulatorFallback instead, so this isn't referenced there.
-    #if !targetEnvironment(simulator)
-    private var viewfinderOverlay: some View {
-        VStack {
-            Spacer()
-
-            Rectangle()
-                .stroke(AmberTheme.amber, lineWidth: 2)
-                .frame(width: 280, height: 120)
-
-            Text("Point camera at barcode")
-                .font(DOSTypography.caption)
-                .foregroundStyle(AmberTheme.amber)
-                .padding(.top, DOSSpacing.sm)
-
-            Spacer()
-            Spacer()
-        }
-    }
-    #endif
 
     // MARK: - Scan Handler
 
@@ -190,12 +163,61 @@ struct BarcodeScannerView: View {
 
 #if !targetEnvironment(simulator)
 
+/// The live camera with its frame, or why there is none.
+struct BarcodeCameraView: View {
+    let caption: String
+    let onScan: (String) -> Void
+
+    @State private var isDenied = [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video))
+
+    var body: some View {
+        if isDenied {
+            VStack(spacing: DOSSpacing.md) {
+                Text("DOSBTS can't use the camera. Allow it in the iPhone's Settings to scan barcodes.")
+                    .font(DOSTypography.bodySmall)
+                    .foregroundStyle(AmberTheme.amber)
+                    .multilineTextAlignment(.center)
+
+                // iOS restarts the app when the permission changes, so nothing here has to look again.
+                if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                    Button("OPEN SETTINGS") { UIApplication.shared.open(settingsURL) }
+                        .buttonStyle(.dosGhost)
+                }
+            }
+            .padding(DOSSpacing.md)
+        } else {
+            ZStack {
+                ScannerVC_Wrapper(onScan: onScan, onDenied: { isDenied = true })
+                    .edgesIgnoringSafeArea(.all)
+
+                VStack {
+                    Spacer()
+
+                    Rectangle()
+                        .stroke(AmberTheme.amber, lineWidth: 2)
+                        .frame(width: 280, height: 120)
+
+                    Text(LocalizedStringKey(caption))
+                        .font(DOSTypography.caption)
+                        .foregroundStyle(AmberTheme.amber)
+                        .padding(.top, DOSSpacing.sm)
+
+                    Spacer()
+                    Spacer()
+                }
+            }
+        }
+    }
+}
+
 struct ScannerVC_Wrapper: UIViewControllerRepresentable {
     var onScan: (String) -> Void
+    var onDenied: () -> Void
 
     func makeUIViewController(context: Context) -> ScannerVC {
         let vc = ScannerVC()
         vc.onScan = onScan
+        vc.onDenied = onDenied
         return vc
     }
 
@@ -204,6 +226,7 @@ struct ScannerVC_Wrapper: UIViewControllerRepresentable {
 
 class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     var onScan: ((String) -> Void)?
+    var onDenied: (() -> Void)?
 
     private let captureSession = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "com.dosbts.barcode.session", qos: .userInteractive)
@@ -248,8 +271,12 @@ class ScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
             setupSession()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-                if granted {
-                    DispatchQueue.main.async { self?.setupSession() }
+                DispatchQueue.main.async {
+                    if granted {
+                        self?.setupSession()
+                    } else {
+                        self?.onDenied?()
+                    }
                 }
             }
         default:

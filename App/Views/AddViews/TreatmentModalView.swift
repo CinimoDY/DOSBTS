@@ -224,7 +224,7 @@ struct TreatmentModalView: View {
                         Image(systemName: "cross.case.fill")
                         Text(isRecheckMode ? "TREAT AGAIN" : "TREAT NOW")
                             .font(DOSTypography.bodyLarge)
-                        Text("(\(favorite.mealDescription), \(Int(favorite.carbsGrams ?? 0))g)")
+                        Text("(\(favorite.mealDescription), \(Int((favorite.carbsGrams ?? 0).rounded()))g)")
                             .font(DOSTypography.caption)
                     }
                     .frame(maxWidth: .infinity)

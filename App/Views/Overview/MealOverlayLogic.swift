@@ -51,39 +51,3 @@ func computeMealOverlayDelta(
 
     return MealOverlayDelta(delta: summary.delta, isLowConfidence: summary.isLowConfidence)
 }
-
-// MARK: - Confounders
-
-struct MealConfounders: Equatable {
-    let hasCorrectionBolus: Bool
-    let hasExercise: Bool
-    let hasStackedMeal: Bool
-    var isClean: Bool { !hasCorrectionBolus && !hasExercise && !hasStackedMeal }
-}
-
-func detectMealConfounders(
-    meal: MealEntry,
-    insulinDeliveryValues: [InsulinDelivery],
-    exerciseEntryValues: [ExerciseEntry],
-    mealEntryValues: [MealEntry]
-) -> MealConfounders {
-    let windowEnd = meal.timestamp.addingTimeInterval(2 * 60 * 60)
-
-    let hasCorrectionBolus = insulinDeliveryValues.contains { delivery in
-        delivery.starts >= meal.timestamp && delivery.starts <= windowEnd && delivery.type == .correctionBolus
-    }
-
-    let hasExercise = exerciseEntryValues.contains { exercise in
-        exercise.startTime <= windowEnd && exercise.endTime >= meal.timestamp
-    }
-
-    let hasStackedMeal = mealEntryValues.contains { other in
-        other.id != meal.id && other.timestamp >= meal.timestamp && other.timestamp <= windowEnd
-    }
-
-    return MealConfounders(
-        hasCorrectionBolus: hasCorrectionBolus,
-        hasExercise: hasExercise,
-        hasStackedMeal: hasStackedMeal
-    )
-}

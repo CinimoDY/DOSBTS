@@ -92,7 +92,7 @@ struct CarbBarLaneView: View {
         let isUnquantified = group.markers.markers.allSatisfy(\.isUnquantified)
         var carbs = isUnquantified
             ? "carbs not entered"
-            : "\(Int(group.markers.markers.reduce(0) { $0 + $1.rawValue })) grams carbs"
+            : "\(Int(group.markers.markers.reduce(0) { $0 + $1.rawValue }.rounded())) grams carbs"
         if !isUnquantified, group.unknownCount > 0 {
             carbs += ", plus \(group.unknownCount) without carbs entered"
         }

@@ -1,5 +1,7 @@
 # PLAN: Endo-visit report export — clinic-ready summary (PDF + CSV)
 
+> **Shipped** (DMNC-1304, PR #100). Kept for reference.
+
 **Linear:** DMNC-1304 (Backlog → In Progress).
 **Rank:** 4 of 6. Effort: L (~1.5–2 days). Independent of the Ratio Lab plans.
 

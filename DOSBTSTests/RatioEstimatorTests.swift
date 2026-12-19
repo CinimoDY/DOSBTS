@@ -6,7 +6,9 @@
 //  See docs/plans/2026-07-03-ratio-lab-plan.md § WP-R1 for the source-of-truth matrix.
 //
 
+import Combine
 import Foundation
+import GRDB
 import Testing
 @testable import DOSBTSApp
 
@@ -691,5 +693,78 @@ struct RatioEstimatorCorrectionAggregationTests {
         let result = RatioEstimator.estimate(evidence: evidence)
         #expect(result.empiricalISFMgDL == nil)
         #expect(result.scoredCorrections.count == 5) // all candidates still surfaced
+    }
+}
+
+// MARK: - Evidence from the database
+
+@Suite("Ratio Lab evidence")
+struct RatioEvidenceLoadTests {
+    private let now = Date()
+
+    private func store() throws -> DataStore {
+        let queue = try DatabaseQueue()
+        try queue.write { db in
+            try db.execute(sql: """
+                CREATE TABLE MealEntry (id TEXT PRIMARY KEY, timestamp DATE, mealDescription TEXT, carbsGrams DOUBLE, proteinGrams DOUBLE, fatGrams DOUBLE,
+                    calories DOUBLE, fiberGrams DOUBLE, timegroup DATE, analysisSessionId TEXT, isImported BOOLEAN);
+                CREATE TABLE MealImpact (id TEXT PRIMARY KEY, mealEntryId TEXT, baselineGlucose INTEGER, peakGlucose INTEGER, deltaMgDL INTEGER,
+                    timeToPeakMinutes INTEGER, isClean BOOLEAN, timestamp DATE);
+                CREATE TABLE InsulinDelivery (id TEXT PRIMARY KEY, starts DATE, ends DATE, units DOUBLE, type TEXT, timegroup DATE);
+                CREATE TABLE ExerciseEntry (id TEXT PRIMARY KEY, startTime DATE, endTime DATE, activityType TEXT, durationMinutes DOUBLE,
+                    activeCalories DOUBLE, source TEXT, timegroup DATE);
+                CREATE TABLE SensorGlucose (id TEXT PRIMARY KEY, timestamp DATE, minuteChange DOUBLE, rawGlucoseValue INTEGER, intGlucoseValue INTEGER,
+                    smoothGlucoseValue DOUBLE, timegroup DATE);
+                """)
+        }
+        return DataStore(dbQueue: queue)
+    }
+
+    private func insert(_ meal: MealEntry, in db: Database) throws {
+        try meal.insert(db)
+        // As earlier builds stored it: they called the last entry of a meal clean.
+        try MealImpact(mealEntryId: meal.id, baselineGlucose: 110, peakGlucose: 150, deltaMgDL: 40, timeToPeakMinutes: 45, isClean: true, timestamp: meal.timestamp).insert(db)
+    }
+
+    private func dose(_ units: Double, _ type: InsulinType, at date: Date) -> InsulinDelivery {
+        InsulinDelivery(starts: date, ends: date, units: units, type: type)
+    }
+
+    private func evidence(_ store: DataStore) async throws -> RatioEvidence {
+        for try await evidence in store.getRatioEvidence().values { return evidence }
+        throw DirectError.withMessage("no evidence")
+    }
+
+    @Test("the last entry of a meal is not a clean meal with the whole bolus; a meal alone is")
+    func splitMeal() async throws {
+        let store = try store()
+        let dinner = now.addingTimeInterval(-2 * 86400), lunch = now.addingTimeInterval(-3 * 86400)
+        let pasta = makeMeal(carbs: 60, at: dinner)
+        let dessert = makeMeal(carbs: 18, at: dinner.addingTimeInterval(120))
+        let alone = makeMeal(carbs: 50, at: lunch)
+        let corrected = makeMeal(carbs: 50, at: lunch.addingTimeInterval(-86400))
+        try await #require(store.dbQueue).write { db in
+            for meal in [pasta, dessert, alone, corrected] { try insert(meal, in: db) }
+            try dose(6, .mealBolus, at: dinner).insert(db)
+            try dose(5, .mealBolus, at: lunch).insert(db)
+            try dose(1, .correctionBolus, at: corrected.timestamp.addingTimeInterval(-20 * 60)).insert(db)
+        }
+        let observations = try await evidence(store).mealObservations
+        #expect(observations.filter(\.impact.isClean).map(\.meal.id) == [alone.id])
+        #expect(Set(observations.map(\.meal.id)) == [pasta.id, dessert.id, alone.id, corrected.id])
+    }
+
+    @Test("a correction is judged only once its 4 hours are over")
+    func unfinishedCorrection() async throws {
+        let store = try store()
+        let finished = dose(1, .correctionBolus, at: now.addingTimeInterval(-5 * 3600))
+        let running = dose(1, .correctionBolus, at: now.addingTimeInterval(-3 * 3600))
+        try await #require(store.dbQueue).write { db in
+            try finished.insert(db)
+            try running.insert(db)
+        }
+        #expect(try await evidence(store).correctionImpacts.count == 1)
+        #expect(RatioEstimator.isFinishedCorrection(dose(1, .correctionBolus, at: now.addingTimeInterval(-4 * 3600)), now: now))
+        #expect(!RatioEstimator.isFinishedCorrection(dose(1, .mealBolus, at: now.addingTimeInterval(-5 * 3600)), now: now))
     }
 }

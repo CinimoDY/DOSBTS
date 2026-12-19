@@ -1,5 +1,7 @@
 # PLAN: DOSBTS showcase website (dosbts-web) — v1 + Heritage section
 
+> **Shipped** (DMNC-1120, live at dosbts.dmnc.tech). Kept for reference.
+
 **Linear:** DMNC-1120 (Todo → In Progress). Related: DMNC-972 (upstream etiquette — heritage section partially addresses it; leave the issue open).
 **Rank:** 3 of 6. Effort: M (~1 day incl. deploy). Independent of the app plans — can run in parallel.
 **Repo: this plan is EXECUTED in `/Users/doke/extracode/dosbts-web`** (sibling repo, remote `git@github.com:CinimoDY/dosbts-web.git`), not in the DOSBTS app repo. The app repo is a read-only content source.

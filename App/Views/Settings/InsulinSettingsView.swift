@@ -48,7 +48,7 @@ struct InsulinSettingsView: View {
 
         Section(
             content: {
-                Toggle("Show split IOB (meal vs correction)", isOn: selectedShowSplitIOB)
+                Toggle("Show split IOB (bolus vs basal)", isOn: selectedShowSplitIOB)
                     .toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
             },
             header: {

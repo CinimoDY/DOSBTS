@@ -23,6 +23,11 @@ struct GlucoseStatistics: Codable {
     let days: Int
     let maxDays: Int
 
+    /// Without readings every number here is 0, and time in range would read 100 %.
+    var hasReadings: Bool {
+        readings > 0
+    }
+
     var tir: Double {
         100.0 - tor
     }

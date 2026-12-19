@@ -1,5 +1,7 @@
 # Apple Watch Architecture for EatThisDie
 
+> **Outdated.** Written in 2025 for EatThisDie, the planned app that DOSBTS replaced. It does not describe this code. See `CLAUDE.md` for the current structure.
+
 **Version:** 1.0  
 **Date:** 2025-09-29  
 **Status:** Planning Phase  

@@ -202,6 +202,11 @@ enum RatioEstimator {
 
     /// Post-dose effect window (min): the nadir is searched in [t+`correctionNadirStartMinutes`, t+this].
     static let correctionEffectWindowMinutes: Int = 240
+    /// A correction whose effect window is still running has no lowest value yet.
+    static func isFinishedCorrection(_ delivery: InsulinDelivery, now: Date) -> Bool {
+        delivery.type == .correctionBolus
+            && delivery.starts.addingTimeInterval(TimeInterval(correctionEffectWindowMinutes * 60)) <= now
+    }
     /// Earliest the correction's effect is read (min) — before this the drop hasn't developed.
     static let correctionNadirStartMinutes: Int = 30
     /// Minimum correction dose (U) to attribute an ISF to.

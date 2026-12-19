@@ -483,6 +483,8 @@ final class SFSpeechEngine: SpeechEngine {
             // for recognition accuracy, but it attenuates playback output on
             // some devices, which is the same safety problem by another route.
             try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker])
+            // Off by default: alarm vibrations and system sounds would stay silent while the mic is open.
+            try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
             try session.setActive(true)
             didActivateSession = true
         } catch {

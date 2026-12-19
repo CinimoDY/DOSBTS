@@ -264,7 +264,7 @@ struct CombinedEntryEditView: View {
                         .foregroundStyle(AmberTheme.cgaGreen)
                     Text("FOOD").font(DOSTypography.caption).foregroundStyle(AmberTheme.cgaGreen)
                     Spacer()
-                    Text("\(stagedItems.count) item\(stagedItems.count == 1 ? "" : "s") · \(Int(totalCarbs))g")
+                    Text("\(stagedItems.count) item\(stagedItems.count == 1 ? "" : "s") · \(Int(totalCarbs.rounded()))g")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
                 }

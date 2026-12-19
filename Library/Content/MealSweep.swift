@@ -11,7 +11,7 @@
 //  WHY THE BASELINE/PEAK RULES ARE RESTATED HERE RATHER THAN CALLED
 //  ----------------------------------------------------------------
 //  `App/Views/Overview/MealOverlayLogic.swift` owns the shipping versions
-//  (`computeMealOverlayDelta` :31-67, `detectMealConfounders` :78-103). This file
+//  (`computeMealOverlayDelta`). This file
 //  lives in `Library/`, which the **widget target also compiles**, while
 //  `MealOverlayLogic` lives under `App/` and imports SwiftUI — so calling it from
 //  here would break `DOSBTSWidget`. The rules below are therefore restated, and
@@ -25,8 +25,8 @@
 //   • peak      = the maximum reading in [t, windowEnd], windowEnd = now for an
 //                 in-progress meal, else t+2h.
 //   • delta     = peak − reference.
-//   • confounded = a correction bolus in [t, t+2h], OR exercise overlapping it, OR
-//                 another meal logged inside it.
+//   • confounded = not clean by `detectMealConfounders` (MealConfounders.swift),
+//                 which is shared, not restated.
 //   • n < 4 readings in the window is `isLowConfidence` upstream; here it is
 //                 `.insufficientData` and keeps the sweep out of the median/wash.
 //
@@ -201,11 +201,11 @@ enum SweepStatistics {
             .sorted { $0.timestamp > $1.timestamp }
             .map { meal in
                 let mealTime = meal.timestamp
-                let confounderEnd = mealTime.addingTimeInterval(responseSeconds)
-                let isInProgress = now < confounderEnd
+                let responseEnd = mealTime.addingTimeInterval(responseSeconds)
+                let isInProgress = now < responseEnd
                 // The delta window is capped at `now` for a meal still unfolding —
                 // `computeMealOverlayDelta` does the same with `Date()`.
-                let windowEnd = isInProgress ? now : confounderEnd
+                let windowEnd = isInProgress ? now : responseEnd
 
                 // Window the series ONCE per meal by binary search. Filtering the
                 // whole array per meal — and, worse, once per 5-minute grid point —
@@ -239,16 +239,15 @@ enum SweepStatistics {
                     )
                 } ?? []
 
-                let confounded = isConfounded(
+                let confounders = detectMealConfounders(
                     meal: meal,
-                    windowEnd: confounderEnd,
-                    deliveries: deliveries,
-                    exercise: exercise,
-                    meals: meals
+                    insulinDeliveryValues: deliveries,
+                    exerciseEntryValues: exercise,
+                    mealEntryValues: meals
                 )
 
                 let exclusion: MealExclusionReason?
-                if confounded {
+                if !confounders.isClean {
                     exclusion = .confounded
                 } else if baseline == nil {
                     exclusion = .noBaseline
@@ -377,27 +376,6 @@ enum SweepStatistics {
             }
         }
         return low
-    }
-
-    /// `detectMealConfounders` (MealOverlayLogic.swift:78-103), restated — see the
-    /// file header for why it is restated rather than called.
-    private static func isConfounded(
-        meal: MealEntry,
-        windowEnd: Date,
-        deliveries: [InsulinDelivery],
-        exercise: [ExerciseEntry],
-        meals: [MealEntry]
-    ) -> Bool {
-        let hasCorrectionBolus = deliveries.contains { delivery in
-            delivery.starts >= meal.timestamp && delivery.starts <= windowEnd && delivery.type == .correctionBolus
-        }
-        let hasExercise = exercise.contains { entry in
-            entry.startTime <= windowEnd && entry.endTime >= meal.timestamp
-        }
-        let hasStackedMeal = meals.contains { other in
-            other.id != meal.id && other.timestamp >= meal.timestamp && other.timestamp <= windowEnd
-        }
-        return hasCorrectionBolus || hasExercise || hasStackedMeal
     }
 }
 

@@ -80,7 +80,7 @@ extension DataStore {
 
                     // Type-filtered in Swift: `InsulinType` is Codable, not SQL-native.
                     let deliveries = try InsulinDelivery
-                        .filter(Column(InsulinDelivery.Columns.starts.name) >= cutoff)
+                        .filter(Column(InsulinDelivery.Columns.starts.name) >= cutoff.addingTimeInterval(-MealConfounders.window))
                         .order(Column(InsulinDelivery.Columns.starts.name))
                         .fetchAll(db)
 

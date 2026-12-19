@@ -1,5 +1,7 @@
 # System Architecture
 
+> **Outdated.** Written in 2025 for EatThisDie, the planned app that DOSBTS replaced. It does not describe this code. See `CLAUDE.md` for the current structure.
+
 ## Architecture Overview
 
 EatThisDie follows a HealthKit-centric architecture designed for seamless integration with existing diabetes management apps. The MVP focuses on intelligent food logging with minimal complexity, leveraging Apple's native health data infrastructure for maximum interoperability and user control.

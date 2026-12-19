@@ -204,7 +204,7 @@ struct LabRangeSummary: Equatable {
             segments.append(LabReadoutSegment(text: "IN \(units(insulinUnits))", emphasis: .value))
         }
         if carbsGrams > 0 {
-            segments.append(LabReadoutSegment(text: "CARBS \(Int(carbsGrams))g", emphasis: .value))
+            segments.append(LabReadoutSegment(text: "CARBS \(Int(carbsGrams.rounded()))g", emphasis: .value))
         }
         // Every derived number ships with its sample size — last, always.
         segments.append(LabReadoutSegment(text: "n=\(readings)", emphasis: .sampleSize))

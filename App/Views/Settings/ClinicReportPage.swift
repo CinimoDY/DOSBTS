@@ -48,7 +48,7 @@ struct ClinicReportPage: View {
             Text("DOSBTS CLINIC REPORT")
                 .font(DOSTypography.mono(size: 20, weight: .bold))
                 .foregroundStyle(AmberTheme.amber)
-            Text("PERIOD \(Self.dateFormatter.string(from: data.period.start)) — \(Self.dateFormatter.string(from: data.period.end))")
+            Text("PERIOD \(Self.dateFormatter.string(from: data.period.start)) — \(Self.dateFormatter.string(from: data.lastDay))")
                 .font(DOSTypography.caption)
                 .foregroundStyle(AmberTheme.amberSoft)
             Text("GENERATED \(Self.dateFormatter.string(from: generatedAt)) · BUILD \(appBuild)")
@@ -63,14 +63,12 @@ struct ClinicReportPage: View {
         VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
             Text("STATISTICS").dosHeader()
             if data.hasSufficientData {
-                statRow("AVG GLUCOSE", glucose(Int(data.statistics.avg.rounded())))
-                statRow("STD DEV", glucose(Int(data.statistics.stdev.rounded())))
+                statRow("AVG GLUCOSE", "\(glucose(Int(data.statistics.avg.rounded()))) \(unitLabel)")
+                statRow("STD DEV", "\(glucose(Int(data.statistics.stdev.rounded()))) \(unitLabel)")
                 statRow("CV", String(format: "%.1f%%", data.statistics.cv))
                 statRow("GMI", String(format: "%.1f%%", data.statistics.gmi))
             } else {
-                Text("INSUFFICIENT DATA")
-                    .font(DOSTypography.bodySmall)
-                    .foregroundStyle(AmberTheme.cgaRed)
+                insufficientData
             }
             statRow("READINGS", "\(data.statistics.readings)")
             if data.statistics.days < ReportPeriod.twoWeeks.days {
@@ -86,10 +84,14 @@ struct ClinicReportPage: View {
     private var tirBlock: some View {
         VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
             Text("TIME IN RANGE").dosHeader()
-            tirBar("IN RANGE", data.statistics.tir, AmberTheme.cgaGreen)
-            tirBar("BELOW RANGE", data.statistics.tbr, AmberTheme.cgaRed)
-            tirBar("ABOVE RANGE", data.statistics.tar, AmberTheme.amber)
-            Text("TIR BAND 70–180 MG/DL (CONSENSUS)")
+            if data.hasSufficientData {
+                tirBar("IN RANGE", data.statistics.tir, AmberTheme.cgaGreen)
+                tirBar("BELOW RANGE", data.statistics.tbr, AmberTheme.cgaRed)
+                tirBar("ABOVE RANGE", data.statistics.tar, AmberTheme.amber)
+            } else {
+                insufficientData
+            }
+            Text("TIR BAND \(glucose(70))–\(glucose(180)) \(unitLabel) (CONSENSUS)")
                 .font(DOSTypography.micro)
                 .foregroundStyle(AmberTheme.amberSoft)
         }
@@ -121,7 +123,7 @@ struct ClinicReportPage: View {
 
     private var hourlyBlock: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("HOURLY PATTERN").dosHeader()
+            Text("HOURLY PATTERN · \(unitLabel)").dosHeader()
             HStack {
                 Text("HOUR").frame(width: 70, alignment: .leading)
                 Text("MEDIAN").frame(width: 90, alignment: .trailing)
@@ -159,7 +161,7 @@ struct ClinicReportPage: View {
             statRow("SNACK BOLUSES", "\(data.bolusCounts[.snackBolus] ?? 0)")
             statRow("CORRECTION BOLUSES", "\(data.bolusCounts[.correctionBolus] ?? 0)")
             statRow("BASAL ENTRIES", "\(data.basalCount)")
-            statRow("HYPO EPISODES (<70, ≥15 MIN)", "\(data.hypoEpisodeCount)")
+            statRow("HYPO EPISODES (<\(glucose(70)) \(unitLabel), ≥15 MIN)", "\(data.hypoEpisodeCount)")
         }
     }
 
@@ -175,6 +177,14 @@ struct ClinicReportPage: View {
     // MARK: Helpers
 
     private func glucose(_ mgdl: Int) -> String { mgdl.asGlucose(glucoseUnit: glucoseUnit) }
+
+    private var unitLabel: String { glucoseUnit.localizedDescription.uppercased() }
+
+    private var insufficientData: some View {
+        Text("INSUFFICIENT DATA")
+            .font(DOSTypography.bodySmall)
+            .foregroundStyle(AmberTheme.cgaRed)
+    }
 
     private func statRow(_ label: String, _ value: String) -> some View {
         HStack {

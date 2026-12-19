@@ -475,7 +475,7 @@ struct UnifiedFoodEntryView: View {
                     ForEach(others) { favorite in
                         AmberChip(
                             label: favorite.chipLabel,
-                            subtitle: favorite.carbsGrams.map { "\(Int($0))g" },
+                            subtitle: favorite.carbsGrams.map { "\(Int($0.rounded()))g" },
                             variant: .quick
                         ) {
                             logHypoTreatment(favorite)
@@ -498,7 +498,7 @@ struct UnifiedFoodEntryView: View {
             // (R4, KTD-7) — staging or holding during a hypo is wrong.
             AmberChip(
                 label: favorite.chipLabel,
-                subtitle: favorite.carbsGrams.map { "\(Int($0))g" },
+                subtitle: favorite.carbsGrams.map { "\(Int($0.rounded()))g" },
                 variant: .quick,
                 tint: AmberTheme.cgaGreen
             ) {
@@ -515,7 +515,7 @@ struct UnifiedFoodEntryView: View {
             ) {
                 AmberChipLabel(
                     label: favorite.chipLabel,
-                    subtitle: favorite.carbsGrams.map { "\(Int($0))g" },
+                    subtitle: favorite.carbsGrams.map { "\(Int($0.rounded()))g" },
                     variant: .quick
                 )
             }
@@ -1135,7 +1135,7 @@ struct FavoriteManagementView: View {
                                 Spacer()
 
                                 if let carbs = favorite.carbsGrams {
-                                    Text("\(Int(carbs))g")
+                                    Text("\(Int(carbs.rounded()))g")
                                         .font(DOSTypography.caption)
                                         .foregroundStyle(AmberTheme.amber)
                                 }
