@@ -1,5 +1,7 @@
 # PLAN: Ratio Lab V3 — empirical ISF from clean correction boluses (wire InsulinImpact)
 
+> **Shipped** (DMNC-1303, PR #99). Kept for reference.
+
 **Linear:** DMNC-1303 (Backlog → In Progress when starting).
 **Rank:** 2 of 6. Effort: M (~1 day). Do after PLAN-ratio-lab-reference-line.
 

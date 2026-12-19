@@ -1,5 +1,7 @@
 # PLAN: dosHeader migration — system Section headers → canonical `.dosHeader()` + StyleGuard Rule 9
 
+> **Shipped** (PR #102). Kept for reference.
+
 **Linear:** none yet — create a DOSBTS-project issue when starting ("Migrate system Section headers to .dosHeader + guard", note it completes the DMNC-1216 surface-chrome convergence; CLAUDE.md calls it a "tracked follow-up").
 **Rank:** 6 of 6. Effort: S (~2–3 hours, mostly verification screenshots). Fully mechanical; independent of all other plans.
 

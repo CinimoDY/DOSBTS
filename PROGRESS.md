@@ -1,5 +1,7 @@
 # Development Progress - EatThisDie
 
+> **Outdated.** Written in 2025 for EatThisDie, the planned app that DOSBTS replaced. It does not describe this code. See `CLAUDE.md` for the current structure.
+
 **Last Updated**: 2025-09-30 00:55 UTC+2  
 **Status**: Planning Complete, Partial Design System Implementation  
 **Next Session**: Create Xcode Project on macOS

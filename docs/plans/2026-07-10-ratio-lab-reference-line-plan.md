@@ -1,5 +1,7 @@
 # PLAN: Ratio Lab V2 — reference-ratio line in the Add Insulin sheet
 
+> **Shipped** (DMNC-1302, PR #98). Kept for reference.
+
 **Linear:** DMNC-1302 (move to In Progress when starting; the dogfooding gate was explicitly lifted by the user on 2026-07-10 — do not re-ask).
 **Rank:** 1 of 6 — do this first. Effort: XS (~1 focused hour including verification).
 

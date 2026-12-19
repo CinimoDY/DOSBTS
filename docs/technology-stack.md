@@ -1,5 +1,7 @@
 # Technology Stack
 
+> **Outdated.** Written in 2025 for EatThisDie, the planned app that DOSBTS replaced. It does not describe this code. See `CLAUDE.md` for the current structure.
+
 ## Overview
 
 This document outlines the recommended technology stack for EatThisDie, considering the requirements for iOS development, health data integration, AI capabilities, and data management.

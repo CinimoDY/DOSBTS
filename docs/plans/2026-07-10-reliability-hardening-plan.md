@@ -1,5 +1,7 @@
 # PLAN: Reliability hardening — silent failures + first tests for untested data paths
 
+> **Shipped** (PR #101). Kept for reference.
+
 **Linear:** none yet — create a Linear issue in the DOSBTS project when starting (title: "Reliability hardening: silent serialization failures + payload mapper tests", reference this file) so the PR has a tracking id.
 **Rank:** 5 of 6. Effort: S–M (~half a day). Independent of all other plans.
 

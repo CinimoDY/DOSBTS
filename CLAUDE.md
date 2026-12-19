@@ -283,13 +283,9 @@ Key constraints from `docs/development-rules.md`:
 ## Docs
 
 Additional documentation in `docs/`:
-- `architecture.md` — System architecture
 - `design-system.md` — Full design system spec
-- `requirements.md` — Feature requirements
-- `technology-stack.md` — Tech stack details
-- `project-structure.md` — Directory layout
-- `ui-mockups.md` — UI mockups
-- `apple-watch-architecture.md` — Watch extension plans
+- `plans/` — Plans, most of them shipped; check the CHANGELOG before building from one
+- `architecture.md`, `requirements.md`, `technology-stack.md`, `project-structure.md`, `ui-mockups.md`, `apple-watch-architecture.md` — outdated: written for EatThisDie, the app planned before this fork. They don't describe this code.
 - `solutions/` — Documented solutions to past problems (bugs, best practices, workflow patterns), organized by category with YAML frontmatter (`module`, `tags`, `problem_type`). Relevant when implementing or debugging in documented areas.
 
 `CONCEPTS.md` (repo root) — shared domain vocabulary (entities, named processes, status concepts); relevant when orienting to the codebase or discussing domain terms.
