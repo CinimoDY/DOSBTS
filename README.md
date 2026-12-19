@@ -8,6 +8,8 @@
 ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-FFB000?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-FFB000?style=flat-square)
 
+**[Join the TestFlight beta](https://testflight.apple.com/join/dADnVfyG)** · **[Website](https://dosbts.dmnc.tech)** · **[FAQ](FAQ.md)** · **[Changelog](CHANGELOG.md)**
+
 ## Screenshots
 
 | Overview | Daily digest |
@@ -28,7 +30,7 @@ The idea: make diabetes UX feel like a dedicated instrument you own, not a servi
 
 Everything good about this app that isn't amber is thanks to [Reimar Metzen / @creepymonster](https://github.com/creepymonster). The sensor-connection stack (Libre 1/2/3, Bubble, LibreLinkUp), calibration math, Nightscout integration, Apple Watch calendar export, HealthKit export, and the entire Redux-like architecture were all his work. DOSBTS inherits all of that under MIT.
 
-If you use DOSBTS, please consider **supporting the upstream project first** via [creepymonster's PayPal](https://www.paypal.me/creepymonstr) — the foundation this is built on is enormous. A sister fork, [DOOMBTS](https://github.com/CinimoDY/DOOMBTS), explores the same codebase in a Doom-inspired aesthetic.
+If you use DOSBTS, please consider **supporting the upstream project first** via [creepymonster's PayPal](https://www.paypal.me/creepymonstr) — the foundation this is built on is enormous.
 
 ## What's new in DOSBTS (vs. GlucoseDirect upstream)
 
@@ -90,7 +92,7 @@ If DOSBTS is useful to you:
 1. **First**, support [creepymonster / GlucoseDirect](https://www.paypal.me/creepymonstr) — the project this is built on
 2. If you also want to say thanks for the DOSBTS fork specifically (AI tokens, subscription costs, time): [GitHub Sponsors → CinimoDY](https://github.com/sponsors/CinimoDY)
 
-No obligation either way. Pull requests and issue reports are the most valuable form of support.
+No obligation either way. Pull requests are the most valuable form of support.
 
 ## FAQ
 
@@ -124,4 +126,4 @@ Inherited from upstream GlucoseDirect. All sounds used under CC0 1.0 Universal o
 
 ## Translation credits
 
-Upstream GlucoseDirect was translated into 18 languages by a large community of volunteers — their work still powers DOSBTS's localization. See the [upstream README's translator list](https://github.com/creepymonster/GlucoseDirectApp/blob/main/README.md) for the full credit roll. Thank you.
+Upstream GlucoseDirect was translated into 18 languages by a large community of volunteers — their work still powers DOSBTS's localization. See the [upstream README's translator list](https://github.com/creepymonster/GlucoseDirect/blob/release/README.md) for the full credit roll. Thank you.
