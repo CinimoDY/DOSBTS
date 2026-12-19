@@ -9,8 +9,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ### Fixed
 
-- iOS can now start DOSBTS again by itself for the next sensor reading after it closed the app to free memory or the app crashed. Before, readings and glucose alarms stopped until you opened the app. Closing the app yourself in the app switcher still stops them.
-- The loss of signal alarm is now set again with every reading, so it also sounds when the app was closed or the readings stop without a disconnect. With a 15-minute transmitter it waits 35 minutes. A connected sensor that has expired or is warming up doesn't set it off.
+- iOS can now start DOSBTS again by itself for the next sensor reading after it closed the app to free memory or the app crashed. Before, readings and glucose alarms stopped until you opened the app. Closing the app yourself in the app switcher still stops them. — PR #138
+- The loss of signal alarm is now set again with every reading, so it also sounds when the app was closed or the readings stop without a disconnect. With a 15-minute transmitter it waits 35 minutes. A connected sensor that has expired or is warming up doesn't set it off. — PR #138
 
 ## [Build 145] — 2026-12-19
 
