@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 146] — 2026-12-19
+
 ### Fixed
 
 - iOS can now start DOSBTS again by itself for the next sensor reading after it closed the app to free memory or the app crashed. Before, readings and glucose alarms stopped until you opened the app. Closing the app yourself in the app switcher still stops them. — PR #138
