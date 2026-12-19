@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 145] — 2026-12-19
+
 ### Changed
 
 - The "Trending Low" notification opens Overview when you tap it. It no longer snoozes your alarms. — PR #137
