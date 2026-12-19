@@ -1,12 +1,13 @@
 """
-Render the DOSBTS app icon — an amber Libre-style CGM sensor on CGA black.
+Render the DOSBTS app icon — the eiDotter yolk as a CGM sensor, on CGA black.
 
-The eiDotter yolk disc restated as a sensor: a round body, a recessed oval
-cutout in the upper half and the small filament hole at the disc centre.
-Sized to ~59% of the frame so it sits inside Apple's icon grid.
+The eiDotter yolk mark (v0.55.0, 48-unit box) plus a small filament hole in the
+upper right of the dome, off centre so the yolk doesn't read as an eye. The
+mark's outline is a polygon whose straight segments show at 1024 px, so
+BODY_PATH is a smooth (Catmull-Rom) curve through the same points.
 
 Uses Pillow primitives only (no libcairo / numpy). Everything is drawn at
-SUPERSAMPLE x resolution and downscaled, which anti-aliases the ellipses.
+SUPERSAMPLE x resolution and downscaled, which anti-aliases the edges.
 scripts/app-icon.svg mirrors the `any` variant; keep the two in sync.
 
 Variants (iOS 18+ single-size app icon appearances):
@@ -14,137 +15,214 @@ Variants (iOS 18+ single-size app icon appearances):
   dark    same art on a transparent background (iOS supplies the backdrop)
   tinted  grayscale luminance on transparent — iOS applies the tint colour
 
-Palette hexes match eiDotter brand tokens from
-  src/components/Brand/components/Logo.tsx:
-    amber base    #FFB000
-    dome          #FFD97A
-    specular      #FFE8A8
-
 Usage: python3 scripts/render-app-icon.py [--out DIR]
 """
 
 import argparse
 import os
+import re
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 SIZE = 1024
-SUPERSAMPLE = 2
+SUPERSAMPLE = 4
 
-# --- Palette (brand-locked to eiDotter) ---
-BLACK = (0, 0, 0, 255)
-AMBER = (255, 176, 0, 255)         # #FFB000
-AMBER_DARK = (154, 87, 0, 255)     # #9A5700
-AMBER_DEEP = (96, 52, 0, 255)      # recess shadow — darker than amberDark
-DOME = (255, 217, 122, 255)        # #FFD97A
-SPECULAR = (255, 232, 168, 255)    # #FFE8A8
+# --- Palettes: body, dome and shine are the eiDotter yolk's own colours ---
+BLACK = (0, 0, 0)
+COLOUR = {
+    "body": (255, 176, 0),                                                 # #FFB000
+    "dome": ((255, 220, 122), (255, 180, 0), (222, 138, 0)),               # #FFDC7A #FFB400 #DE8A00
+    "shine": (255, 226, 160),                                              # #FFE2A0
+    "hole_ring": (154, 87, 0),                                             # #9A5700
+}
+GREYSCALE = {
+    "body": (180,) * 3,
+    "dome": ((244,) * 3, (220,) * 3, (140,) * 3),
+    "shine": (255,) * 3,
+    "hole_ring": (90,) * 3,
+}
 
-# --- Geometry, all proportional to the body radius ---
-BODY_RADIUS = 300                  # disc ≈ 59% of the 1024 frame
-EDGE_WIDTH = 0.03                  # dark rim, × R
-OVAL_HALF_W = 0.50                 # oval cutout, × R
-OVAL_HALF_H = 0.21
-OVAL_OFFSET_Y = -0.45              # oval centre above disc centre, × R
-BEVEL = 0.045                      # shadow / highlight crescent depth, × R
-HOLE_RADIUS = 0.11                 # filament hole, × R
-HOLE_RING = 0.035                  # dark ring around the hole, × R
+# --- Geometry, in yolk units (the mark's 48-unit box, centred at 24, 24) ---
+SCALE = 20.5                       # px per unit; the body spans ~68% of the frame
+CENTRE = 24.0
+BODY_PATH = (
+    "M40.59 24.00 "
+    "C40.62 24.48 40.63 24.97 40.60 25.45 "
+    "C40.57 25.93 40.50 26.41 40.41 26.89 "
+    "C40.31 27.37 40.19 27.84 40.03 28.30 "
+    "C39.87 28.76 39.68 29.20 39.47 29.63 "
+    "C39.26 30.06 39.01 30.48 38.75 30.88 "
+    "C38.49 31.28 38.21 31.67 37.92 32.04 "
+    "C37.63 32.41 37.33 32.77 37.02 33.12 "
+    "C36.71 33.47 36.39 33.80 36.07 34.13 "
+    "C35.75 34.46 35.43 34.79 35.10 35.10 "
+    "C34.77 35.41 34.43 35.72 34.09 36.02 "
+    "C33.75 36.32 33.40 36.62 33.04 36.90 "
+    "C32.68 37.18 32.30 37.47 31.92 37.73 "
+    "C31.54 37.99 31.15 38.23 30.74 38.45 "
+    "C30.33 38.67 29.90 38.87 29.47 39.03 "
+    "C29.04 39.20 28.59 39.34 28.14 39.44 "
+    "C27.69 39.54 27.22 39.60 26.76 39.63 "
+    "C26.30 39.66 25.82 39.65 25.36 39.60 "
+    "C24.90 39.55 24.45 39.47 24.00 39.36 "
+    "C23.55 39.25 23.11 39.10 22.69 38.94 "
+    "C22.27 38.78 21.86 38.58 21.46 38.39 "
+    "C21.06 38.20 20.68 37.99 20.31 37.78 "
+    "C19.93 37.57 19.57 37.35 19.21 37.15 "
+    "C18.85 36.95 18.50 36.74 18.15 36.55 "
+    "C17.79 36.36 17.44 36.17 17.08 35.99 "
+    "C16.72 35.81 16.36 35.64 15.98 35.46 "
+    "C15.60 35.28 15.21 35.12 14.82 34.94 "
+    "C14.43 34.76 14.03 34.57 13.63 34.37 "
+    "C13.23 34.17 12.81 33.97 12.41 33.73 "
+    "C12.01 33.49 11.60 33.23 11.21 32.95 "
+    "C10.82 32.67 10.44 32.36 10.09 32.03 "
+    "C9.74 31.70 9.40 31.34 9.10 30.95 "
+    "C8.80 30.56 8.51 30.15 8.27 29.72 "
+    "C8.03 29.29 7.81 28.85 7.63 28.39 "
+    "C7.45 27.93 7.32 27.44 7.20 26.96 "
+    "C7.08 26.48 7.00 25.98 6.94 25.49 "
+    "C6.88 25.00 6.86 24.50 6.86 24.00 "
+    "C6.86 23.50 6.88 23.01 6.93 22.51 "
+    "C6.97 22.01 7.04 21.51 7.13 21.02 "
+    "C7.22 20.53 7.32 20.04 7.45 19.56 "
+    "C7.58 19.08 7.73 18.61 7.90 18.14 "
+    "C8.07 17.68 8.27 17.21 8.49 16.77 "
+    "C8.71 16.32 8.96 15.88 9.23 15.47 "
+    "C9.51 15.06 9.81 14.66 10.14 14.29 "
+    "C10.47 13.92 10.82 13.57 11.20 13.26 "
+    "C11.58 12.95 11.99 12.66 12.41 12.41 "
+    "C12.83 12.16 13.28 11.95 13.73 11.76 "
+    "C14.18 11.57 14.64 11.42 15.10 11.29 "
+    "C15.56 11.16 16.03 11.08 16.49 11.00 "
+    "C16.95 10.92 17.41 10.87 17.86 10.83 "
+    "C18.31 10.79 18.74 10.77 19.17 10.74 "
+    "C19.60 10.71 20.01 10.69 20.42 10.66 "
+    "C20.83 10.63 21.23 10.60 21.63 10.55 "
+    "C22.03 10.51 22.41 10.45 22.81 10.39 "
+    "C23.20 10.33 23.60 10.25 24.00 10.18 "
+    "C24.40 10.11 24.81 10.01 25.23 9.94 "
+    "C25.65 9.87 26.08 9.79 26.52 9.73 "
+    "C26.96 9.67 27.41 9.62 27.86 9.60 "
+    "C28.31 9.58 28.78 9.58 29.24 9.61 "
+    "C29.70 9.64 30.17 9.70 30.62 9.80 "
+    "C31.07 9.90 31.53 10.04 31.96 10.21 "
+    "C32.40 10.38 32.82 10.59 33.23 10.82 "
+    "C33.63 11.05 34.02 11.33 34.39 11.62 "
+    "C34.76 11.91 35.10 12.24 35.42 12.58 "
+    "C35.74 12.92 36.05 13.29 36.33 13.66 "
+    "C36.61 14.03 36.88 14.42 37.13 14.81 "
+    "C37.38 15.20 37.61 15.61 37.84 16.01 "
+    "C38.07 16.42 38.28 16.82 38.49 17.24 "
+    "C38.70 17.66 38.89 18.08 39.08 18.51 "
+    "C39.27 18.94 39.45 19.38 39.61 19.82 "
+    "C39.77 20.26 39.93 20.71 40.06 21.17 "
+    "C40.19 21.63 40.31 22.10 40.40 22.57 "
+    "C40.49 23.04 40.56 23.52 40.59 24.00Z"
+)
+DOME_RADIUS = 10.08
+DOME_FOCUS = (20.47, 19.97, 1.01)  # x, y, radius of the gradient's bright spot
+DOME_MID_STOP = 0.72
+SHINE = (20.37, 19.97, 3.23)
+HOLE = (28.6, 21.6, 1.75)
+HOLE_RING = 0.5
+BLOOM_BLUR = 1.6
+BLOOM_OPACITY = 0.5
+
+PX = SCALE * SUPERSAMPLE           # canvas px per yolk unit
+CANVAS = SIZE * SUPERSAMPLE
 
 
-def _ellipse_box(cx, cy, rx, ry):
-    return (cx - rx, cy - ry, cx + rx, cy + ry)
+def _to_canvas(x, y):
+    return CANVAS / 2 + (x - CENTRE) * PX, CANVAS / 2 + (y - CENTRE) * PX
 
 
-def _mask(size, box):
-    m = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(m).ellipse(box, fill=255)
-    return m
+def _body_points(steps=24):
+    """Flatten BODY_PATH (one absolute M, then absolute cubic Cs) to a polygon."""
+    nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", BODY_PATH)]
+    pts = list(zip(nums[::2], nums[1::2]))
+    start, out = pts[0], []
+    for i in range(1, len(pts), 3):
+        c1, c2, end = pts[i:i + 3]
+        for n in range(steps):
+            t = n / steps
+            u = 1 - t
+            out.append(_to_canvas(*(
+                u ** 3 * start[k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t ** 3 * end[k]
+                for k in (0, 1))))
+        start = end
+    return out
 
 
-def _gradient_disc(size, cx, cy, r, stops, highlight):
-    """Radially shaded disc; brightest point offset by `highlight` (× r)."""
-    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    hx, hy = cx + highlight[0] * r, cy + highlight[1] * r
+def _body_mask():
+    mask = Image.new("L", (CANVAS, CANVAS), 0)
+    ImageDraw.Draw(mask).polygon(_body_points(), fill=255)
+    return mask
+
+
+def _circle_mask(x, y, r):
+    cx, cy = _to_canvas(x, y)
+    mask = Image.new("L", (CANVAS, CANVAS), 0)
+    ImageDraw.Draw(mask).ellipse((cx - r * PX, cy - r * PX, cx + r * PX, cy + r * PX), fill=255)
+    return mask
+
+
+def _fill(mask, color):
+    layer = Image.new("RGBA", mask.size, color)
+    layer.putalpha(mask)
+    return layer
+
+
+def _mix(a, b, k):
+    return tuple(round(a[i] * (1 - k) + b[i] * k) for i in range(3))
+
+
+def _dome(stops):
+    """The dome's focal radial gradient, same maths as SVG's fx/fy/fr."""
     inner, mid, outer = stops
-    x0, y0 = int(cx - r), int(cy - r)
-    w = h = int(2 * r) + 1
+    fx, fy, fr = DOME_FOCUS
+    dx, dy, dr = CENTRE - fx, CENTRE - fy, DOME_RADIUS - fr
+    a = dx * dx + dy * dy - dr * dr
+    left, top = (int(v) for v in _to_canvas(CENTRE - DOME_RADIUS, CENTRE - DOME_RADIUS))
+    side = int(2 * DOME_RADIUS * PX) + 2
     data = []
-    for y in range(y0, y0 + h):
-        for x in range(x0, x0 + w):
-            t = min((((x - hx) ** 2 + (y - hy) ** 2) ** 0.5) / (r * 1.25), 1.0)
-            if t < 0.5:
-                k = t / 0.5
-                c = tuple(int(inner[i] * (1 - k) + mid[i] * k) for i in range(4))
+    for row in range(side):
+        py = (top + row + 0.5 - CANVAS / 2) / PX + CENTRE - fy
+        for col in range(side):
+            px = (left + col + 0.5 - CANVAS / 2) / PX + CENTRE - fx
+            b = px * dx + py * dy + fr * dr
+            t = (b - (b * b - a * (px * px + py * py - fr * fr)) ** 0.5) / a
+            t = min(max(t, 0.0), 1.0)
+            if t < DOME_MID_STOP:
+                data.append(_mix(inner, mid, t / DOME_MID_STOP))
             else:
-                k = (t - 0.5) / 0.5
-                c = tuple(int(mid[i] * (1 - k) + outer[i] * k) for i in range(4))
-            data.append(c)
-    patch = Image.new("RGBA", (w, h))
+                data.append(_mix(mid, outer, (t - DOME_MID_STOP) / (1 - DOME_MID_STOP)))
+    patch = Image.new("RGB", (side, side))
     patch.putdata(data)
-    canvas.paste(patch, (x0, y0))
-    disc = _mask(size, _ellipse_box(cx, cy, r, r))
-    canvas.putalpha(ImageChops.multiply(canvas.getchannel("A"), disc))
-    return canvas
-
-
-def _fill(size, mask, color):
-    layer = Image.new("RGBA", (size, size), color)
-    layer.putalpha(ImageChops.multiply(mask, Image.new("L", (size, size), color[3])))
+    layer = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+    layer.paste(patch, (left, top))
+    layer.putalpha(_circle_mask(CENTRE, CENTRE, DOME_RADIUS))
     return layer
 
 
 def render(mode: str = "any") -> Image.Image:
-    s = SIZE * SUPERSAMPLE
-    R = BODY_RADIUS * SUPERSAMPLE
-    cx = cy = s // 2
     tinted = mode == "tinted"
+    palette = GREYSCALE if tinted else COLOUR
+    img = Image.new("RGBA", (CANVAS, CANVAS), BLACK + (255 if mode == "any" else 0,))
+    body = _body_mask()
 
-    if tinted:
-        # Luminance only — light disc, mid recess, black hole.
-        body_stops = ((235, 235, 235, 255), (215, 215, 215, 255), (170, 170, 170, 255))
-        edge, deep, recess, lift = (120,) * 3 + (255,), (70,) * 3 + (255,), (110,) * 3 + (255,), (255,) * 4
-    else:
-        body_stops = (DOME, AMBER, AMBER_DARK)
-        edge, deep, recess, lift = AMBER_DARK, AMBER_DEEP, AMBER_DARK, SPECULAR
-
-    bg = BLACK if mode == "any" else (0, 0, 0, 0)
-    img = Image.new("RGBA", (s, s), bg)
-    body_mask = _mask(s, _ellipse_box(cx, cy, R, R))
-
-    # === Phosphor bloom behind the disc (colour variants only) ===
+    # Phosphor bloom behind the yolk (colour variants only)
     if not tinted:
-        bloom = _fill(s, body_mask, (AMBER[0], AMBER[1], AMBER[2], 110))
-        img.alpha_composite(bloom.filter(ImageFilter.GaussianBlur(radius=0.08 * R)))
+        bloom = body.filter(ImageFilter.GaussianBlur(radius=BLOOM_BLUR * PX))
+        img.alpha_composite(_fill(bloom.point(lambda v: round(v * BLOOM_OPACITY)), palette["body"]))
 
-    # === Sensor body ===
-    img.alpha_composite(_gradient_disc(s, cx, cy, R, body_stops, highlight=(-0.22, -0.28)))
-    ring = ImageChops.subtract(body_mask, _mask(s, _ellipse_box(cx, cy, R * (1 - EDGE_WIDTH), R * (1 - EDGE_WIDTH))))
-    img.alpha_composite(_fill(s, ring, edge))
+    img.alpha_composite(_fill(body, palette["body"]))
+    img.alpha_composite(_dome(palette["dome"]))
+    img.alpha_composite(_fill(_circle_mask(*SHINE), palette["shine"]))
 
-    # === Oval cutout — recessed well with a bevel ===
-    ox, oy = cx, cy + OVAL_OFFSET_Y * R
-    orx, ory = OVAL_HALF_W * R, OVAL_HALF_H * R
-    bevel = BEVEL * R
-    well = _mask(s, _ellipse_box(ox, oy, orx, ory))
-    well_shifted = _mask(s, _ellipse_box(ox, oy + bevel, orx, ory))
-    # Lip highlight: the part of a lowered copy that pokes out below the well.
-    img.alpha_composite(_fill(s, ImageChops.subtract(well_shifted, well), lift))
-    # Well floor, then the shadowed top edge (well minus lowered copy).
-    img.alpha_composite(_fill(s, well, recess))
-    img.alpha_composite(_fill(s, ImageChops.subtract(well, well_shifted), deep))
-
-    # === Filament hole at the disc centre ===
-    hr = HOLE_RADIUS * R
-    img.alpha_composite(_fill(s, _mask(s, _ellipse_box(cx, cy, hr + HOLE_RING * R, hr + HOLE_RING * R)), edge))
-    img.alpha_composite(_fill(s, _mask(s, _ellipse_box(cx, cy, hr, hr)), BLACK))
-
-    # === Scanline overlay, clipped to the disc (colour variants only) ===
-    if not tinted:
-        lines = Image.new("L", (s, s), 0)
-        ld = ImageDraw.Draw(lines)
-        step = 4 * SUPERSAMPLE
-        for y in range(0, s, step):
-            ld.rectangle([(0, y), (s, y + step // 2 - 1)], fill=20)
-        img.alpha_composite(_fill(s, ImageChops.multiply(lines, body_mask), (0, 0, 0, 255)))
+    hx, hy, hr = HOLE
+    img.alpha_composite(_fill(_circle_mask(hx, hy, hr + HOLE_RING), palette["hole_ring"]))
+    img.alpha_composite(_fill(_circle_mask(hx, hy, hr), BLACK))
 
     img = img.resize((SIZE, SIZE), Image.LANCZOS)
     return img.convert("RGB") if mode == "any" else img
