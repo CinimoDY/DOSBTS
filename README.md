@@ -45,7 +45,7 @@ If you use DOSBTS, please consider **supporting the upstream project first** via
 - **Meal impact overlay** — tap a meal marker to see its 2-hour post-meal glucose delta, confounder detection, and rolling glycemic score
 
 ### Insulin & dosing
-- **Insulin-on-Board (IOB)** — OpenAPS oref0 exponential decay model, hero display with 60s refresh, chart overlay (iOS 16+), stacking warning in the bolus flow
+- **Insulin-on-Board (IOB)** — OpenAPS oref0 exponential decay model, hero display with 60s refresh, chart overlay, stacking warning in the bolus flow
 - **Insulin settings** — rapid-acting vs. ultra-rapid presets, configurable basal DIA (2–24h), optional split meal/basal display
 
 ### Alarms & treatment
@@ -61,11 +61,11 @@ If you use DOSBTS, please consider **supporting the upstream project first** via
 
 - iPhone on **iOS 26** or later
 - A compatible Libre sensor (Libre 1 with Bubble transmitter, Libre 2 EU, Libre 3 via LibreLinkUp)
-- Xcode 16+ to build
+- Xcode 26 or later to build
 
 ## Quick test
 
-Join the open [TestFlight beta](https://testflight.apple.com/join/dADnVfyG) (iOS 26 or later). To build locally instead, run `./deploy.sh` (requires an Apple developer account).
+Join the open [TestFlight beta](https://testflight.apple.com/join/dADnVfyG) (iOS 26 or later). To build locally instead, open `DOSBTS.xcodeproj` in Xcode and run the `DOSBTSApp` scheme. Running on an iPhone needs an Apple developer account.
 
 ## Development
 
