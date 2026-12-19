@@ -174,6 +174,12 @@ Connections emit `DirectAction`s through a `PassthroughSubject`. Available conne
 - `BubbleConnection` — Bubble transmitter via BLE
 - `VirtualConnection` — Simulated data for testing
 
+**Background relaunch:** `SensorBluetoothConnection` opts in to CoreBluetooth state restoration (one restore identifier per connection class), so iOS relaunches the app for the next reading after it was removed from memory or crashed — not after a force quit (TN3115).
+- On such a launch `appState` is `.inactive`: alarms must not be guarded on `.active`, and a Live Activity can't be requested (`adoptRunningActivity` keeps the old one).
+- `isRestoredLinkStreaming` is true only while the restored link still notifies. It skips the Libre 2 unlock, so reset it wherever a link can end.
+- `getConfiguration(sensor:)` runs inside the reducer. It must never create a connection.
+- The loss of signal alarm is a dead-man's switch: always pending, restarted by every reading (`ConnectionLostAlarm.change`). A state in which a connected sensor sends no readings must clear or restart it.
+
 ## Design System: DOS Amber CGA
 
 Source: eiDotter design system. Shared tokens in `Library/DesignSystem/` (`AmberTheme.swift`, `DOSTypography.swift`, `DOSSpacing.swift`). Shared surface chrome in `Library/DesignSystem/Modifiers/DOSSurfaces.swift`. App-only components in `App/DesignSystem/` (`Components/DOSButtonStyle.swift`, `Modifiers/DOSModifiers.swift`).

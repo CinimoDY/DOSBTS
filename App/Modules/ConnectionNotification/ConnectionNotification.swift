@@ -16,71 +16,89 @@ func connectionNotificationMiddleware() -> Middleware<DirectState, DirectAction>
 
 private func connectionNotificationMiddleware(service: LazyService<ConnectionNotificationService>) -> Middleware<DirectState, DirectAction> {
     return { state, action, lastState in
-        switch action {
-        case .startup:
-            guard state.hasConnectionAlarm else {
-                DirectLog.info("Guard: connectionAlarm disabled")
-                break
-            }
-
-            service.value.scheduleSensorConnectionLostAlarm(sound: state.connectionAlarmSound)
-
-        case .shutdown:
-            guard state.hasConnectionAlarm else {
-                DirectLog.info("Guard: connectionAlarm disabled")
-                break
-            }
-
-            service.value.scheduleSensorConnectionLostAlarm(sound: state.connectionAlarmSound)
-            
-        case .addSensorReadings(readings: _):
-            guard state.hasConnectionAlarm else {
-                DirectLog.info("Guard: connectionAlarm disabled")
-                break
-            }
-            
-            service.value.scheduleSensorConnectionLostAlarm(sound: state.connectionAlarmSound)
-
-        case .addSensorGlucose(glucoseValues: let glucoseValues):
-            guard state.hasConnectionAlarm else {
-                DirectLog.info("Guard: connectionAlarm disabled")
-                break
-            }
-            
-            guard !glucoseValues.isEmpty else {
-                DirectLog.info("Guard: glucoseValues isEmpty")
-                break
-            }
-
-            service.value.clearAlarm()
-
-        case .setConnectionState(connectionState: let connectionState):
-            // Haptic feedback on connection state transitions (always, regardless of alarm settings)
+        // Haptic feedback on connection state transitions (always, regardless of alarm settings)
+        if case .setConnectionState(connectionState: let connectionState) = action {
             if connectionState == .connected, lastState.connectionState != .connected {
                 DirectNotifications.shared.hapticNotification(.success)
             } else if connectionState == .disconnected, lastState.connectionState == .connected {
                 DirectNotifications.shared.hapticNotification(.error)
             }
+        }
 
-            guard state.hasConnectionAlarm else {
-                DirectLog.info("Guard: connectionAlarm disabled")
-                break
-            }
-
-            if connectionState == .disconnected, lastState.connectionState != .disconnected {
-                service.value.scheduleSensorConnectionLostAlarm(sound: state.connectionAlarmSound)
-            }
-
-        case .setConnectionAlarmSound(sound: let sound):
-            if sound == .none {
-                service.value.clearAlarm()
-            }
-
-        default:
+        switch ConnectionLostAlarm.change(for: action, state: state, lastState: lastState) {
+        case .arm:
+            service.value.scheduleSensorConnectionLostAlarm(sound: state.connectionAlarmSound, sensorInterval: state.sensorInterval)
+        case .restart:
+            service.value.scheduleSensorConnectionLostAlarm(sound: state.connectionAlarmSound, sensorInterval: state.sensorInterval, restart: true)
+        case .clear:
+            service.value.clearAlarm()
+        case nil:
             break
         }
 
         return Empty().eraseToAnyPublisher()
+    }
+}
+
+// MARK: - ConnectionLostAlarm
+
+/// The loss of signal alarm is always waiting and every reading restarts the wait, so it
+/// also sounds when the app is closed or the readings stop without a disconnect.
+enum ConnectionLostAlarm {
+    enum Change {
+        /// Start the wait, unless one is already running.
+        case arm
+        /// Start the wait again from now.
+        case restart
+        case clear
+    }
+
+    static func change(for action: DirectAction, state: DirectState, lastState: DirectState) -> Change? {
+        if case .setConnectionAlarmSound(sound: let sound) = action {
+            return sound == .none ? .clear : nil
+        }
+
+        guard state.hasConnectionAlarm else {
+            return nil
+        }
+
+        switch action {
+        case .startup:
+            return state.sensor?.state == .expired ? nil : .arm
+
+        case .shutdown, .addSensorReadings:
+            return .arm
+
+        case .addSensorGlucose(glucoseValues: let glucoseValues):
+            return glucoseValues.isEmpty ? nil : .restart
+
+        case .setSensorState(sensorAge: _, sensorState: let sensorState):
+            // Neither state comes with readings: an expired sensor has its own alarm,
+            // and one that is warming up has just shown that the link works.
+            switch sensorState {
+            case .expired: return .clear
+            case .starting: return .restart
+            default: return nil
+            }
+
+        case .resetSensor:
+            return .clear
+
+        case .setSensorInterval:
+            // The next reading can now take longer than the wait that is running.
+            return lastState.isDisconnectable ? .restart : nil
+
+        case .setConnectionState(connectionState: let connectionState):
+            return connectionState == .disconnected && lastState.connectionState != .disconnected ? .arm : nil
+
+        default:
+            return nil
+        }
+    }
+
+    /// 15 minutes, or longer for a transmitter that reads less often than every 5 minutes.
+    static func delay(sensorInterval: Int) -> TimeInterval {
+        TimeInterval(max(15, sensorInterval * 2 + 5) * 60)
     }
 }
 
@@ -104,7 +122,8 @@ private class ConnectionNotificationService {
         DirectNotifications.shared.removeNotification(identifier: Identifier.sensorConnectionAlarm.rawValue)
     }
 
-    func scheduleSensorConnectionLostAlarm(sound: NotificationSound) {
+    /// - Parameter restart: starts the wait again. Without it, an alarm that is already waiting keeps its time.
+    func scheduleSensorConnectionLostAlarm(sound: NotificationSound, sensorInterval: Int, restart: Bool = false) {
         DirectLog.info("Schedule sensor connection lost alarm")
 
         DirectNotifications.shared.ensureCanSendNotification { state in
@@ -115,7 +134,7 @@ private class ConnectionNotificationService {
                     $0.identifier == Identifier.sensorConnectionAlarm.rawValue
                 }.count > 0
 
-                guard !hasPendingAlarm else {
+                guard restart || !hasPendingAlarm else {
                     return
                 }
 
@@ -131,7 +150,7 @@ private class ConnectionNotificationService {
                 notification.interruptionLevel = .timeSensitive
                 notification.body = LocalizedString("No more data is received from the sensor. The cause may be that the Bluetooth connection to the sensor has been interrupted or that the LibreLinkUp is no longer providing data.")
 
-                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 15 * 60, repeats: true)
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: ConnectionLostAlarm.delay(sensorInterval: sensorInterval), repeats: true)
                 DirectNotifications.shared.addNotification(identifier: Identifier.sensorConnectionAlarm.rawValue, content: notification, trigger: trigger)
             }
         }

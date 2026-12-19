@@ -73,11 +73,9 @@ class LibreConnection: SensorConnectionProtocol, IsSensor {
     }
 
     func getConfiguration(sensor: Sensor) -> [SensorConnectionConfigurationOption] {
-        if let connection = initConnection(sensor: sensor) {
-            return connection.getConfiguration(sensor: sensor)
-        }
-        
-        return []
+        // The reducer asks at every start and sensor update. Creating a connection
+        // here would replace the live one, and take the sensor iOS restored with it.
+        sensor.type == .libre3 ? LibreLinkUpConnection.configuration : []
     }
 
     // MARK: Private

@@ -75,6 +75,10 @@ class LibreLinkUpConnection: SensorBluetoothConnection, IsSensor, @unchecked Sen
             return
         }
 
+        guard stayConnected, !connectRestoredPeripheral(from: manager, as: .connectedPeripheral) else {
+            return
+        }
+
         if let connectedPeripheral = manager.retrieveConnectedPeripherals(withServices: [serviceUUID]).first {
             DirectLog.info("Connect from retrievePeripherals")
 
@@ -84,8 +88,8 @@ class LibreLinkUpConnection: SensorBluetoothConnection, IsSensor, @unchecked Sen
         } else {
             sendUpdate(connectionState: .scanning)
             
-            managerQueue.asyncAfter(deadline: .now() + .seconds(5)) {
-                self.find()
+            managerQueue.asyncAfter(deadline: .now() + .seconds(5)) { [weak self] in
+                self?.find()
             }
         }
     }
@@ -141,7 +145,11 @@ class LibreLinkUpConnection: SensorBluetoothConnection, IsSensor, @unchecked Sen
     }
 
     override func getConfiguration(sensor: Sensor) -> [SensorConnectionConfigurationOption] {
-        return [
+        Self.configuration
+    }
+
+    static var configuration: [SensorConnectionConfigurationOption] {
+        [
             SensorConnectionConfigurationOption(id: UserDefaults.Keys.email.rawValue, name: LocalizedString("LibreLinkUp email"), value: Binding(
                 get: { UserDefaults.standard.email },
                 set: { UserDefaults.standard.email = $0 }
