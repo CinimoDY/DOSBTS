@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 147] — 2026-12-19
+
 ### Added
 
 - A low now opens the treatment prompt by itself, together with the alarm. If the app is in the background, the prompt is there when you open it, unless the low is over. It comes once per low, never while a treatment countdown is running, and not on top of the hypo food list. — PR #139
