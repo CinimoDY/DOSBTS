@@ -7,6 +7,7 @@ import SwiftUI
 
 struct AddMealView: View {
     @Environment(\.dismiss) var dismiss
+    @EnvironmentObject var sheets: SheetCoordinator
 
     @FocusState private var descriptionFocus: Bool
 
@@ -16,6 +17,11 @@ struct AddMealView: View {
 
     var addCallback: (_ timestamp: Date, _ mealDescription: String, _ carbsGrams: Double?) -> Void
     var deleteCallback: (() -> Void)? = nil
+
+    private var draft: ManualMealDraft? {
+        guard !mealDescription.isEmpty || carbsGrams != nil else { return nil }
+        return ManualMealDraft(timestamp: timestamp, description: mealDescription, carbsGrams: carbsGrams)
+    }
 
     var body: some View {
         // No inner navigation container: this view is pushed onto the caller's
@@ -102,6 +108,8 @@ struct AddMealView: View {
                 self.descriptionFocus = true
             }
         }
+        .keepsDraft(\.manualMeal, draft)
+        .onDisappear { sheets.keep(\.manualMeal, nil) }
     }
 }
 
@@ -112,6 +120,7 @@ struct AddMealView_Previews: PreviewProvider {
                 NavigationStack {
                     AddMealView { _, _, _ in
                     }
+                    .environmentObject(SheetCoordinator())
                 }
             }
     }

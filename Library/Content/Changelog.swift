@@ -25,10 +25,13 @@ public struct ChangelogEntry: Equatable {
     public let text: String
     /// Closed-set destination key from a `{tour:<key>}` marker, else nil (R12).
     public let destinationKey: String?
+    /// Marked `{test}`: still to be tried on a real phone (DMNC-1804).
+    public let isToTest: Bool
 
-    public init(text: String, destinationKey: String?) {
+    public init(text: String, destinationKey: String?, isToTest: Bool = false) {
         self.text = text
         self.destinationKey = destinationKey
+        self.isToTest = isToTest
     }
 }
 
@@ -169,7 +172,12 @@ public enum ChangelogParser {
     // MARK: Entry cleaning
 
     private static func makeEntry(_ raw: String) -> ChangelogEntry {
+        let testToken = "{test}"
+        // First line only, like the TestFlight script.
+        let isToTest = raw.prefix { $0 != "\n" }.contains(testToken)
         var text = raw
+            .replacingOccurrences(of: " " + testToken, with: "")
+            .replacingOccurrences(of: testToken, with: "")
 
         // 1. Extract the optional destination marker (KTD3, R10).
         var destinationKey: String?
@@ -183,7 +191,8 @@ public enum ChangelogParser {
 
         return ChangelogEntry(
             text: text.trimmingCharacters(in: .whitespacesAndNewlines),
-            destinationKey: destinationKey
+            destinationKey: destinationKey,
+            isToTest: isToTest
         )
     }
 

@@ -48,6 +48,14 @@ enum ActiveSheet: Identifiable {
         case .whatsNew: return "whatsNew"
         }
     }
+
+    /// Entry sheets whose unsaved input survives a low prompt.
+    var keepsInput: Bool {
+        switch self {
+        case .insulin, .meal, .bloodGlucose, .journalNote, .combinedEntryEdit: return true
+        case .treatmentModal, .filteredFoodEntry, .treatmentRecheck, .entryGroupReadOverlay, .whatsNew: return false
+        }
+    }
 }
 
 // MARK: - SheetCoordinator
@@ -65,8 +73,23 @@ enum ActiveSheet: Identifiable {
 ///   ignored — this is also what collapses the stillLow double-flag into
 ///   exactly one visible present.
 final class SheetCoordinator: ObservableObject {
-    @Published var activeSheet: ActiveSheet?
+    @Published var activeSheet: ActiveSheet? {
+        didSet {
+            guard activeSheet?.id != oldValue?.id else { return }
+            restoredDraft = nil
+            liveDraft = EntryDraft()
+            isDraftClosed = false
+        }
+    }
     @Published private(set) var pendingSheet: ActiveSheet?
+
+    /// Set while the open sheet is one that a low prompt had replaced.
+    @Published private(set) var restoredDraft: EntryDraft?
+
+    /// Not published: it changes with every keystroke and nothing renders it.
+    private(set) var liveDraft = EntryDraft()
+    private var isDraftClosed = false
+    private var interrupted: (sheet: ActiveSheet, draft: EntryDraft)?
 
     // MARK: Present
 
@@ -75,7 +98,13 @@ final class SheetCoordinator: ObservableObject {
         guard !isDuplicate(sheet) else { return }
 
         if activeSheet == nil {
-            activeSheet = sheet
+            // Tapped while the prompt is still closing: one sheet with the kept input,
+            // not an empty one now and the kept one after it.
+            if let kept = interrupted, kept.sheet.id == sheet.id {
+                reopen(kept)
+            } else {
+                activeSheet = sheet
+            }
         } else {
             // Most-recent intent wins the single pending slot.
             pendingSheet = sheet
@@ -87,8 +116,45 @@ final class SheetCoordinator: ObservableObject {
     func presentSafety(_ sheet: ActiveSheet) {
         guard !isDuplicate(sheet) else { return }
 
+        if let activeSheet, activeSheet.keepsInput, !liveDraft.isEmpty {
+            interrupted = (activeSheet, liveDraft)
+        }
         pendingSheet = nil
         activeSheet = sheet
+    }
+
+    // MARK: Unsaved input
+
+    /// Ignored once the sheet is replaced or its entry is logged: a view that is
+    /// going away must neither wipe the kept input nor bring a logged dose back.
+    func keep<Value>(_ keyPath: WritableKeyPath<EntryDraft, Value>, _ value: Value) {
+        guard let activeSheet, activeSheet.keepsInput, !isDraftClosed else { return }
+        liveDraft[keyPath: keyPath] = value
+    }
+
+    /// Call when an entry is logged (or deleted) in that sheet. The sheet is named because
+    /// the tap can land while a prompt is already replacing it, and because food logged
+    /// from the hypo list must not drop a kept dose.
+    func entryLogged(in sheetID: String, sheetStaysOpen: Bool = false) {
+        if interrupted?.sheet.id == sheetID {
+            interrupted = nil
+        }
+        guard activeSheet?.id == sheetID else { return }
+        restoredDraft = nil
+        liveDraft = EntryDraft()
+        isDraftClosed = !sheetStaysOpen
+    }
+
+    /// The reopened form was left without logging it, but its sheet is still open.
+    func restoredFormClosed() {
+        restoredDraft = nil
+    }
+
+    private func reopen(_ kept: (sheet: ActiveSheet, draft: EntryDraft)) {
+        interrupted = nil
+        activeSheet = kept.sheet
+        restoredDraft = kept.draft
+        liveDraft = kept.draft // kept again if another prompt comes before the view reports
     }
 
     /// The hypo food list is open or about to open, so a prompt would only take it away.
@@ -115,7 +181,8 @@ final class SheetCoordinator: ObservableObject {
         activeSheet = nil
     }
 
-    /// Wire to `.sheet(item:onDismiss:)` — promotes a staged sheet.
+    /// Wire to `.sheet(item:onDismiss:)` — promotes a staged sheet, or else
+    /// reopens the one a low prompt replaced.
     func sheetDidDismiss() {
         // A present that landed during the dismissal animation wins; the
         // staged sheet stays staged and promotes when that one dismisses.
@@ -124,6 +191,8 @@ final class SheetCoordinator: ObservableObject {
         if let pending = pendingSheet {
             pendingSheet = nil
             activeSheet = pending
+        } else if let kept = interrupted {
+            reopen(kept)
         }
     }
 

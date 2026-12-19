@@ -24,6 +24,9 @@ my $token = qr/DMNC-\d+|PR\ \#\d+|R\d+|AE\d+|D\d+|[A-Z]{2,}-\d+/;
 
 while (<STDIN>) {
     s/[ \t]*\{tour:[^}]*\}//g;
+    my $to_test = s/[ \t]*\{test\}//g;
     1 while s/[ \t]+\x{2014}[ \t]+(?:$token)(?:,?[ \t]+(?:$token|[a-z][a-z-]+|\([^)]*\)))*\.?[ \t]*$//;
+    # Swift shows the mark as a TEST tag (ChangelogEntry.isToTest); plain notes get a prefix.
+    s/^-[ \t]*/- TEST: / if $to_test;
     print;
 }

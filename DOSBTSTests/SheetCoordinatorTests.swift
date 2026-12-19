@@ -117,6 +117,259 @@ struct SheetCoordinatorTests {
     }
 }
 
+// MARK: - Unsaved input
+
+@Suite("Entry kept through a low prompt")
+@MainActor
+struct KeptEntryTests {
+    private static let time = Date(timeIntervalSince1970: 1_800_000_000)
+    private let prompt = ActiveSheet.treatmentModal(alarmFiredAt: time)
+    private let dose = InsulinDraft(units: 4, type: .mealBolus, starts: time, ends: time, staged: [])
+
+    @Test("a replaced entry comes back with its input after the prompt and the food list")
+    func comesBack() {
+        let c = SheetCoordinator()
+        c.present(.insulin)
+        c.keep(\.insulin, dose)
+        c.presentSafety(prompt)
+        // The replaced view tears down late; it must not wipe what was kept.
+        c.keep(\.insulin, nil)
+        c.dismissThenPresent(.filteredFoodEntry(takenAt: nil))
+        c.sheetDidDismiss()
+        #expect(c.activeSheet?.id == "filteredFoodEntry")
+        #expect(c.restoredDraft == nil)
+
+        c.dismiss()
+        c.sheetDidDismiss()
+        #expect(c.activeSheet?.id == "insulin")
+        #expect(c.restoredDraft?.insulin == dose)
+
+        c.dismiss()
+        c.sheetDidDismiss()
+        #expect(c.activeSheet == nil)
+        #expect(c.restoredDraft == nil)
+    }
+
+    @Test("a second prompt right after the entry came back keeps it again")
+    func survivesSecondPrompt() {
+        let c = SheetCoordinator()
+        c.present(.insulin)
+        c.keep(\.insulin, dose)
+        c.presentSafety(prompt)
+        c.dismiss()
+        c.sheetDidDismiss()
+        c.presentSafety(.treatmentRecheck(glucoseValue: 60))
+        c.dismiss()
+        c.sheetDidDismiss()
+        #expect(c.restoredDraft?.insulin == dose)
+    }
+
+    @Test("a recheck replacing the prompt doesn't lose the entry")
+    func recheckOverPrompt() {
+        let c = SheetCoordinator()
+        c.present(.insulin)
+        c.keep(\.insulin, dose)
+        c.presentSafety(prompt)
+        c.presentSafety(.treatmentRecheck(glucoseValue: 60))
+        c.dismiss()
+        c.sheetDidDismiss()
+        #expect(c.restoredDraft?.insulin == dose)
+    }
+
+    @Test("a logged dose never comes back, even when its closing sheet reports again")
+    func loggedDoseStaysGone() {
+        let c = SheetCoordinator()
+        c.present(.insulin)
+        c.keep(\.insulin, dose)
+        c.entryLogged(in: "insulin")
+        c.keep(\.insulin, dose)
+        c.presentSafety(prompt)
+        c.dismiss()
+        c.sheetDidDismiss()
+        #expect(c.activeSheet == nil)
+    }
+
+    @Test("a dose confirmed while the prompt takes over doesn't come back; food from the hypo list doesn't drop it")
+    func loggedDuringTakeover() {
+        for (loggedIn, comesBack) in [("insulin", false), ("filteredFoodEntry", true)] {
+            let c = SheetCoordinator()
+            c.present(.insulin)
+            c.keep(\.insulin, dose)
+            c.presentSafety(prompt)
+            c.entryLogged(in: loggedIn)
+            c.dismiss()
+            c.sheetDidDismiss()
+            #expect((c.activeSheet?.id == "insulin") == comesBack)
+        }
+    }
+
+    @Test("something logged from a sheet that stays open clears its input and the notice")
+    func loggedInPlace() {
+        let c = SheetCoordinator()
+        c.present(.meal)
+        c.keep(\.foodSearch, "apple")
+        c.presentSafety(prompt)
+        c.dismiss()
+        c.sheetDidDismiss()
+        #expect(c.restoredDraft != nil)
+        c.entryLogged(in: "meal", sheetStaysOpen: true)
+        #expect(c.restoredDraft == nil)
+        #expect(c.liveDraft.isEmpty)
+        c.keep(\.foodSearch, "rice")
+        #expect(c.liveDraft.foodSearch == "rice")
+    }
+
+    @Test("opening the same form while the prompt closes brings the kept one, once")
+    func presentDuringDismissal() {
+        let c = SheetCoordinator()
+        c.present(.insulin)
+        c.keep(\.insulin, dose)
+        c.presentSafety(prompt)
+        c.dismiss()
+        c.present(.insulin)
+        #expect(c.restoredDraft?.insulin == dose)
+        c.sheetDidDismiss()
+        c.dismiss()
+        c.sheetDidDismiss()
+        #expect(c.activeSheet == nil)
+    }
+
+    @Test("the notice never calls a logged entry unlogged")
+    func noticeText() {
+        let edit = EditDraft(items: [], carbsEdited: false, description: "", time: Self.time, ends: Self.time, insulinType: .mealBolus, units: 3)
+        #expect(KeptEntryNotice.text(for: EntryDraft(edit: edit))?.contains("still logged") == true)
+        #expect(KeptEntryNotice.text(for: EntryDraft(insulin: dose))?.contains("only if you took") == true)
+        #expect(KeptEntryNotice.text(for: EntryDraft(foodSearch: "apple")) == nil)
+    }
+
+    @Test("an untouched sheet doesn't come back, and a new one starts empty")
+    func nothingTyped() {
+        let c = SheetCoordinator()
+        c.present(.insulin)
+        c.keep(\.insulin, dose)
+        c.dismiss()
+        c.sheetDidDismiss()
+        c.present(.insulin)
+        c.presentSafety(prompt)
+        c.dismiss()
+        c.sheetDidDismiss()
+        #expect(c.activeSheet == nil)
+    }
+
+    // MARK: Through the real views
+
+    /// Shows `sheet` as it reopens after a prompt and returns what its views then report.
+    private func reopened(_ sheet: ActiveSheet, _ draft: EntryDraft, state: AppState) async throws -> EntryDraft {
+        let c = SheetCoordinator()
+        c.present(sheet)
+        c.keep(\.self, draft)
+        c.presentSafety(prompt)
+        c.dismiss()
+        c.sheetDidDismiss()
+        c.keep(\.self, EntryDraft()) // from here on, only the views can fill it
+
+        let store = DirectStore(initialState: state, reducer: directReducer, middlewares: [])
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: RootSheetContent(sheet: sheet)
+            .environmentObject(store)
+            .environmentObject(c)
+            .environmentObject(AddedEntryHighlighter())
+            .environmentObject(LoggedEntryToastController()))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        for _ in 0 ..< 200 where c.liveDraft != draft {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Task.sleep(for: .milliseconds(300)) // and it must stay that way
+        return c.liveDraft
+    }
+
+    @Test("a plate the user emptied stays empty")
+    func emptiedPlate() async throws {
+        let draft = EntryDraft(plate: PlateDraft(
+            result: NutritionEstimate(description: "Rice", items: [NutritionItem(name: "Rice", carbsG: 50)], totalCarbsG: 50, confidence: .medium),
+            relogMeal: nil, items: [], description: "Rice", timestamp: Self.time, portionMultiplier: 1, customPortionText: "",
+            followUpHistory: [], followUpText: "", followUpRoundsUsed: 0
+        ))
+        var state = AppState(defaults: makeTestDefaults())
+        state.aiConsentFoodPhoto = true
+        #expect(try await reopened(.meal, draft, state: state) == draft)
+    }
+
+    @Test("an untouched blood glucose form has nothing to keep")
+    func untouchedGlucose() async throws {
+        let c = SheetCoordinator()
+        c.present(.bloodGlucose)
+        let store = DirectStore(initialState: AppState(defaults: makeTestDefaults()), reducer: directReducer, middlewares: [])
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: RootSheetContent(sheet: .bloodGlucose)
+            .environmentObject(store).environmentObject(c)
+            .environmentObject(AddedEntryHighlighter()).environmentObject(LoggedEntryToastController()))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(c.liveDraft.isEmpty)
+    }
+
+    @Test("insulin, blood glucose and note forms reopen filled in")
+    func formsRefill() async throws {
+        var staged = dose
+        staged.type = .basal
+        staged.ends = Self.time.addingTimeInterval(3600) // not reset to 24 h
+        staged.staged = [InsulinDelivery(id: UUID(), starts: Self.time, ends: Self.time, units: 2, type: .correctionBolus)]
+        let insulin = EntryDraft(insulin: staged)
+        #expect(try await reopened(.insulin, insulin, state: AppState(defaults: makeTestDefaults())) == insulin)
+
+        let glucose = EntryDraft(bloodGlucose: BloodGlucoseDraft(time: Self.time, displayValue: 63))
+        #expect(try await reopened(.bloodGlucose, glucose, state: AppState(defaults: makeTestDefaults())) == glucose)
+
+        let note = EntryDraft(note: NoteDraft(timestamp: Self.time, text: "bad sleep", tag: .stressed))
+        #expect(try await reopened(.journalNote, note, state: AppState(defaults: makeTestDefaults())) == note)
+    }
+
+    @Test("Log Meal reopens on the typed meal")
+    func manualMealRefills() async throws {
+        let draft = EntryDraft(foodSearch: "rice", manualMeal: ManualMealDraft(timestamp: Self.time, description: "Rice", carbsGrams: 40))
+        #expect(try await reopened(.meal, draft, state: AppState(defaults: makeTestDefaults())) == draft)
+    }
+
+    @Test("Log Meal reopens on the edited plate, also when repeating a meal", arguments: [false, true])
+    func plateRefills(isRelog: Bool) async throws {
+        let estimate = NutritionEstimate(
+            description: "Rice", items: [NutritionItem(name: "Rice", carbsG: 50)],
+            totalCarbsG: 50, confidence: .medium
+        )
+        let plate = PlateDraft(
+            result: estimate,
+            relogMeal: isRelog ? MealEntry(timestamp: Self.time, mealDescription: "Rice", carbsGrams: 50) : nil,
+            items: [EditableFoodItem(name: "Rice", carbsG: 35), EditableFoodItem(name: "Beans", carbsG: 12)],
+            description: "Rice and beans", timestamp: Self.time, portionMultiplier: 1.5, customPortionText: "",
+            followUpHistory: [], followUpText: "", followUpRoundsUsed: 1
+        )
+        var state = AppState(defaults: makeTestDefaults())
+        state.aiConsentFoodPhoto = true
+        let draft = EntryDraft(plate: plate)
+        #expect(try await reopened(.meal, draft, state: state) == draft)
+    }
+
+    @Test("editing a dose reopens with the changes")
+    func editRefills() async throws {
+        let original = InsulinDelivery(id: UUID(), starts: Self.time, ends: Self.time, units: 4, type: .mealBolus)
+        var state = AppState(defaults: makeTestDefaults())
+        state.insulinDeliveryValues = [original]
+        let group = ConsolidatedMarkerGroup(id: "g", time: Self.time, markers: [
+            EventMarker(id: "m", time: Self.time, type: .bolus, label: "4U", rawValue: 4, sourceID: original.id),
+        ])
+        let draft = EntryDraft(edit: EditDraft(
+            items: [], carbsEdited: false, description: "",
+            time: Self.time.addingTimeInterval(-600), ends: Self.time, insulinType: .snackBolus, units: 3
+        ))
+        #expect(try await reopened(.combinedEntryEdit(group), draft, state: state) == draft)
+    }
+}
+
 // MARK: - Treatment decision matrix
 
 /// Fixed clock on a minute boundary — SensorGlucose rounds its timestamp to
@@ -494,5 +747,50 @@ struct OverdueRecheckPresentationTests {
         #expect(store.state.recheckDispatched == false)
         try await wait("verdict") { store.state.recheckDispatched }
         try await wait("recheck sheet") { root.presentedViewController.map { $0 !== prompt } ?? false }
+    }
+
+    @Test("with an entry kept, the recheck still takes over, and the entry comes back after it")
+    func recheckOverReopenedEntry() async throws {
+        var state = AppState(defaults: makeTestDefaults())
+        state.hypoTreatmentWaitMinutes = 15
+        state.latestSensorGlucose = SensorGlucose(glucoseValue: 60)
+        let store = DirectStore(initialState: state, reducer: directReducer, middlewares: [treatmentCycleMiddleware(notifications: RecheckNotifications(schedule: { _ in }, cancelPending: {}))])
+        let sheets = SheetCoordinator()
+
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = UIHostingController(rootView: ContentView(sheets: sheets).environmentObject(store))
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await wait("active") { store.state.appState == .active }
+
+        let dose = InsulinDraft(units: 4, type: .mealBolus, starts: Date(), ends: Date(), staged: [])
+        sheets.present(.insulin)
+        try await wait("insulin") { root.presentedViewController != nil }
+        try await Task.sleep(for: .milliseconds(700))
+        sheets.keep(\.insulin, dose)
+
+        store.dispatch(.showTreatmentPrompt(alarmFiredAt: Date()))
+        try await wait("prompt") { sheets.activeSheet?.id == "treatmentModal" }
+        try await Task.sleep(for: .milliseconds(1500))
+        let prompt = root.presentedViewController
+
+        let juice = FavoriteFood(
+            mealDescription: "Juice", carbsGrams: 15, proteinGrams: nil, fatGrams: nil,
+            calories: nil, fiberGrams: nil, sortOrder: 0, isHypoTreatment: true
+        )
+        store.dispatch(.logHypoTreatment(favorite: juice, alarmFiredAt: Date(), overrideTimestamp: Date().addingTimeInterval(-20 * 60)))
+        try await wait("recheck") { sheets.activeSheet?.id == "treatmentRecheck" }
+        try await Task.sleep(for: .milliseconds(1500))
+        let recheck = try #require(root.presentedViewController, "the recheck must be on screen")
+        #expect(recheck !== prompt)
+        #expect(!recheck.isBeingDismissed)
+
+        sheets.dismiss()
+        try await wait("entry back") { sheets.activeSheet?.id == "insulin" }
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(root.presentedViewController != nil)
+        #expect(sheets.liveDraft.insulin == dose)
     }
 }

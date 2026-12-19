@@ -14,9 +14,21 @@ struct AddBloodGlucoseView: View {
     // Bound in display units (DMNC-796 KTD-9): mg/dL for mgdL users,
     // mmol/L for mmolL users; converted back to Int mg/dL on Add.
     @State private var displayValue: Double?
+    /// The prefilled form. Nobody entered that, so it is not kept. Nil once reopened.
+    @State private var prefilled: BloodGlucoseDraft?
+    private let isKept: Bool
 
     var glucoseUnit: GlucoseUnit
     var addCallback: (_ time: Date, _ value: Int) -> Void
+
+    init(kept: BloodGlucoseDraft? = nil, glucoseUnit: GlucoseUnit, addCallback: @escaping (_ time: Date, _ value: Int) -> Void) {
+        self.glucoseUnit = glucoseUnit
+        self.addCallback = addCallback
+        isKept = kept != nil
+        guard let kept else { return }
+        _time = State(initialValue: kept.time)
+        _displayValue = State(initialValue: kept.displayValue)
+    }
 
     var body: some View {
         NavigationStack {
@@ -69,8 +81,16 @@ struct AddBloodGlucoseView: View {
                     // the displayed value exactly (5.6, not 5.55).
                     displayValue = glucoseUnit == .mmolL ? (100.toMmolL() * 10).rounded() / 10 : 100
                 }
+                if !isKept, prefilled == nil {
+                    prefilled = input
+                }
             }
         }
+        .keepsDraft(\.bloodGlucose, isKept || (prefilled != nil && prefilled != input) ? input : nil)
+    }
+
+    private var input: BloodGlucoseDraft {
+        BloodGlucoseDraft(time: time, displayValue: displayValue)
     }
 
     // MARK: - Conversion (unit-tested)

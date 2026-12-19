@@ -193,6 +193,14 @@ private struct BuildCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            if entry.isToTest {
+                Text(verbatim: "TEST")
+                    .font(DOSTypography.label)
+                    .foregroundStyle(AmberTheme.inkOnAmber)
+                    .padding(.horizontal, DOSSpacing.xxs)
+                    .background(AmberTheme.amber)
+            }
+
             if destination != nil {
                 Image(systemName: "arrow.right.circle")
                     .font(DOSTypography.mono(size: 13, weight: .regular))
@@ -226,7 +234,7 @@ private struct BuildCard: View {
     private var accessibilitySummary: String {
         var parts = ["Build \(build.displayName)" + (build.date.isEmpty ? "" : ", \(build.date)")]
         for section in build.sections {
-            let entries = section.entries.map(\.text).joined(separator: ". ")
+            let entries = section.entries.map { $0.isToTest ? "To test: \($0.text)" : $0.text }.joined(separator: ". ")
             parts.append("\(section.group.rawValue): \(entries)")
         }
         return parts.joined(separator: ". ")

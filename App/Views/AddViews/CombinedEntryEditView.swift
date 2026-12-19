@@ -7,9 +7,11 @@ import SwiftUI
 
 struct CombinedEntryEditView: View {
     @EnvironmentObject var store: DirectStore
+    @EnvironmentObject var sheets: SheetCoordinator
     @Environment(\.dismiss) private var dismiss
 
     let originalGroup: ConsolidatedMarkerGroup
+    var kept: EditDraft?
 
     // Hydrated originals (id-preserved on save)
     @State private var originalMealEntry: MealEntry?
@@ -52,7 +54,11 @@ struct CombinedEntryEditView: View {
                 }
             }
         }
-        .onAppear { hydrateFromGroup() }
+        .onAppear {
+            hydrateFromGroup()
+            applyKept()
+        }
+        .keepsDraft(\.edit, isDirty ? draft : nil)
         .onChange(of: totalCarbs) { carbsEdited = true }
         .confirmationDialog(
             "Discard changes?",
@@ -122,6 +128,24 @@ struct CombinedEntryEditView: View {
         }
     }
 
+    private var draft: EditDraft {
+        EditDraft(
+            items: stagedItems, carbsEdited: carbsEdited, description: description,
+            time: time, ends: endsTime, insulinType: insulinType, units: units
+        )
+    }
+
+    private func applyKept() {
+        guard let kept else { return }
+        stagedItems = kept.items
+        carbsEdited = kept.carbsEdited
+        description = kept.description
+        time = kept.time
+        endsTime = kept.ends
+        insulinType = kept.insulinType
+        units = kept.units
+    }
+
     // MARK: - Carbs
 
     private var totalCarbs: Double {
@@ -181,6 +205,7 @@ struct CombinedEntryEditView: View {
     }
 
     private func save() {
+        sheets.entryLogged(in: ActiveSheet.combinedEntryEdit(originalGroup).id)
         // MEAL update — id-preserving constructor (no `let` mutation)
         if let original = originalMealEntry {
             // Delete-via-empty: cleared description AND all carbs zero/empty
@@ -376,6 +401,7 @@ struct CombinedEntryEditView: View {
     }
 
     private func performDelete() {
+        sheets.entryLogged(in: ActiveSheet.combinedEntryEdit(originalGroup).id)
         if let m = originalMealEntry {
             store.dispatch(.deleteMealEntry(mealEntry: m))
         }
