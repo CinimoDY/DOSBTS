@@ -7,6 +7,12 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 144] — 2026-12-19
+
+### Changed
+
+- New app icon: the eiDotter yolk with a sensor's small hole in it, including the dark and tinted home-screen versions. — PR #136
+
 ## [Build 143] — 2026-12-18
 
 ### Added
