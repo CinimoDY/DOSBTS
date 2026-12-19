@@ -3,6 +3,7 @@
 //  DOSBTSTests
 //
 
+import Combine
 import CoreNFC
 import Foundation
 import Testing
@@ -163,5 +164,98 @@ struct SensorScanCompletionTests {
                 }
             }
         }
+    }
+}
+
+// MARK: - ConnectionLostAlarmTests
+
+@Suite("Loss of signal alarm delay")
+struct ConnectionLostAlarmTests {
+    @Test("Waits 15 minutes for sensors that read every 1 to 5 minutes", arguments: [1, 2, 5])
+    func shortIntervals(interval: Int) {
+        #expect(ConnectionLostAlarm.delay(sensorInterval: interval) == 15 * 60)
+    }
+
+    @Test("A 15-minute transmitter may miss one reading before the alarm")
+    func longInterval() {
+        #expect(ConnectionLostAlarm.delay(sensorInterval: 15) == 35 * 60)
+    }
+
+    private func state(connection: SensorConnectionState = .connected) -> AppState {
+        var state = AppState(defaults: makeTestDefaults())
+        state.connectionAlarmSound = .alarm
+        state.connectionState = connection
+        return state
+    }
+
+    private func change(_ action: DirectAction, from last: SensorConnectionState = .connected, state: AppState? = nil) -> ConnectionLostAlarm.Change? {
+        ConnectionLostAlarm.change(for: action, state: state ?? self.state(), lastState: self.state(connection: last))
+    }
+
+    @Test("Every reading restarts the wait")
+    func readingRestarts() {
+        let glucose = SensorGlucose(timestamp: Date(), rawGlucoseValue: 100, intGlucoseValue: 100)
+        #expect(change(.addSensorGlucose(glucoseValues: [glucose])) == .restart)
+        #expect(change(.addSensorGlucose(glucoseValues: [])) == nil)
+    }
+
+    @Test("A connected sensor without readings does not sound the alarm")
+    func expiredAndWarmup() {
+        #expect(change(.setSensorState(sensorAge: 20200, sensorState: .expired)) == .clear)
+        #expect(change(.setSensorState(sensorAge: 10, sensorState: .starting)) == .restart)
+        #expect(change(.setSensorState(sensorAge: 100, sensorState: .ready)) == nil)
+        #expect(change(.resetSensor) == .clear)
+    }
+
+    @Test("A disconnect starts the wait but never extends it")
+    func disconnectArms() {
+        #expect(change(.setConnectionState(connectionState: .disconnected)) == .arm)
+        #expect(change(.setConnectionState(connectionState: .disconnected), from: .disconnected) == nil)
+    }
+
+    @Test("A new reading interval restarts the wait only while a sensor is connected")
+    func intervalChange() {
+        #expect(change(.setSensorInterval(interval: 15)) == .restart)
+        #expect(change(.setSensorInterval(interval: 15), from: .disconnected) == nil)
+    }
+
+    @Test("Switched off, nothing is scheduled and the waiting alarm is removed")
+    func switchedOff() {
+        var off = state()
+        off.connectionAlarmSound = .none
+        #expect(change(.startup, state: off) == nil)
+        #expect(change(.shutdown, state: off) == nil)
+        #expect(change(.setConnectionAlarmSound(sound: .none), state: off) == .clear)
+    }
+}
+
+// MARK: - SensorConnectionRestoreTests
+
+@Suite("Bluetooth restoration", .serialized)
+struct SensorConnectionRestoreTests {
+    private func sensor(_ type: SensorType) -> Sensor {
+        Sensor(family: .libre2, type: type, region: .european, serial: "3MH0000TEST", state: .ready, age: 100, lifetime: 20160)
+    }
+
+    @Test("Asking for the settings never creates a Bluetooth connection")
+    func configurationHasNoSideEffect() {
+        let subject = PassthroughSubject<DirectAction, DirectError>()
+        let connection = LibreConnection(subject: subject)
+
+        #expect(connection.getConfiguration(sensor: sensor(.libre2EU)).isEmpty)
+        #expect(connection.getConfiguration(sensor: sensor(.libre3)).count == 2)
+
+        let bluetooth = Mirror(reflecting: connection).children.first { $0.label == "bluetoothConnection" }?.value as? SensorBluetoothConnection
+        #expect(bluetooth == nil)
+    }
+
+    @Test("A new connection can take over the restore identifier of the previous one")
+    func identifierIsReusable() {
+        let subject = PassthroughSubject<DirectAction, DirectError>()
+        var connection: Libre2Connection? = Libre2Connection(subject: subject)
+        #expect(connection?.manager != nil)
+        connection = nil
+        connection = Libre2Connection(subject: subject)
+        #expect(connection?.manager != nil)
     }
 }

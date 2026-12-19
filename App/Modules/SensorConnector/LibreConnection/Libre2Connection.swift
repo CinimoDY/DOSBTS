@@ -111,7 +111,7 @@ class Libre2Connection: SensorBluetoothConnection, IsSensor {
                 if characteristic.uuid == writeCharacteristicUUID {
                     writeCharacteristic = characteristic
 
-                    if peripheralType != .connectedPeripheral, let unlock = unlock() {
+                    if peripheralType != .connectedPeripheral, !isRestoredLinkStreaming, let unlock = unlock() {
                         peripheral.writeValue(unlock, for: characteristic, type: .withResponse)
                     }
                 }
@@ -166,8 +166,8 @@ class Libre2Connection: SensorBluetoothConnection, IsSensor {
                 }
             }
 
-            managerQueue.asyncAfter(deadline: .now() + .seconds(2)) {
-                self.resetBuffer()
+            managerQueue.asyncAfter(deadline: .now() + .seconds(2)) { [weak self] in
+                self?.resetBuffer()
             }
         }
     }

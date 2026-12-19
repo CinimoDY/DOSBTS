@@ -69,6 +69,10 @@ class LibreLinkConnection: Libre2Connection {
             return
         }
 
+        guard stayConnected, !connectRestoredPeripheral(from: manager, as: .connectedPeripheral) else {
+            return
+        }
+
         if let connectedPeripheral = manager.retrieveConnectedPeripherals(withServices: [serviceUUID]).first,
            checkRetrievedPeripheral(peripheral: connectedPeripheral)
         {
@@ -78,8 +82,8 @@ class LibreLinkConnection: Libre2Connection {
             connect(connectedPeripheral)
 
         } else {
-            managerQueue.asyncAfter(deadline: .now() + .seconds(5)) {
-                self.find()
+            managerQueue.asyncAfter(deadline: .now() + .seconds(5)) { [weak self] in
+                self?.find()
             }
         }
     }

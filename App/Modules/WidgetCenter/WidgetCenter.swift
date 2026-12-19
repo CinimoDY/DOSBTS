@@ -52,6 +52,12 @@ func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>) -> Mid
                 break
             }
 
+            // iOS can launch the app in the background for a reading. A new activity is
+            // refused there, so keep the running one; `.active` replaces it when it is due.
+            guard !service.value.adoptRunningActivity() else {
+                break
+            }
+
             // Pre-upgrade in-flight ContentStates use legacy alarmLow/alarmHigh as
             // a stable day-anchored fallback. We populate those from
             // dayAlarmHigh/dayAlarmLow (NOT the active-profile values) so the
@@ -239,6 +245,20 @@ class ActivityGlucoseService {
 
     var startRequired: Bool {
         return activity == nil && !isStarting
+    }
+
+    /// Takes over the activity a previous run of the app left on the lock screen.
+    func adoptRunningActivity() -> Bool {
+        guard let running = Activity<SensorGlucoseActivityAttributes>.activities.first(where: { $0.activityState == .active || $0.activityState == .stale }) else {
+            return false
+        }
+
+        let status = running.content.state
+        activity = running
+        activityStart = status.startDate
+        activityRestart = status.restartDate ?? Date()
+        activityStop = status.stopDate
+        return true
     }
 
     func start(alarmLow: Int, alarmHigh: Int, sensorState: SensorState?, connectionState: SensorConnectionState, glucose: SensorGlucose?, glucoseUnit: GlucoseUnit, profile: AlarmProfilePayload) {
