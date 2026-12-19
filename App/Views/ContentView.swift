@@ -171,6 +171,10 @@ struct ContentView: View {
                 guard newValue else { return }
                 presentTreatmentSheetIfNeeded()
             }
+            .onChange(of: store.state.treatmentLoggedAt) { _, newValue in
+                guard newValue != nil else { return }
+                sheets.treatmentLogged()
+            }
             .onChange(of: store.state.recheckDispatched) { _, newValue in
                 guard newValue else { return }
                 presentTreatmentSheetIfNeeded()
@@ -256,6 +260,11 @@ struct ContentView: View {
             if store.state.showTreatmentPrompt {
                 store.dispatch(.clearStaleTreatmentPrompt)
             }
+            return
+        }
+
+        if case .treatmentModal = sheet, sheets.isChoosingTreatment {
+            store.dispatch(.setShowTreatmentPrompt(show: false))
             return
         }
 

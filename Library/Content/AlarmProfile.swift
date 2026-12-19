@@ -148,6 +148,9 @@ func nextAlarmProfileBoundary(
 /// production middleware and tests stay in lockstep.
 let criticalLowBreakthroughMargin = 15
 
+/// How long a snooze, or the alarm before it, silences a very low reading at most.
+let criticalLowRepeatInterval: TimeInterval = 5 * 60
+
 func isCriticalLow(glucoseValue: Int, alarmLow: Int) -> Bool {
     glucoseValue < (alarmLow - criticalLowBreakthroughMargin)
 }

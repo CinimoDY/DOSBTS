@@ -430,6 +430,34 @@ struct NightscoutInsulinSyncTests {
         #expect(FakeNightscout.docs.first?["eventType"] as? String == delivery.type.toNightscoutEventType(), comment)
     }
 
+    @Test("a dose logged with Siri is uploaded once")
+    @MainActor
+    func siriDose() async throws {
+        URLProtocol.registerClass(FakeNightscout.self)
+        defer { URLProtocol.unregisterClass(FakeNightscout.self) }
+        var state: DirectState = AppState(defaults: makeTestDefaults())
+        state.nightscoutUpload = true
+        state.nightscoutURL = server.url
+        state.nightscoutApiSecret = "x"
+        let middleware = nightscoutMiddleware()
+        _ = middleware(state, .exportInsulinStoredOutsideStore(insulinDelivery: original), state)
+
+        let deadline = Date().addingTimeInterval(10)
+        while doses.isEmpty, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        expectOnly(original)
+        #expect(FakeNightscout.log == ["POST"])
+    }
+
+    @Test("Siri and the notification buttons can reach the running store")
+    @MainActor
+    func storeIsReachable() throws {
+        #expect(AppStore.current != nil)
+        let delegate = try #require(UNUserNotificationCenter.current().delegate as? DOSBTSAppDelegate)
+        #expect(delegate.store != nil)
+    }
+
     @Test("every kind of edit leaves exactly one treatment, with the new values", arguments: FakeNightscout.Version.allCases)
     fileprivate func edits(version: FakeNightscout.Version) async {
         FakeNightscout.reset(version)

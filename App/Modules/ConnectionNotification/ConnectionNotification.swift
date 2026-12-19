@@ -66,7 +66,7 @@ enum ConnectionLostAlarm {
         case .startup:
             return state.sensor?.state == .expired ? nil : .arm
 
-        case .shutdown, .addSensorReadings:
+        case .addSensorReadings:
             return .arm
 
         case .addSensorGlucose(glucoseValues: let glucoseValues):

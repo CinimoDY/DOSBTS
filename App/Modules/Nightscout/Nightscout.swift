@@ -83,6 +83,9 @@ private func nightscoutMiddleware(service: LazyService<NightscoutService>) -> Mi
             case .addInsulinDelivery(insulinDeliveryValues: let insulinDeliveryValues):
                 service.value.insulin.add(insulinDeliveryValues, to: .init(url: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1()))
 
+            case .exportInsulinStoredOutsideStore(insulinDelivery: let insulinDelivery):
+                service.value.insulin.add([insulinDelivery], to: .init(url: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1()))
+
             default:
                 break
             }

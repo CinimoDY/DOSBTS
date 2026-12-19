@@ -4,11 +4,9 @@
 //
 //  "Hey Siri, log 2 units of insulin" / "log 3 units of basal".
 //
-//  Writes directly via DataStore.shared (the async GRDB writer) — bypasses
-//  the Redux store because Siri may invoke the intent in a lighter context
-//  where the full app `@main` hasn't initialized the store. After the write
-//  completes, reload widget timelines so the home-screen marker shows up
-//  alongside the log entry.
+//  Writes directly via DataStore.shared (the async GRDB writer), so Siri only
+//  confirms a dose that is really stored. After the write completes, the store
+//  exports it and the widget timelines reload.
 //
 
 import AppIntents
@@ -56,10 +54,11 @@ struct AddInsulinIntent: AppIntent {
         let delivery = InsulinDelivery(starts: now, ends: ends, units: units, type: resolvedType)
 
         try await persist(delivery)
-        // No action is dispatched here, so add the dose to the shared IOB directly.
+        // The export action doesn't reach the IOB, so add the dose to the shared IOB directly.
         await MainActor.run {
             UserDefaults.shared.shareDoseStoredOutsideStore(delivery)
             WidgetCenter.shared.reloadAllTimelines()
+            AppStore.current?.dispatch(.exportInsulinStoredOutsideStore(insulinDelivery: delivery))
         }
         await refreshLiveActivityIOB()
         await cancelMissedBolusNudges(coveredBy: delivery)

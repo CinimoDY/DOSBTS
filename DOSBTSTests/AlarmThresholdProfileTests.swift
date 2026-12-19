@@ -369,6 +369,145 @@ struct RecentGlucoseTests {
         #expect(!state.isSnoozed(alarm: .highAlarm))
     }
 
+    // MARK: Low prompt and very low readings
+
+    private func mutedState() -> DirectState {
+        var state = makeState()
+        state.alarmGlucoseNotification = false
+        state.lowGlucoseAlarmSound = .none
+        state.showPredictiveLowAlarm = false
+        state.dayAlarmLow = 80
+        state.nightAlarmLow = 80
+        return state
+    }
+
+    /// Runs a reading through reducer and alarm, as the store does. Returns whether it alarmed and prompted.
+    private func receive(_ value: Int, _ state: inout DirectState) -> (alarmed: Bool, prompted: Bool) {
+        let action = DirectAction.addSensorGlucose(glucoseValues: [reading(value, minutesAgo: 0)])
+        directReducer(state: &state, action: action)
+        let emitted = actions(state, action)
+        emitted.forEach { directReducer(state: &state, action: $0) }
+        return (
+            emitted.contains { if case .setAlarmSnoozeUntil = $0 { return true } else { return false } },
+            emitted.contains { if case .showTreatmentPrompt = $0 { return true } else { return false } }
+        )
+    }
+
+    /// As if the last alarm, or a snooze, was more than five minutes ago.
+    private func fiveMinutesPass(_ state: inout DirectState) {
+        state.criticalLowQuietUntil = Date().addingTimeInterval(-1)
+    }
+
+    @Test("A low opens the treatment prompt once, and again for the next low")
+    func lowPrompts() {
+        var state = mutedState()
+        #expect(receive(75, &state) == (true, true))
+        #expect(state.showTreatmentPrompt)
+
+        directReducer(state: &state, action: .setShowTreatmentPrompt(show: false))
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: nil))
+        #expect(receive(74, &state) == (true, false))
+
+        _ = receive(95, &state)
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: nil))
+        #expect(receive(75, &state) == (true, true))
+    }
+
+    @Test("A prompt dropped because the low was over does not use up the next one")
+    func droppedPromptRearms() {
+        var state = mutedState()
+        _ = receive(75, &state)
+        _ = receive(82, &state)
+        directReducer(state: &state, action: .clearStaleTreatmentPrompt)
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: nil))
+        #expect(receive(75, &state).prompted)
+    }
+
+    @Test("A Trending Low prompt does not stand in for the low itself")
+    func trendingLowDoesNotCount() {
+        var state = mutedState()
+        _ = receive(84, &state)
+        directReducer(state: &state, action: .showTreatmentPrompt(alarmFiredAt: Date()))
+        directReducer(state: &state, action: .setShowTreatmentPrompt(show: false))
+        #expect(receive(75, &state).prompted)
+    }
+
+    @Test("No prompt while a treatment runs, nor after its recheck was closed still low")
+    func noPromptDuringTreatment() {
+        var state = mutedState()
+        _ = receive(84, &state)
+        let juice = FavoriteFood(
+            mealDescription: "Juice", carbsGrams: 15, proteinGrams: nil, fatGrams: nil,
+            calories: nil, fiberGrams: nil, sortOrder: 0, isHypoTreatment: true
+        )
+        directReducer(state: &state, action: .logHypoTreatment(favorite: juice, alarmFiredAt: Date(), overrideTimestamp: nil))
+        directReducer(state: &state, action: .startTreatmentCycle)
+        #expect(receive(60, &state) == (true, false))
+
+        directReducer(state: &state, action: .endTreatmentCycle)
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: nil))
+        #expect(receive(75, &state) == (true, false))
+    }
+
+    @Test("A low right after a recovered recheck asks again, once")
+    func lowAfterRecovery() {
+        var state = mutedState()
+        _ = receive(75, &state)
+        state.treatmentCycleActive = true
+        state.recheckDispatched = false
+        _ = receive(81, &state)
+        directReducer(state: &state, action: .treatmentCycleRecovered(glucoseValue: 81))
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: nil))
+        #expect(receive(78, &state) == (true, true))
+        #expect(SheetCoordinator.treatmentPresent(state: state)?.id == "treatmentRecheck")
+
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: nil))
+        #expect(receive(77, &state) == (true, false))
+    }
+
+    @Test("A snooze silences very low readings only until five minutes after the reading it answered")
+    func quietCountsFromReading() {
+        var state = mutedState()
+        let seen = Date().addingTimeInterval(-60)
+        state.latestSensorGlucose = SensorGlucose(timestamp: seen, rawGlucoseValue: 60, intGlucoseValue: 60)
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: Date().addingTimeInterval(1800)))
+        #expect(state.criticalLowQuietUntil == state.latestSensorGlucose?.timestamp.addingTimeInterval(300))
+    }
+
+    @Test("A snoozed low stays silent and shows no prompt")
+    func snoozedLow() {
+        var state = mutedState()
+        _ = receive(100, &state)
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: Date().addingTimeInterval(3600)))
+        fiveMinutesPass(&state)
+        #expect(receive(65, &state) == (false, false))
+    }
+
+    @Test("A very low reading breaks through a snooze every five minutes, and the snooze stays for milder lows")
+    func veryLowBreaksThrough() {
+        var state = mutedState()
+        _ = receive(75, &state)
+        let until = Date().addingTimeInterval(3600)
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: until))
+        #expect(!receive(60, &state).alarmed, "just snoozed")
+
+        fiveMinutesPass(&state)
+        #expect(receive(60, &state).alarmed)
+        #expect(state.alarmSnoozeUntil == until)
+        #expect(!receive(59, &state).alarmed, "not with every reading")
+
+        fiveMinutesPass(&state)
+        #expect(!receive(70, &state).alarmed)
+        #expect(receive(60, &state).alarmed)
+    }
+
+    @Test("A high reading never breaks through a snooze")
+    func highStaysSnoozed() {
+        var state = mutedState()
+        state.alarmSnoozeUntil = Date().addingTimeInterval(3600)
+        #expect(state.isSnoozed(alarm: .highAlarm, glucoseValue: 400))
+    }
+
     @Test("A calibration pairs with the current reading, also while another day is shown")
     func calibration() {
         var state = makeState()

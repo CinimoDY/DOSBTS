@@ -57,7 +57,7 @@ private func appleCalendarExportMiddleware(service: LazyService<AppleCalendarExp
             DirectLog.info("alarm: \(alarm)")
             
             let isAlarm = alarm != .none
-            let isSnoozed = state.isSnoozed(alarm: alarm)
+            let isSnoozed = state.isSnoozed(alarm: alarm, glucoseValue: glucose.glucoseValue)
             DirectLog.info("isSnoozed: \(isSnoozed)")
 
             service.value.addSensorGlucose(calendarTarget: calendarTarget, glucose: glucose, glucoseUnit: state.glucoseUnit, sensorInterval: Double(state.sensorInterval), withAlarm: isAlarm && !isSnoozed)

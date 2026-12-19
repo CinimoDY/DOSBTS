@@ -178,6 +178,7 @@ struct AppState: DirectState {
     var appState: ScenePhase = .inactive
     var alarmSnoozeUntil: Date? = nil
     var alarmSnoozeKind: Alarm?
+    var criticalLowQuietUntil: Date?
     var bellmanConnectionState: BellmanConnectionState = .disconnected
     var bloodGlucoseHistory: [BloodGlucose] = []
     var bloodGlucoseValues: [BloodGlucose] = []
@@ -297,6 +298,7 @@ struct AppState: DirectState {
     // MARK: Treatment Cycle
     var treatmentCycleActive: Bool { didSet { defaults.treatmentCycleActive = treatmentCycleActive } }
     var showTreatmentPrompt: Bool = false
+    var treatmentPromptedForLow: Bool = false
     var alarmFiredAt: Date? { didSet { defaults.alarmFiredAt = alarmFiredAt } }
     var treatmentLoggedAt: Date? { didSet { defaults.treatmentLoggedAt = treatmentLoggedAt } }
     var treatmentCycleCountdownExpiry: Date? { didSet { defaults.treatmentCycleCountdownExpiry = treatmentCycleCountdownExpiry } }
