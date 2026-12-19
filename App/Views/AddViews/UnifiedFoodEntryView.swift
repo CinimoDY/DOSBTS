@@ -147,12 +147,20 @@ struct UnifiedFoodEntryView: View {
     @EnvironmentObject var store: DirectStore
     @EnvironmentObject var addedHighlighter: AddedEntryHighlighter
     @EnvironmentObject var loggedEntryToast: LoggedEntryToastController
+    @EnvironmentObject var sheets: SheetCoordinator
     @Environment(\.dismiss) var dismiss
 
     var filterToHypoTreatments: Bool = false
     /// Hypo mode only: the time picked in the low prompt, used for what is logged here.
     var treatmentTakenAt: Date?
+    /// Input from before a low prompt replaced this sheet.
+    var kept: EntryDraft?
 
+    @State private var didRestore = false
+    @State private var keptMeal: ManualMealDraft?
+    @State private var showingKeptMeal = false
+    /// Handed to the plate once, then cleared so the next PHOTO starts empty.
+    @State private var keptPlate: PlateDraft?
     @State private var searchText = ""
     @State private var showingFavoriteManagement = false
     @State private var quickExpanded = false
@@ -305,12 +313,25 @@ struct UnifiedFoodEntryView: View {
             // No .navigationBarHidden: FoodPhotoAnalysisView's title + Cancel live
             // in the toolbar, which the parent NavigationStack's bar hosts.
             .navigationDestination(item: $relogMeal) { meal in
-                FoodPhotoAnalysisView(relogMeal: meal)
+                FoodPhotoAnalysisView(relogMeal: meal, kept: keptPlate)
                     .environmentObject(store)
+            }
+            .navigationDestination(isPresented: $showingKeptMeal) {
+                if let meal = keptMeal {
+                    manualEntry(timestamp: meal.timestamp, description: meal.description, carbs: meal.carbsGrams)
+                }
+            }
+            .onChange(of: relogMeal == nil && !showingAnalysis) { _, isPlateClosed in
+                guard isPlateClosed else { return }
+                keptPlate = nil
+                sheets.restoredFormClosed()
+            }
+            .onChange(of: showingKeptMeal) { _, isShowing in
+                if !isShowing { sheets.restoredFormClosed() }
             }
             // PHOTO and ASK AI: the same plate, with or without a question sent.
             .navigationDestination(isPresented: $showingAnalysis) {
-                FoodPhotoAnalysisView()
+                FoodPhotoAnalysisView(kept: keptPlate)
                     .environmentObject(store)
             }
             .navigationDestination(isPresented: $showingScanner) {
@@ -334,8 +355,10 @@ struct UnifiedFoodEntryView: View {
             // then re-arm if the field still holds a searchable query — on a
             // fresh sheet `searchText` is "" and this is a no-op.
             clearHistoryResults()
+            restoreKept()
             debounceHistorySearch(searchText)
         }
+        .keepsDraft(\.foodSearch, searchText)
         // Re-arm after backgrounding. A debounce timer that fired while the scene
         // was inactive was swallowed by the middleware's `.active` guard, and the
         // middleware deliberately does not re-trigger on `.setAppState(.active)`
@@ -355,6 +378,26 @@ struct UnifiedFoodEntryView: View {
             searchDebounceTask?.cancel()
             searchDebounceTask = nil
             clearHistoryResults()
+        }
+    }
+
+    private func restoreKept() {
+        guard !didRestore else { return }
+        didRestore = true
+        // An answer for a scanner that a prompt replaced belongs to no plate here.
+        store.dispatch(.setFoodAnalysisResult(result: nil))
+        guard let kept else { return }
+        searchText = kept.foodSearch
+        if let plate = kept.plate {
+            keptPlate = plate
+            if let meal = plate.relogMeal {
+                relogMeal = meal
+            } else {
+                showingAnalysis = true
+            }
+        } else if let meal = kept.manualMeal {
+            keptMeal = meal
+            showingKeptMeal = true
         }
     }
 
@@ -605,17 +648,11 @@ struct UnifiedFoodEntryView: View {
             // toolbar hosted by the parent NavigationStack's bar (post-#72). Hiding
             // it dropped those buttons — a dead-end mid-hypo from the escape row
             // this feature exists to prevent (DMNC-1028).
-            AddMealView(
-                mealDescription: FoodQuickAdd.parse(searchText)?.name ?? lookupText,
-                carbsGrams: FoodQuickAdd.parse(searchText)?.carbs
-            ) { time, description, carbs in
-                let mealEntry = MealEntry(timestamp: time, mealDescription: description, carbsGrams: carbs)
-                store.dispatch(.addMealEntry(mealEntryValues: [mealEntry]))
-                addedHighlighter.flash(mealEntry.id)
-                DirectNotifications.shared.hapticNotification(.success)
-                loggedEntryToast.stage(.meal(mealEntry))
-                dismiss()
-            }
+            manualEntry(
+                timestamp: Date(),
+                description: FoodQuickAdd.parse(searchText)?.name ?? lookupText,
+                carbs: FoodQuickAdd.parse(searchText)?.carbs
+            )
         } label: {
             HStack {
                 Image(systemName: icon)
@@ -629,6 +666,28 @@ struct UnifiedFoodEntryView: View {
         // label so the two rows stay distinguishable; the shared destination is
         // described as a hint, not an overriding label (DMNC-1028 review).
         .accessibilityHint("Log a meal by typing carbs")
+    }
+
+    private var sheetID: String {
+        filterToHypoTreatments ? ActiveSheet.filteredFoodEntry(takenAt: nil).id : ActiveSheet.meal.id
+    }
+
+    /// The text in the field has done its job once something is logged from this
+    /// sheet. It must not bring the sheet back as if the meal were still missing.
+    private func loggedInPlace() {
+        sheets.entryLogged(in: sheetID, sheetStaysOpen: true)
+    }
+
+    private func manualEntry(timestamp: Date, description: String, carbs: Double?) -> some View {
+        AddMealView(timestamp: timestamp, mealDescription: description, carbsGrams: carbs) { time, description, carbs in
+            sheets.entryLogged(in: sheetID)
+            let mealEntry = MealEntry(timestamp: time, mealDescription: description, carbsGrams: carbs)
+            store.dispatch(.addMealEntry(mealEntryValues: [mealEntry]))
+            addedHighlighter.flash(mealEntry.id)
+            DirectNotifications.shared.hapticNotification(.success)
+            loggedEntryToast.stage(.meal(mealEntry))
+            dismiss()
+        }
     }
 
     // MARK: - Input field
@@ -715,6 +774,7 @@ struct UnifiedFoodEntryView: View {
         addedHighlighter.flash(entry.id)
         dismissKeyboard()
         searchText = ""
+        loggedInPlace()
     }
 
     // MARK: - AI estimate
@@ -859,6 +919,7 @@ struct UnifiedFoodEntryView: View {
         exitCountMode()
         store.dispatch(.addMealEntry(mealEntryValues: [mealEntry]))
         store.dispatch(.logFavoriteFood(favoriteFood: favorite))
+        loggedInPlace()
         DirectNotifications.shared.hapticNotification(.success)
         toast.show(mealEntry)
         addedHighlighter.flash(mealEntry.id)
@@ -915,6 +976,7 @@ struct UnifiedFoodEntryView: View {
         if advanceCountMode(sourceKey: key, fromFavorite: false) { return }
         exitCountMode()
         store.dispatch(.addMealEntry(mealEntryValues: [newEntry]))
+        loggedInPlace()
         DirectNotifications.shared.hapticNotification(.success)
         toast.show(newEntry)
         addedHighlighter.flash(newEntry.id)
@@ -999,6 +1061,7 @@ struct UnifiedFoodEntryView: View {
         let base = session.baseEntry
         let scaledEntry = QuantityCommit.scaled(base, count: session.count)
         store.dispatch(.updateMealEntry(mealEntry: scaledEntry))
+        loggedInPlace()
         DirectNotifications.shared.hapticNotification(.success)
         toast.show(scaledEntry, undo: { store.dispatch(.updateMealEntry(mealEntry: base)) })
         // The entry is now a scaled one; a further hold must log fresh.

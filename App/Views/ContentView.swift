@@ -19,7 +19,7 @@ struct ContentView: View {
     /// present through this coordinator so the chart, quick actions, status
     /// bar, and treatment observers can never create sibling presentation
     /// roots (the wrong-sheet collision class).
-    @StateObject private var sheets = SheetCoordinator()
+    @StateObject private var sheets: SheetCoordinator
 
     /// Logging feedback: flashes the just-logged row in whichever list it
     /// lands on (recents, Log tab sections).
@@ -34,6 +34,10 @@ struct ContentView: View {
     /// callback (before the sheet closes), then shown in onDismiss so it
     /// appears after the sheet is fully gone. Covers manual meal, insulin, BG.
     @StateObject private var loggedEntryToast = LoggedEntryToastController()
+
+    init(sheets: @autoclosure @escaping () -> SheetCoordinator = SheetCoordinator()) {
+        _sheets = StateObject(wrappedValue: sheets())
+    }
 
     var body: some View {
         // TabView is the outermost view so the appIsBusy LoadingOverlay can
@@ -135,6 +139,11 @@ struct ContentView: View {
                 // means THAT sheet's own dismissal drains it instead.
                 if sheets.activeSheet == nil {
                     loggedEntryToast.showStagedIfAny()
+                } else if sheets.restoredDraft != nil {
+                    loggedEntryToast.holdStaged()
+                }
+                // A reopened entry must not hold the recheck back; it is kept again.
+                if sheets.activeSheet == nil || sheets.restoredDraft != nil {
                     store.dispatch(.recheckOverdueTreatment)
                 }
             }) { sheet in

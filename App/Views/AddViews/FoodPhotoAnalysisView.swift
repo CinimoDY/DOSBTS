@@ -13,11 +13,14 @@ struct FoodPhotoAnalysisView: View {
 
     @EnvironmentObject var store: DirectStore
     @EnvironmentObject var addedHighlighter: AddedEntryHighlighter
+    @EnvironmentObject var sheets: SheetCoordinator
     @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Relog mode: hydrates staging plate from this past meal, preserves `analysisSessionId`, skips correction tracking.
     var relogMeal: MealEntry?
+    /// The plate as it was before a low prompt replaced the sheet.
+    var kept: PlateDraft?
 
     var body: some View {
         // Pushed onto the caller's NavigationStack in every path (PHOTO / ASK AI /
@@ -49,7 +52,11 @@ struct FoodPhotoAnalysisView: View {
         }
         .scrollContentBackground(.hidden)
         .background(AmberTheme.dosBlack.ignoresSafeArea())
-        .onAppear { hydrateRelogIfNeeded() }
+        .onAppear {
+            restoreKept()
+            hydrateRelogIfNeeded()
+        }
+        .keepsDraft(\.plate, draft)
         .navigationDestination(isPresented: Binding(
             get: { scanTargetID != nil },
             set: { active in if !active { scanTargetID = nil } }
@@ -113,6 +120,7 @@ struct FoodPhotoAnalysisView: View {
             guard scanTargetID == nil, !scanAddRequested else { return }
             // Clear stale state when view is truly popped (back swipe or cancel)
             stopProgressTimer()
+            sheets.keep(\.plate, nil)
             store.dispatch(.setFoodAnalysisResult(result: nil))
             store.dispatch(.setFoodAnalysisLoading(isLoading: false))
             stagedItems = []
@@ -140,6 +148,9 @@ struct FoodPhotoAnalysisView: View {
     @State private var editDescription = ""
     @State private var editTimestamp = Date()
     @State private var didHydrateRelog = false
+    @State private var didRestoreKept = false
+    /// The plate came back after its first fill: an empty one was emptied by the user.
+    @State private var isRestoredFilled = false
     @FocusState private var focusedItemID: UUID?
 
     // Inline item barcode scan — UUID guards onDisappear from clearing during push
@@ -663,7 +674,7 @@ struct FoodPhotoAnalysisView: View {
     }
 
     private func populateStagedItems(from result: NutritionEstimate) {
-        guard stagedItems.isEmpty else { return }
+        guard stagedItems.isEmpty, !isRestoredFilled else { return }
         editDescription = result.description
         // Relog rows come from the user's own past meal; everything else here
         // is an estimate (AI, or a whole-plate barcode scan — the plate can't
@@ -895,9 +906,41 @@ struct FoodPhotoAnalysisView: View {
 
         // Single dispatch — middleware chains to .addMealEntry
         store.dispatch(.saveMealWithCorrections(meal: meal, corrections: corrections))
+        sheets.entryLogged(in: ActiveSheet.meal.id, sheetStaysOpen: true)
         store.dispatch(.setFoodAnalysisResult(result: nil))
         addedHighlighter.flash(meal.id)
         dismiss()
+    }
+
+    private var draft: PlateDraft? {
+        store.state.foodAnalysisResult.map { result in
+            // A clarification still waiting for its answer goes back into the field. Its
+            // send added 3 turns the first time, 2 after that (`sendFollowUp`).
+            let unanswered = isFollowingUp ? followUpHistory.last?.content : nil
+            let history = unanswered == nil ? followUpHistory : Array(followUpHistory.dropLast(followUpHistory.count == 3 ? 3 : 2))
+            return PlateDraft(
+                result: result, relogMeal: relogMeal, items: stagedItems,
+                description: editDescription, timestamp: editTimestamp,
+                portionMultiplier: portionMultiplier, customPortionText: customPortionText,
+                followUpHistory: history, followUpText: unanswered ?? followUpText, followUpRoundsUsed: followUpRoundsUsed
+            )
+        }
+    }
+
+    private func restoreKept() {
+        guard let kept, !didRestoreKept else { return }
+        didRestoreKept = true
+        didHydrateRelog = true
+        isRestoredFilled = !kept.items.isEmpty || !kept.description.isEmpty
+        stagedItems = kept.items
+        editDescription = kept.description
+        editTimestamp = kept.timestamp
+        portionMultiplier = kept.portionMultiplier
+        customPortionText = kept.customPortionText
+        followUpHistory = kept.followUpHistory
+        followUpText = kept.followUpText
+        followUpRoundsUsed = kept.followUpRoundsUsed
+        store.dispatch(.setFoodAnalysisResult(result: kept.result))
     }
 
     private func hydrateRelogIfNeeded() {

@@ -7,27 +7,32 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+
+- {test} If a low alert opens while you're entering insulin, a meal, blood glucose or a note, or changing an entry, what you typed now comes back after the alert. Nothing is logged until you save it. A photo that is still being analysed is not kept, and neither is anything if the app closes. — PR #140
+- Entries marked TEST in What's New are the ones to try out on your phone. — DMNC-1804, PR #140
+
 ## [Build 147] — 2026-12-19
 
 ### Added
 
-- A low now opens the treatment prompt by itself, together with the alarm. If the app is in the background, the prompt is there when you open it, unless the low is over. It comes once per low, never while a treatment countdown is running, and not on top of the hypo food list. — PR #139
-- Meals and insulin logged with Siri now also go to Apple Health, and the insulin to Nightscout, if you have those switched on. — PR #139
+- {test} A low now opens the treatment prompt by itself, together with the alarm. If the app is in the background, the prompt is there when you open it, unless the low is over. It comes once per low, never while a treatment countdown is running, and not on top of the hypo food list. — PR #139
+- {test} Meals and insulin logged with Siri now also go to Apple Health, and the insulin to Nightscout, if you have those switched on. — PR #139
 
 ### Changed
 
-- A very low reading (more than 15 mg/dL below your low threshold) now breaks through a snooze and alarms every 5 minutes. After you snooze, it stays quiet for up to 5 minutes. Your snooze still holds for milder lows. The Bellman alarm does the same. — PR #139
+- {test} A very low reading (more than 15 mg/dL below your low threshold) now breaks through a snooze and alarms every 5 minutes. After you snooze, it stays quiet for up to 5 minutes. Your snooze still holds for milder lows. The Bellman alarm does the same. — PR #139
 
 ### Fixed
 
-- The TREAT NOW, EAT NOW and More... buttons on low notifications now work. They opened the app but did nothing else. Tapping the daily Digest reminder now opens the Digest. — PR #139
+- {test} The TREAT NOW, EAT NOW and More... buttons on low notifications now work. They opened the app but did nothing else. Tapping the daily Digest reminder now opens the Digest. — PR #139
 
 ## [Build 146] — 2026-12-19
 
 ### Fixed
 
-- iOS can now start DOSBTS again by itself for the next sensor reading after it closed the app to free memory or the app crashed. Before, readings and glucose alarms stopped until you opened the app. Closing the app yourself in the app switcher still stops them. — PR #138
-- The loss of signal alarm is now set again with every reading, so it also sounds when the app was closed or the readings stop without a disconnect. With a 15-minute transmitter it waits 35 minutes. A connected sensor that has expired or is warming up doesn't set it off. — PR #138
+- {test} iOS can now start DOSBTS again by itself for the next sensor reading after it closed the app to free memory or the app crashed. Before, readings and glucose alarms stopped until you opened the app. Closing the app yourself in the app switcher still stops them. — PR #138
+- {test} The loss of signal alarm is now set again with every reading, so it also sounds when the app was closed or the readings stop without a disconnect. With a 15-minute transmitter it waits 35 minutes. A connected sensor that has expired or is warming up doesn't set it off. — PR #138
 
 ## [Build 145] — 2026-12-19
 
@@ -40,9 +45,9 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ### Fixed
 
-- The early low warning now works while the phone is locked or you're looking at a past day. It judged the trend from the readings on screen, which stop updating then. — PR #137
+- {test} The early low warning now works while the phone is locked or you're looking at a past day. It judged the trend from the readings on screen, which stop updating then. — PR #137
 - A break in the readings no longer feeds an old trend into the early low warning. — PR #137
-- Cancelling a sensor scan, or a failed last step of Libre 2 pairing, no longer leaves the app on "PAIRING…" until you restart it. — PR #137
+- {test} Cancelling a sensor scan, or a failed last step of Libre 2 pairing, no longer leaves the app on "PAIRING…" until you restart it. — PR #137
 - A new calibration and a snooze use your latest reading, not the last one on the chart of a past day. A calibration no longer uses a reading you deleted. — PR #137
 - STILL LOW shows your latest reading and closes once you're back in range. The treatment countdown updates its insulin on board and no longer sticks at 0:00 when the sensor goes quiet. — PR #137
 - The missed-bolus reminder sees insulin logged with Siri, and insulin logged while you're looking at a past day. — PR #137
@@ -85,28 +90,28 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 ### Added
 
 - **Usual range band** behind the main chart: where your glucose usually sits at that time of day, from your last 30 days. Off by default, in Settings → Glucose & Display. — PR #135
-- **Food day in the Digest.** Every meal with its carbs in 5 g blocks, how far glucose rose within 2 hours, and the day's carbs next to your usual. Sensor gaps show NO READINGS, and meals within 2 hours of each other are marked with *. — PR #135
-- **Week grid in the Digest** of when and how much you eat. Tap a square for its meals. A ? means some carbs weren't logged. — PR #135
-- **Hypo Recap** in the Log: how many lows you treated in the last 30 or 90 days, how long recovery took, how often you treated again, and what you used. — PR #135
-- **Carb bars under the glucose curve.** Every meal is now a bar on the same time axis as your glucose: the taller the bar, the more carbs, with the amount and the meal's name below it. Tap a bar for the meal. Meals logged close together share one label until you zoom in. — DMNC-1783, PR #135
+- {test} **Food day in the Digest.** Every meal with its carbs in 5 g blocks, how far glucose rose within 2 hours, and the day's carbs next to your usual. Sensor gaps show NO READINGS, and meals within 2 hours of each other are marked with *. — PR #135
+- {test} **Week grid in the Digest** of when and how much you eat. Tap a square for its meals. A ? means some carbs weren't logged. — PR #135
+- {test} **Hypo Recap** in the Log: how many lows you treated in the last 30 or 90 days, how long recovery took, how often you treated again, and what you used. — PR #135
+- {test} **Carb bars under the glucose curve.** Every meal is now a bar on the same time axis as your glucose: the taller the bar, the more carbs, with the amount and the meal's name below it. Tap a bar for the meal. Meals logged close together share one label until you zoom in. — DMNC-1783, PR #135
 - Type a food and its carbs, like "popcorn 40", to log it with one tap. — DMNC-1784, PR #135
 
 ### Changed
 
 - The Chart Lab keeps only the NIGHT tab. The meal sweep moved to Food Impact, the patterns became the usual range band, and the carb bars replace the MEALS tab. — PR #135
-- Smaller app: seven alarm sounds take up less space, with the same length and loudness. — PR #135
-- The recheck countdown after a low now starts when you ate, not when you logged it. If that was longer ago than your recheck time, the app rechecks once you close the food list, or reminds you after a minute, and does not mute the low alarm. If you eat again during the countdown, it counts from the food you ate last. — PR #135
+- {test} Smaller app: seven alarm sounds take up less space, with the same length and loudness. — PR #135
+- {test} The recheck countdown after a low now starts when you ate, not when you logged it. If that was longer ago than your recheck time, the app rechecks once you close the food list, or reminds you after a minute, and does not mute the low alarm. If you eat again during the countdown, it counts from the food you ate last. — PR #135
 - The icons above the chart now show insulin and exercise only. Meals moved to the bars. — DMNC-1783, PR #135
 - **Tidier top of the Overview.** Everything lines up on the same two edges: glucose, warnings and sensor status on the left, insulin on board and buttons on the right. The unit sits next to the reading instead of floating above the chart, and the snooze line has clear +30 MIN and END buttons. — PR #135
-- **One food input.** Log Meal has a single field at the top with MIC, SCAN and PHOTO inside it. Below it come favourites, food you've eaten before, adding it yourself, and the paid AI estimate last. The plate's REPLACE uses the same field. — DMNC-1784, PR #135
+- {test} **One food input.** Log Meal has a single field at the top with MIC, SCAN and PHOTO inside it. Below it come favourites, food you've eaten before, adding it yourself, and the paid AI estimate last. The plate's REPLACE uses the same field. — DMNC-1784, PR #135
 
 ### Fixed
 
-- Insulin on board now appears in the widgets and the Live Activity, counts down between readings, and follows every dose you log, edit or give to Siri. It was never filled in before. It stays hidden if it can't be known or you never logged insulin. — PR #135
+- {test} Insulin on board now appears in the widgets and the Live Activity, counts down between readings, and follows every dose you log, edit or give to Siri. It was never filled in before. It stays hidden if it can't be known or you never logged insulin. — PR #135
 - Live Activity and Dynamic Island: a reading older than 5 minutes is dimmed and shows its age, instead of looking current. — PR #135
-- Meals imported from Apple Health are no longer written back to it, so their carbs don't count twice there. Changes you make to an imported meal stay in DOSBTS. Copies already in Apple Health are not removed. — PR #135
+- {test} Meals imported from Apple Health are no longer written back to it, so their carbs don't count twice there. Changes you make to an imported meal stay in DOSBTS. Copies already in Apple Health are not removed. — PR #135
 - Imported meals no longer appear twice after you edit them or restart the app, or when two apps report the same meal. — PR #135
-- Nightscout: correcting an insulin dose now updates it there. Deleting an older dose removes it there too, and undoing the delete puts it back. Without a connection at that moment, the change is not sent later. — PR #135
+- {test} Nightscout: correcting an insulin dose now updates it there. Deleting an older dose removes it there too, and undoing the delete puts it back. Without a connection at that moment, the change is not sent later. — PR #135
 - The shareable log no longer contains your meals, insulin doses or error replies from Nightscout. — PR #135
 - The STILL LOW screen closes once your glucose is back above your low limit. — PR #135
 - The recheck reminder moves forward when you choose a shorter recheck time during a countdown. — PR #135

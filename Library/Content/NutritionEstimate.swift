@@ -8,14 +8,14 @@ import Foundation
 // MARK: - ConversationTurn
 
 /// Lightweight struct for multi-turn Claude API conversation
-struct ConversationTurn {
+struct ConversationTurn: Equatable {
     let role: String // "user" or "assistant"
     let content: String
 }
 
 // MARK: - NutritionEstimate
 
-struct NutritionEstimate: Codable {
+struct NutritionEstimate: Codable, Equatable {
     var description: String
     var items: [NutritionItem]
     var totalCarbsG: Double
@@ -60,7 +60,7 @@ struct NutritionEstimate: Codable {
 
 // MARK: - NutritionItem
 
-struct NutritionItem: Codable, Identifiable {
+struct NutritionItem: Codable, Identifiable, Equatable {
     let id = UUID()
     var name: String
     var carbsG: Double

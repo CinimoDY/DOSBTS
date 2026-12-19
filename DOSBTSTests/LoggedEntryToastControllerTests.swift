@@ -37,6 +37,23 @@ struct LoggedEntryToastControllerTests {
         #expect(controller.active == .meal(meal))
     }
 
+    @Test("a held toast is shown before the next one, so neither UNDO is lost")
+    func heldToastComesFirst() {
+        let controller = LoggedEntryToastController()
+        let meal = LoggedEntry.meal(MealEntry(timestamp: Date(), mealDescription: "Juice", carbsGrams: 15))
+        let dose = LoggedEntry.insulin(InsulinDelivery(id: UUID(), starts: Date(), ends: Date(), units: 4, type: .mealBolus))
+        controller.stage(meal)
+        controller.holdStaged()
+        #expect(controller.active == nil)
+        controller.stage(dose)
+        controller.showStagedIfAny()
+        #expect(controller.active == meal)
+        controller.dismiss()
+        #expect(controller.active == dose)
+        controller.dismiss()
+        #expect(controller.active == nil)
+    }
+
     @Test("showStagedIfAny is a no-op when nothing is staged")
     func showStagedWhenEmpty() {
         let controller = LoggedEntryToastController()

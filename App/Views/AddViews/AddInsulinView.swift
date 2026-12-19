@@ -28,6 +28,24 @@ struct AddInsulinView: View {
 
     var addCallback: (_ deliveries: [InsulinDelivery]) -> Void
 
+    private let isKept: Bool
+
+    init(kept: InsulinDraft? = nil, addCallback: @escaping (_ deliveries: [InsulinDelivery]) -> Void) {
+        self.addCallback = addCallback
+        isKept = kept != nil
+        guard let kept else { return }
+        _starts = State(initialValue: kept.starts)
+        _ends = State(initialValue: kept.ends)
+        _units = State(initialValue: kept.units)
+        _insulinType = State(initialValue: kept.type)
+        _staged = State(initialValue: kept.staged)
+    }
+
+    private var draft: InsulinDraft? {
+        guard units != nil || !staged.isEmpty else { return nil }
+        return InsulinDraft(units: units, type: insulinType, starts: starts, ends: ends, staged: staged)
+    }
+
     private var currentIOB: Double {
         // Stacking warning for correction boluses considers only rapid-acting
         // (meal/snack/correction) IOB — not basal. A user adding a correction
@@ -145,6 +163,7 @@ struct AddInsulinView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .keepsDraft(\.insulin, draft)
     }
 
     // MARK: - Form rows
@@ -189,9 +208,14 @@ struct AddInsulinView: View {
 
     private var timeRow: some View {
         VStack(alignment: .leading, spacing: 8) {
-            formLabel(insulinType == .basal ? "STARTS" : "TIME")
+            formLabel((insulinType == .basal ? "STARTS" : "TIME") + keptTimeSuffix)
             QuickTimeChips(title: "Time", date: $starts)
         }
+    }
+
+    /// The chips count from now, so none of them shows the time of a reopened entry.
+    private var keptTimeSuffix: String {
+        isKept ? " · \(starts.toLocalDateTime())" : ""
     }
 
     private var endsRow: some View {
@@ -322,6 +346,7 @@ struct AddInsulinView_Previews: PreviewProvider {
             .sheet(isPresented: .constant(true)) {
                 AddInsulinView(addCallback: { _ in })
                     .environmentObject(DirectStore(initialState: AppState(), reducer: directReducer, middlewares: []))
+                    .environmentObject(SheetCoordinator())
             }
     }
 }

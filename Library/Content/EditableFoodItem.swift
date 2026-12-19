@@ -19,7 +19,7 @@ enum ItemSource: String, Equatable {
 // MARK: - EditableFoodItem
 
 /// Staging plate item — editable copy of a NutritionItem
-struct EditableFoodItem: Identifiable {
+struct EditableFoodItem: Identifiable, Equatable {
     var id = UUID()
     var name: String
     var carbsG: Double

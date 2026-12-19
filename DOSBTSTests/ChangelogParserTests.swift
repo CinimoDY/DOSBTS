@@ -108,6 +108,16 @@ struct ChangelogParserTests {
         #expect(entry?.text == "Chart y-axis now flush with the edge")
     }
 
+    @Test("{test} marks an entry wherever it stands and never shows (DMNC-1804)", arguments: [
+        "- {test} Siri logging — PR #139", "- Siri logging {test} — PR #139", "- Siri logging — PR #139 {test}",
+    ])
+    func extractsTestMark(line: String) {
+        let entry = firstChangelogEntry(line)
+        #expect(entry?.isToTest == true)
+        #expect(entry?.text == "Siri logging")
+        #expect(firstChangelogEntry("- Siri logging — PR #139")?.isToTest == false)
+    }
+
     // MARK: Exclusions & leniency
 
     @Test("[Unreleased] content is excluded from output")

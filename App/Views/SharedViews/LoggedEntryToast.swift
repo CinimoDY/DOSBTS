@@ -91,16 +91,24 @@ final class LoggedEntryToastController: ObservableObject {
     @Published private(set) var active: LoggedEntry?
 
     private var staged: LoggedEntry?
+    private var queued: [LoggedEntry] = []
     private var workItem: DispatchWorkItem?
 
     func stage(_ entry: LoggedEntry) {
         staged = entry
     }
 
-    func showStagedIfAny() {
-        guard let entry = staged else { return }
+    /// Another entry sheet follows straight away and may stage its own toast:
+    /// keep this one, so its UNDO isn't lost.
+    func holdStaged() {
+        if let staged { queued.append(staged) }
         staged = nil
-        show(entry)
+    }
+
+    func showStagedIfAny() {
+        holdStaged()
+        guard !queued.isEmpty else { return }
+        show(queued.removeFirst())
     }
 
     func show(_ entry: LoggedEntry) {
@@ -115,5 +123,6 @@ final class LoggedEntryToastController: ObservableObject {
         workItem?.cancel()
         workItem = nil
         active = nil
+        showStagedIfAny()
     }
 }

@@ -38,6 +38,8 @@ check "- Shared meal row component (deleting required edit mode) — R3, R4, AE4
 check "- A toast lights up — the app's first positive feedback — DMNC-772, PR #59."  "- A toast lights up — the app's first positive feedback"
 check "- Predictive low alarm — 20-min forward extrapolation of trajectory"          "- Predictive low alarm — 20-min forward extrapolation of trajectory"
 check "- Day/night alarm profiles {tour:settings/alarms} — DMNC-692"                 "- Day/night alarm profiles"
+check "- {test} Siri logging — PR #139"                                              "- TEST: Siri logging"
+check "- Siri logging — PR #139 {test}"                                              "- TEST: Siri logging"
 
 if [ "$fail" = 0 ]; then
   echo "changelog parity: OK"

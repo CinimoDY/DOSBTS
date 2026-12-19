@@ -20,6 +20,14 @@ struct AddJournalNoteView: View {
 
     var addCallback: (_ timestamp: Date, _ text: String, _ tag: JournalNoteTag?) -> Void
 
+    init(kept: NoteDraft? = nil, addCallback: @escaping (_ timestamp: Date, _ text: String, _ tag: JournalNoteTag?) -> Void) {
+        self.addCallback = addCallback
+        guard let kept else { return }
+        _timestamp = State(initialValue: kept.timestamp)
+        _text = State(initialValue: kept.text)
+        _tag = State(initialValue: kept.tag)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -102,6 +110,7 @@ struct AddJournalNoteView: View {
                 }
             }
         }
+        .keepsDraft(\.note, trimmedText.isEmpty && tag == nil ? nil : NoteDraft(timestamp: timestamp, text: text, tag: tag))
     }
 
     // MARK: Private

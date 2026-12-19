@@ -18,6 +18,16 @@ struct RootSheetContent: View {
     let sheet: ActiveSheet
 
     var body: some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let draft = sheets.restoredDraft {
+                    KeptEntryNotice(draft: draft)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch sheet {
         case .insulin:
             // currentIOB is a live computed property inside AddInsulinView
@@ -28,7 +38,9 @@ struct RootSheetContent: View {
             // Batch staging (DMNC-1413): CONFIRM commits every staged entry
             // plus the current form in one dispatch, not one-at-a-time.
             AddInsulinView(
+                kept: sheets.restoredDraft?.insulin,
                 addCallback: { deliveries in
+                    sheets.entryLogged(in: sheet.id)
                     store.dispatch(.addInsulinDelivery(insulinDeliveryValues: deliveries))
                     for delivery in deliveries {
                         addedHighlighter.flash(delivery.id)
@@ -44,11 +56,12 @@ struct RootSheetContent: View {
             .environmentObject(store)
 
         case .meal:
-            UnifiedFoodEntryView()
+            UnifiedFoodEntryView(kept: sheets.restoredDraft)
                 .environmentObject(store)
 
         case .bloodGlucose:
-            AddBloodGlucoseView(glucoseUnit: store.state.glucoseUnit) { time, value in
+            AddBloodGlucoseView(kept: sheets.restoredDraft?.bloodGlucose, glucoseUnit: store.state.glucoseUnit) { time, value in
+                sheets.entryLogged(in: sheet.id)
                 let glucose = BloodGlucose(id: UUID(), timestamp: time, glucoseValue: value)
                 store.dispatch(.addBloodGlucose(glucoseValues: [glucose]))
                 addedHighlighter.flash(glucose.id)
@@ -59,7 +72,8 @@ struct RootSheetContent: View {
         case .journalNote:
             // No loggedEntryToast stage: notes have no undo case (deliberately
             // out of scope for V1 — see docs/plans/2026-08-09-journal-notes-v1-plan.md).
-            AddJournalNoteView { timestamp, text, tag in
+            AddJournalNoteView(kept: sheets.restoredDraft?.note) { timestamp, text, tag in
+                sheets.entryLogged(in: sheet.id)
                 let note = JournalNote(id: UUID(), timestamp: timestamp, text: text, tag: tag)
                 store.dispatch(.addJournalNote(journalNoteValues: [note]))
                 addedHighlighter.flash(note.id)
@@ -178,7 +192,7 @@ struct RootSheetContent: View {
             .presentationDragIndicator(.visible)
 
         case .combinedEntryEdit(let group):
-            CombinedEntryEditView(originalGroup: group)
+            CombinedEntryEditView(originalGroup: group, kept: sheets.restoredDraft?.edit)
                 .environmentObject(store)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
