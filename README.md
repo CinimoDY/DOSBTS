@@ -126,4 +126,4 @@ Inherited from upstream GlucoseDirect. All sounds used under CC0 1.0 Universal o
 
 ## Translation credits
 
-Upstream GlucoseDirect was translated into 18 languages by a large community of volunteers — their work still powers DOSBTS's localization. See the [upstream README's translator list](https://github.com/creepymonster/GlucoseDirectApp/blob/main/README.md) for the full credit roll. Thank you.
+Upstream GlucoseDirect was translated into 18 languages by a large community of volunteers — their work still powers DOSBTS's localization. See the [upstream README's translator list](https://github.com/creepymonster/GlucoseDirect/blob/release/README.md) for the full credit roll. Thank you.
