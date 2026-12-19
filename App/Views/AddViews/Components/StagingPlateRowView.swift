@@ -25,9 +25,9 @@ enum StagingPlateRowLogic {
 
     static func summary(for item: EditableFoodItem) -> String {
         if let amt = item.currentAmountG {
-            return "\(Int(amt))g · \(Int(item.carbsG))g C"
+            return "\(Int(amt.rounded()))g · \(Int(item.carbsG.rounded()))g C"
         }
-        return "\(Int(item.carbsG))g C"
+        return "\(Int(item.carbsG.rounded()))g C"
     }
 }
 

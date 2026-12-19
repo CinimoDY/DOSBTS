@@ -74,7 +74,8 @@ enum LibreUtility {
             }
 
             let id = age - delay - i * 15
-            let timestamp = id > -1 ? pairingTimestamp - Double(i) * 15 * 60 : pairingTimestamp
+            // Unused slots get the scan time, so that the filter below drops them.
+            let timestamp = id > -1 ? startDate + Double(id) * 60 : pairingTimestamp
 
             let glucoseValue = calibration.calibrate(rawValue: Double(rawGlucoseValue), rawTemperature: Double(rawTemperature), rawTemperatureAdjustment: Double(rawTemperatureAdjustment))
             let reading = quality == .OK

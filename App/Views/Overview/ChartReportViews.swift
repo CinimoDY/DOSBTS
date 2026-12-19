@@ -9,6 +9,18 @@
 
 import SwiftUI
 
+// MARK: - NoStatisticsView
+
+struct NoStatisticsView: View {
+    var body: some View {
+        Text("No readings to count in this period. Today's are added tomorrow.")
+            .font(DOSTypography.bodySmall)
+            .foregroundStyle(AmberTheme.amber)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+    }
+}
+
 // MARK: - TimeInRangeReportView
 
 struct TimeInRangeReportView: View {
@@ -16,7 +28,7 @@ struct TimeInRangeReportView: View {
 
     var body: some View {
         VStack(spacing: DOSSpacing.lg) {
-            if let stats = store.state.glucoseStatistics {
+            if let stats = store.state.glucoseStatistics, stats.hasReadings {
                 HeroStatView(
                     value: "\(Int(stats.tir))%",
                     label: "TIME IN RANGE",
@@ -38,9 +50,7 @@ struct TimeInRangeReportView: View {
                         .foregroundStyle(AmberTheme.amber)
                 }
             } else {
-                Text("No statistics available")
-                    .font(DOSTypography.bodySmall)
-                    .foregroundStyle(AmberTheme.amber)
+                NoStatisticsView()
             }
         }
         .padding(.vertical, DOSSpacing.md)
@@ -54,7 +64,7 @@ struct StatisticsReportView: View {
 
     var body: some View {
         VStack(spacing: DOSSpacing.md) {
-            if let stats = store.state.glucoseStatistics {
+            if let stats = store.state.glucoseStatistics, stats.hasReadings {
                 HeroStatView(
                     value: Int(stats.avg.rounded()).asGlucose(glucoseUnit: store.state.glucoseUnit),
                     unit: store.state.glucoseUnit.localizedDescription,
@@ -97,9 +107,7 @@ struct StatisticsReportView: View {
                 .foregroundStyle(AmberTheme.amber)
                 .padding(.horizontal, DOSSpacing.md)
             } else {
-                Text("No statistics available")
-                    .font(DOSTypography.bodySmall)
-                    .foregroundStyle(AmberTheme.amber)
+                NoStatisticsView()
             }
         }
         .padding(.vertical, DOSSpacing.md)

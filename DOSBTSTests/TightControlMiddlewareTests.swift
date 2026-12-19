@@ -131,6 +131,24 @@ struct TightControlMiddlewareTests {
         #expect(presentedCelebration(emitted[0]) == nil)
     }
 
+    @Test("a streak that runs while the phone is locked counts, though the screen's readings are old")
+    func overnightStreakCounts() {
+        var state: DirectState = makeState()
+        state.appState = .background
+        let night = run(spanMinutes: 130, endingAt: Date())
+        for reading in night.dropLast() {
+            directReducer(state: &state, action: .addSensorGlucose(glucoseValues: [reading]))
+        }
+        #expect(state.sensorGlucoseValues.isEmpty)
+        guard let state = state as? AppState, let last = night.last else {
+            Issue.record("no state")
+            return
+        }
+        let emitted = collect(.addSensorGlucose(glucoseValues: [last]), state)
+        #expect(emitted.count == 1)
+        #expect(emitted.first.flatMap(celebratedDeferred) == true)
+    }
+
     // MARK: Launch replay same-session (KTD7)
 
     @Test("setSensorGlucoseValues with a new streak while active presents this session")

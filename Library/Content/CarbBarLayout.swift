@@ -42,7 +42,7 @@ struct CarbBarLayout: Equatable {
         var carbsLabel: String {
             let known = markers.markers.filter { !$0.isUnquantified }
             guard !known.isEmpty else { return "?g" }
-            let total = "\(Int(known.reduce(0) { $0 + $1.rawValue }))g"
+            let total = "\(Int(known.reduce(0) { $0 + $1.rawValue }.rounded()))g"
             return unknownCount > 0 ? "\(total)+?" : total
         }
 

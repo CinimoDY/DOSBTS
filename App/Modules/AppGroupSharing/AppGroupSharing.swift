@@ -89,7 +89,7 @@ private func appGroupSharingMiddleware(service: LazyService<AppGroupSharingServi
 
             // Widget expanded data: TIR, last meal, sparkline
             // Capture values from state on main thread, write on background
-            let tir = state.glucoseStatistics?.tir
+            let tir = state.glucoseStatistics.flatMap { $0.hasReadings ? $0.tir : nil }
             let todayMeal = state.mealEntryValues
                 .filter { Calendar.current.isDateInToday($0.timestamp) }
                 .max(by: { $0.timestamp < $1.timestamp })

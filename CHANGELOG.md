@@ -7,6 +7,24 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+
+- The split IOB setting now says what it splits: bolus vs basal.
+
+### Fixed
+
+- {test} Ratio Lab no longer counts the last part of a meal logged in several entries as a meal of its own. That could suggest far too much insulin per gram. Other food or a correction up to 2 hours before a meal now rules it out, and a correction only counts once its 4 hours are over. If you saved a reference ratio there, check it again. Food Impact and Meal Sweep use the same rule; averages already stored in Food Impact stay as they were.
+- {test} Vibrations and system sounds are no longer held back while you dictate, so an alarm can still vibrate.
+- Cancelling a barcode scan for one item no longer changes your plate later.
+- {test} Scanning a barcode without camera access now explains why there is no picture and opens the iPhone's Settings. It was just black.
+- The Clinic Report prints the unit next to glucose values, counts the same whole days everywhere, and no longer shows 0% in range when there are no readings.
+- Time in range no longer shows 100% when there are no readings to count.
+- {test} Older readings filled in by a sensor scan or Bubble are now placed at the time they were measured. They were 3 to 17 minutes too late.
+- {test} Tight control streaks that happen while the phone is locked are now counted.
+- Bubble reads the new sensor correctly after you change to another sensor type.
+- The Tidepool and Glooko exports run to midnight in your time zone, and their times no longer depend on the iPhone's 12-hour setting.
+- Carbs are rounded instead of cut off: 24.8 g shows as 25g.
+
 ## [Build 148] — 2026-12-19
 
 ### Added

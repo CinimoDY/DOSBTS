@@ -987,7 +987,7 @@ struct ChartView: View {
         for meal in store.state.mealEntryValues {
             let label: String
             if let carbs = meal.carbsGrams {
-                label = "\(Int(carbs))g"
+                label = "\(Int(carbs.rounded()))g"
             } else {
                 label = String(meal.mealDescription.prefix(6))
             }

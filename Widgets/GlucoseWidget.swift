@@ -412,7 +412,7 @@ struct GlucoseView: View {
                             Text(meal)
                                 .lineLimit(1)
                             if let carbs = entry.lastMealCarbs {
-                                Text("\(Int(carbs))g")
+                                Text("\(Int(carbs.rounded()))g")
                                     .foregroundStyle(AmberTheme.amber)
                             }
                         }
@@ -477,7 +477,7 @@ struct GlucoseView: View {
                             .foregroundStyle(AmberTheme.cgaCyan)
                     }
                     if let carbs = entry.lastMealCarbs {
-                        Text("\(Int(carbs))g")
+                        Text("\(Int(carbs.rounded()))g")
                             .foregroundStyle(AmberTheme.amber)
                     }
                 }

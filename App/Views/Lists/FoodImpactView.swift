@@ -31,7 +31,7 @@ struct FoodImpactView: View {
             if scoredFoods.isEmpty {
                 DOSEmptyState(
                     title: "NO SCORED FOODS YET",
-                    detail: "Scores accumulate automatically from clean meals — no correction bolus, exercise, or stacked meal in the 2 h post-meal window."
+                    detail: "Scores accumulate automatically from clean meals — no other food or correction bolus within 2 h before or after, and no exercise in the 2 h after."
                 )
                 .listRowSeparator(.hidden)
             } else {

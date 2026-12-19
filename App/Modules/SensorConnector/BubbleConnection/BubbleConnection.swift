@@ -112,7 +112,8 @@ class BubbleConnection: SensorBluetoothConnection, IsTransmitter {
                     return
                 }
 
-                let type = sensor?.type ?? SensorType(patchInfo)
+                // Not `sensor?.type`: that is the sensor from when the connection was made.
+                let type = SensorType(patchInfo)
                 guard type == .libre1 || type == .libre2EU || type == .libreUS14day else {
                     resetBuffer()
                     return

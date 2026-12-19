@@ -156,32 +156,23 @@ private extension DataStore {
                     let deltaMgDL = peakGlucose - referenceGlucose
                     let timeToPeakMinutes = Int(peakReading.timestamp.timeIntervalSince(meal.timestamp) / 60)
 
-                    // Confounder detection
-                    var isClean = true
-
-                    // Check for correction boluses in window
-                    // InsulinType is Codable (not RawRepresentable), so fetch all insulin in window and filter in Swift
-                    let insulinInWindow = try InsulinDelivery
-                        .filter(Column(InsulinDelivery.Columns.starts.name) >= meal.timestamp)
-                        .filter(Column(InsulinDelivery.Columns.starts.name) <= windowEnd)
-                        .fetchAll(db)
-                    let hasCorrectionBolus = insulinInWindow.contains { $0.type == .correctionBolus }
-                    if hasCorrectionBolus { isClean = false }
-
-                    // Check for exercise overlapping window
-                    let exerciseOverlap = try ExerciseEntry
-                        .filter(Column(ExerciseEntry.Columns.startTime.name) <= windowEnd)
-                        .filter(Column(ExerciseEntry.Columns.endTime.name) >= meal.timestamp)
-                        .fetchCount(db)
-                    if exerciseOverlap > 0 { isClean = false }
-
-                    // Check for stacked meals (another meal within 2hr window)
-                    let stackedMeals = try MealEntry
-                        .filter(Column(MealEntry.Columns.id.name) != meal.id.uuidString.uppercased())
-                        .filter(Column(MealEntry.Columns.timestamp.name) >= meal.timestamp)
-                        .filter(Column(MealEntry.Columns.timestamp.name) <= windowEnd)
-                        .fetchCount(db)
-                    if stackedMeals > 0 { isClean = false }
+                    // Filtered by type in Swift: InsulinType is Codable, not SQL-filterable.
+                    let confounderStart = meal.timestamp.addingTimeInterval(-MealConfounders.window)
+                    let isClean = try detectMealConfounders(
+                        meal: meal,
+                        insulinDeliveryValues: InsulinDelivery
+                            .filter(Column(InsulinDelivery.Columns.starts.name) >= confounderStart)
+                            .filter(Column(InsulinDelivery.Columns.starts.name) <= windowEnd)
+                            .fetchAll(db),
+                        exerciseEntryValues: ExerciseEntry
+                            .filter(Column(ExerciseEntry.Columns.startTime.name) <= windowEnd)
+                            .filter(Column(ExerciseEntry.Columns.endTime.name) >= meal.timestamp)
+                            .fetchAll(db),
+                        mealEntryValues: MealEntry
+                            .filter(Column(MealEntry.Columns.timestamp.name) >= confounderStart)
+                            .filter(Column(MealEntry.Columns.timestamp.name) <= windowEnd)
+                            .fetchAll(db)
+                    ).isClean
 
                     let impact = MealImpact(
                         mealEntryId: meal.id,

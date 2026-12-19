@@ -551,7 +551,7 @@ struct SweepParityTests {
         #expect(sweep?.exclusion == .insufficientData)
     }
 
-    @Test("the sweep's clean verdict matches detectMealConfounders at every confounder edge")
+    @Test("other food and corrections count for 2 hours both ways, exercise only once the meal has begun")
     func confounderParity() {
         let time = Self.time
         let rows = readings(anchor: time, from: -30, to: 240, baseValue: 100) { max(0, $0) }
@@ -572,21 +572,25 @@ struct SweepParityTests {
             )
         }
 
-        let matrix: [(String, [InsulinDelivery], [ExerciseEntry], [MealEntry])] = [
-            ("nothing", [], [], []),
-            ("correction exactly on t", [bolus(0)], [], []),
-            ("correction exactly on t+120", [bolus(120)], [], []),
-            ("correction one minute past the window", [bolus(121)], [], []),
-            ("correction one minute before the meal", [bolus(-1)], [], []),
-            ("exercise ending exactly on t", [], [run(-30, 0)], []),
-            ("exercise starting exactly on t+120", [], [run(120, 150)], []),
-            ("exercise ending one minute before the meal", [], [run(-30, -1)], []),
-            ("stacked meal exactly on t", [], [], [makeMeal(at: time, carbs: 20, name: "Snack")]),
-            ("stacked meal exactly on t+120", [], [], [makeMeal(at: time.addingTimeInterval(minutes(120)), carbs: 20, name: "Snack")]),
-            ("stacked meal one minute past the window", [], [], [makeMeal(at: time.addingTimeInterval(minutes(121)), carbs: 20, name: "Snack")])
+        let matrix: [(String, Bool, [InsulinDelivery], [ExerciseEntry], [MealEntry])] = [
+            ("nothing", true, [], [], []),
+            ("correction exactly on t", false, [bolus(0)], [], []),
+            ("correction exactly on t+120", false, [bolus(120)], [], []),
+            ("correction one minute past the window", true, [bolus(121)], [], []),
+            ("correction one minute before the meal", false, [bolus(-1)], [], []),
+            ("exercise ending exactly on t", false, [], [run(-30, 0)], []),
+            ("exercise starting exactly on t+120", false, [], [run(120, 150)], []),
+            ("exercise ending one minute before the meal", true, [], [run(-30, -1)], []),
+            ("stacked meal exactly on t", false, [], [], [makeMeal(at: time, carbs: 20, name: "Snack")]),
+            ("stacked meal exactly on t+120", false, [], [], [makeMeal(at: time.addingTimeInterval(minutes(120)), carbs: 20, name: "Snack")]),
+            ("correction exactly on t-120", false, [bolus(-120)], [], []),
+            ("correction one minute before that", true, [bolus(-121)], [], []),
+            ("another meal entry 5 minutes earlier", false, [], [], [makeMeal(at: time.addingTimeInterval(minutes(-5)), carbs: 20, name: "Starter")]),
+            ("a meal one minute before the window", true, [], [], [makeMeal(at: time.addingTimeInterval(minutes(-121)), carbs: 20, name: "Breakfast")]),
+            ("stacked meal one minute past the window", true, [], [], [makeMeal(at: time.addingTimeInterval(minutes(121)), carbs: 20, name: "Snack")])
         ]
 
-        for (name, deliveries, exercise, others) in matrix {
+        for (name, isClean, deliveries, exercise, others) in matrix {
             let meal = Self.meal()
             let shipping = detectMealConfounders(
                 meal: meal,
@@ -599,7 +603,8 @@ struct SweepParityTests {
                 now: fixedNow, calendar: testCalendar
             ).first(where: { $0.id == meal.id })
 
-            #expect(sweep?.isClean == shipping.isClean, "confounder mismatch: \(name)")
+            #expect(shipping.isClean == isClean, "popup: \(name)")
+            #expect(sweep?.isClean == isClean, "sweep: \(name)")
         }
     }
 }

@@ -32,9 +32,9 @@ func tightControlStreakMiddleware() -> Middleware<DirectState, DirectAction> {
 
         switch action {
         case .addSensorGlucose(glucoseValues: let glucoseValues):
-            // KTD6: the reducer set only `latestSensorGlucose`, NOT `sensorGlucoseValues`,
-            // so evaluate against the loaded window PLUS this batch (deduped by timestamp).
-            let window = mergeByTimestamp(state.sensorGlucoseValues, glucoseValues)
+            // `sensorGlucoseValues` is not reloaded in the background, so a streak that
+            // runs overnight is only in `recentSensorGlucose` (6 h, kept by the reducer).
+            let window = mergeByTimestamp(state.recentSensorGlucose, glucoseValues)
             return evaluateLiveStreak(window: window, state: state)
 
         case .setSensorGlucoseValues(glucoseValues: let glucoseValues):

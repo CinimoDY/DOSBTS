@@ -258,3 +258,25 @@ struct SensorConnectionRestoreTests {
         #expect(connection?.manager != nil)
     }
 }
+
+// MARK: - Sensor scan
+
+@Suite("Scanned sensor history")
+struct SensorScanHistoryTests {
+    @Test("history is placed at the minute the sensor measured it", arguments: [100, 1000, 1002, 1007, 20159])
+    func historyTimes(age: Int) {
+        var fram = Data(count: 344)
+        fram[316] = UInt8(age & 0xff)
+        fram[317] = UInt8(age >> 8)
+        let scan = Date(timeIntervalSince1970: 1_800_000_000)
+        let start = scan.addingTimeInterval(-Double(age) * 60)
+        let readings = LibreUtility.parseFRAM(calibration: FactoryCalibration(i1: 1, i2: 1, i3: 1, i4: 1, i5: 1, i6: 1), pairingTimestamp: scan, fram: fram)
+
+        // The sensor stores one value every 15 minutes of its life, the newest 3 to 17 minutes ago.
+        let minutes = readings.history.map { Int($0.timestamp.timeIntervalSince(start) / 60) }
+        #expect(!minutes.isEmpty)
+        #expect(minutes.allSatisfy { $0 % 15 == 0 && $0 >= 0 && $0 < age - 15 })
+        #expect(zip(minutes, minutes.dropFirst()).allSatisfy { $1 - $0 == 15 })
+        #expect(readings.trend.last?.timestamp == scan)
+    }
+}

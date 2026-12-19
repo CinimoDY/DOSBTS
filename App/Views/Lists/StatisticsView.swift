@@ -95,75 +95,79 @@ struct StatisticsView: View {
                 VStack(alignment: .leading, spacing: DOSSpacing.md) {
                     periodPicker(stats: glucoseStatistics)
 
-                    // Hero AVG glucose, mirrors the Overview chart's Statistics tab.
-                    if let avg = glucoseStatistics.avg.toInteger() {
-                        HeroStatView(
-                            value: avg.asGlucose(glucoseUnit: store.state.glucoseUnit),
-                            unit: store.state.glucoseUnit.localizedDescription,
-                            label: "AVERAGE"
-                        )
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, DOSSpacing.xs)
-                    }
-
-                    // 2x2 stat grid: GMI · TIR / SD · CV.
-                    VStack(spacing: DOSSpacing.sm) {
-                        HStack(spacing: DOSSpacing.sm) {
-                            StatCard(
-                                label: "GMI",
-                                value: glucoseStatistics.gmi.asPercent(0.1),
-                                help: "≈ A1C"
+                    if glucoseStatistics.hasReadings {
+                        // Hero AVG glucose, mirrors the Overview chart's Statistics tab.
+                        if let avg = glucoseStatistics.avg.toInteger() {
+                            HeroStatView(
+                                value: avg.asGlucose(glucoseUnit: store.state.glucoseUnit),
+                                unit: store.state.glucoseUnit.localizedDescription,
+                                label: "AVERAGE"
                             )
-                            StatCard(
-                                label: "TIR",
-                                value: glucoseStatistics.tir.asPercent(),
-                                valueColor: tirColor(glucoseStatistics.tir),
-                                help: tirHelp(glucoseStatistics.tir)
-                            )
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, DOSSpacing.xs)
                         }
-                        HStack(spacing: DOSSpacing.sm) {
-                            if let stdev = glucoseStatistics.stdev.toInteger() {
+
+                        // 2x2 stat grid: GMI · TIR / SD · CV.
+                        VStack(spacing: DOSSpacing.sm) {
+                            HStack(spacing: DOSSpacing.sm) {
                                 StatCard(
-                                    label: "SD",
-                                    value: stdev.asGlucose(glucoseUnit: store.state.glucoseUnit),
-                                    help: store.state.glucoseUnit.localizedDescription
+                                    label: "GMI",
+                                    value: glucoseStatistics.gmi.asPercent(0.1),
+                                    help: "≈ A1C"
                                 )
-                            } else {
-                                StatCard(label: "SD", value: "—")
+                                StatCard(
+                                    label: "TIR",
+                                    value: glucoseStatistics.tir.asPercent(),
+                                    valueColor: tirColor(glucoseStatistics.tir),
+                                    help: tirHelp(glucoseStatistics.tir)
+                                )
                             }
-                            StatCard(
-                                label: "CV",
-                                value: glucoseStatistics.cv.asPercent(),
-                                valueColor: glucoseStatistics.cv <= 33 ? AmberTheme.cgaGreen : AmberTheme.amber,
-                                help: glucoseStatistics.cv <= 33 ? "Stable" : "Variable"
+                            HStack(spacing: DOSSpacing.sm) {
+                                if let stdev = glucoseStatistics.stdev.toInteger() {
+                                    StatCard(
+                                        label: "SD",
+                                        value: stdev.asGlucose(glucoseUnit: store.state.glucoseUnit),
+                                        help: store.state.glucoseUnit.localizedDescription
+                                    )
+                                } else {
+                                    StatCard(label: "SD", value: "—")
+                                }
+                                StatCard(
+                                    label: "CV",
+                                    value: glucoseStatistics.cv.asPercent(),
+                                    valueColor: glucoseStatistics.cv <= 33 ? AmberTheme.cgaGreen : AmberTheme.amber,
+                                    help: glucoseStatistics.cv <= 33 ? "Stable" : "Variable"
+                                )
+                            }
+                        }
+
+                        // Distribution row: stacked TBR/TIR/TAR bar + numeric breakdown.
+                        VStack(spacing: DOSSpacing.sm) {
+                            StackedTIRBar(
+                                tbr: glucoseStatistics.tbr,
+                                tir: glucoseStatistics.tir,
+                                tar: glucoseStatistics.tar
+                            )
+                            TIRBreakdownRow(
+                                tbr: glucoseStatistics.tbr,
+                                tir: glucoseStatistics.tir,
+                                tar: glucoseStatistics.tar
                             )
                         }
-                    }
 
-                    // Distribution row: stacked TBR/TIR/TAR bar + numeric breakdown.
-                    VStack(spacing: DOSSpacing.sm) {
-                        StackedTIRBar(
-                            tbr: glucoseStatistics.tbr,
-                            tir: glucoseStatistics.tir,
-                            tar: glucoseStatistics.tar
-                        )
-                        TIRBreakdownRow(
-                            tbr: glucoseStatistics.tbr,
-                            tir: glucoseStatistics.tir,
-                            tar: glucoseStatistics.tar
-                        )
+                        // Target range + period footer.
+                        VStack(spacing: 4) {
+                            Text("TARGET \(store.state.alarmLow.asGlucose(glucoseUnit: store.state.glucoseUnit))–\(store.state.alarmHigh.asGlucose(glucoseUnit: store.state.glucoseUnit)) \(store.state.glucoseUnit.localizedDescription.uppercased())")
+                                .font(DOSTypography.mono(size: 10))
+                                .foregroundStyle(AmberTheme.amberSoft)
+                            Text("\(glucoseStatistics.readings) readings · \(glucoseStatistics.days) of \(glucoseStatistics.maxDays) days")
+                                .font(DOSTypography.caption)
+                                .foregroundStyle(AmberTheme.amber)
+                        }
+                        .frame(maxWidth: .infinity)
+                    } else {
+                        NoStatisticsView()
                     }
-
-                    // Target range + period footer.
-                    VStack(spacing: 4) {
-                        Text("TARGET \(store.state.alarmLow.asGlucose(glucoseUnit: store.state.glucoseUnit))–\(store.state.alarmHigh.asGlucose(glucoseUnit: store.state.glucoseUnit)) \(store.state.glucoseUnit.localizedDescription.uppercased())")
-                            .font(DOSTypography.mono(size: 10))
-                            .foregroundStyle(AmberTheme.amberSoft)
-                        Text("\(glucoseStatistics.readings) readings · \(glucoseStatistics.days) of \(glucoseStatistics.maxDays) days")
-                            .font(DOSTypography.caption)
-                            .foregroundStyle(AmberTheme.amber)
-                    }
-                    .frame(maxWidth: .infinity)
 
                     if store.state.showAnnotations {
                         annotationLegend(stats: glucoseStatistics)
@@ -181,7 +185,9 @@ struct StatisticsView: View {
                     .foregroundStyle(AmberTheme.amberSoft)
             }
 
-            UsageSection(stats: glucoseStatistics)
+            if glucoseStatistics.hasReadings {
+                UsageSection(stats: glucoseStatistics)
+            }
         }
     }
 

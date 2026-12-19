@@ -19,6 +19,7 @@ struct ItemBarcodeScannerView: View {
     @State private var hasScanned = false
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var lookup: Task<Void, Never>?
 
     var body: some View {
         ZStack {
@@ -44,10 +45,7 @@ struct ItemBarcodeScannerView: View {
                     #if targetEnvironment(simulator)
                     simulatorFallback
                     #else
-                    ScannerVC_Wrapper(onScan: handleScan)
-                        .edgesIgnoringSafeArea(.all)
-
-                    viewfinderOverlay
+                    BarcodeCameraView(caption: overlayTitle, onScan: handleScan)
                     #endif
                 }
             }
@@ -61,28 +59,15 @@ struct ItemBarcodeScannerView: View {
         .interactiveDismissDisabled()
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .foregroundStyle(AmberTheme.amber)
+                Button("Cancel", role: .cancel) {
+                    lookup?.cancel()
+                    dismiss()
+                }
+                .foregroundStyle(AmberTheme.amber)
             }
         }
+        .onDisappear { lookup?.cancel() }
     }
-
-    #if !targetEnvironment(simulator)
-    private var viewfinderOverlay: some View {
-        VStack {
-            Spacer()
-            Rectangle()
-                .stroke(AmberTheme.amber, lineWidth: 2)
-                .frame(width: 280, height: 120)
-            Text(LocalizedStringKey(overlayTitle))
-                .font(DOSTypography.caption)
-                .foregroundStyle(AmberTheme.amber)
-                .padding(.top, DOSSpacing.sm)
-            Spacer()
-            Spacer()
-        }
-    }
-    #endif
 
     private func handleScan(_ code: String) {
         guard !hasScanned else { return }
@@ -90,18 +75,21 @@ struct ItemBarcodeScannerView: View {
         isLoading = true
 
         // Call OFF directly — no Redux dispatch
-        Task {
+        lookup = Task {
             do {
                 let estimate = try await lookupBarcodeInOpenFoodFacts(code)
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
                     onResult(estimate)
                 }
                 // Allow SwiftUI to process the state update before popping
                 try? await Task.sleep(nanoseconds: 50_000_000) // ~3 frames
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
                     dismiss()
                 }
             } catch {
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
                     isLoading = false
                     errorMessage = "Product not found. Try again or cancel."

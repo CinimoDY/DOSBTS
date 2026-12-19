@@ -179,3 +179,30 @@ struct SensorGlucoseArrayStdevTests {
         #expect(abs(values.stdev - 15.811) < 0.01)
     }
 }
+
+// MARK: - Periods
+
+@Suite("Statistics and export periods")
+struct StatisticsPeriodTests {
+    @Test("no readings is not 100 % in range")
+    func noReadings() {
+        func stats(readings: Int) -> GlucoseStatistics {
+            GlucoseStatistics(readings: readings, fromTimestamp: Date(), toTimestamp: Date(), gmi: 0, avg: 0, tbr: 0, tar: 0, variance: 0, days: 0, maxDays: 0)
+        }
+        #expect(!stats(readings: 0).hasReadings)
+        #expect(stats(readings: 1).hasReadings)
+    }
+
+    @Test("the export covers whole local days, from last month's start to yesterday's end")
+    func exportPeriod() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour)))
+        }
+        let period = exportedHistoryPeriod(now: try date(2027, 1, 19, 13), calendar: calendar)
+        #expect(period.start == (try date(2026, 12, 1)))
+        #expect(period.end == (try date(2027, 1, 19)))
+        #expect(exportedHistoryPeriod(now: try date(2027, 3, 1, 1), calendar: calendar).start == (try date(2027, 2, 1)))
+    }
+}

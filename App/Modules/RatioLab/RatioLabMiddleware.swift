@@ -103,9 +103,17 @@ extension DataStore {
                     // would mislabel a meal logged today as `.noBolus`.
                     // Type-filter is deferred to Swift because InsulinType is Codable (not SQL-native).
                     let mealImpactCutoff = now.addingTimeInterval(-30 * 24 * 3600)
+                    // The context reaches further back than the meals it is checked against.
+                    let contextCutoff = mealImpactCutoff.addingTimeInterval(-MealConfounders.window)
                     let allDeliveries = try InsulinDelivery
-                        .filter(Column(InsulinDelivery.Columns.starts.name) >= mealImpactCutoff)
+                        .filter(Column(InsulinDelivery.Columns.starts.name) >= contextCutoff)
                         .order(Column(InsulinDelivery.Columns.starts.name))
+                        .fetchAll(db)
+                    let exercises = try ExerciseEntry
+                        .filter(Column(ExerciseEntry.Columns.endTime.name) >= contextCutoff)
+                        .fetchAll(db)
+                    let windowMeals = try MealEntry
+                        .filter(Column(MealEntry.Columns.timestamp.name) >= contextCutoff)
                         .fetchAll(db)
 
                     let tddDays = RatioEstimator.tddDays(from: allDeliveries, asOf: now, calendar: calendar)
@@ -116,23 +124,13 @@ extension DataStore {
                     // Most-recent corrections only; `allDeliveries` is time-ascending so
                     // `suffix` keeps the newest N.
                     let correctionCandidates = allDeliveries
-                        .filter { $0.type == .correctionBolus }
+                        .filter { RatioEstimator.isFinishedCorrection($0, now: now) }
                         .suffix(RatioEstimator.maxCorrectionCandidates)
 
                     let correctionImpacts: [InsulinImpact]
                     if correctionCandidates.isEmpty {
                         correctionImpacts = []
                     } else {
-                        // Context fetched ONCE over the SAME 30-day window as the deliveries —
-                        // a narrower fetch silently returns zero matches downstream (see
-                        // docs/solutions/logic-errors/grdb-mismatched-fetch-windows-silent-zero-result-20260704.md).
-                        let exercises = try ExerciseEntry
-                            .filter(Column(ExerciseEntry.Columns.startTime.name) >= mealImpactCutoff)
-                            .fetchAll(db)
-                        let windowMeals = try MealEntry
-                            .filter(Column(MealEntry.Columns.timestamp.name) >= mealImpactCutoff)
-                            .fetchAll(db)
-
                         let toleranceSeconds = TimeInterval(RatioEstimator.correctionBaselineToleranceMinutes * 60)
                         let effectSeconds = TimeInterval(RatioEstimator.correctionEffectWindowMinutes * 60)
                         let nadirStartSeconds = TimeInterval(RatioEstimator.correctionNadirStartMinutes * 60)
@@ -201,33 +199,28 @@ extension DataStore {
                         }
                     }
 
-                    // 2a. Clean MealImpacts — 30-day backfill bound (matches MealImpactStore).
-                    let cleanImpacts = try MealImpact
-                        .filter(Column(MealImpact.Columns.isClean.name) == true)
-                        .filter(Column(MealImpact.Columns.timestamp.name) >= mealImpactCutoff)
-                        .fetchAll(db)
-
-                    // 2b. Confounded MealImpacts — same window, capped so they don't crowd
-                    //     out clean teaching rows. Most-recent N only.
-                    let confoundedImpacts = try MealImpact
-                        .filter(Column(MealImpact.Columns.isClean.name) == false)
+                    // 2. Scored meals, newest first. Cleanness is worked out again from what is
+                    //    logged now: the stored flag misses food entered later, and rows from
+                    //    before Build 149 never looked at what came before the meal.
+                    let mealById = Dictionary(windowMeals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                    let impacts = try MealImpact
                         .filter(Column(MealImpact.Columns.timestamp.name) >= mealImpactCutoff)
                         .order(Column(MealImpact.Columns.timestamp.name).desc)
-                        .limit(RatioEstimator.maxConfoundedEvidenceRows)
                         .fetchAll(db)
+                        .compactMap { impact -> MealImpact? in
+                            guard let meal = mealById[impact.mealEntryId] else { return nil }
+                            return impact.with(isClean: impact.isClean && detectMealConfounders(
+                                meal: meal,
+                                insulinDeliveryValues: allDeliveries,
+                                exerciseEntryValues: exercises,
+                                mealEntryValues: windowMeals
+                            ).isClean)
+                        }
 
-                    let allImpacts = cleanImpacts + confoundedImpacts
-                    guard !allImpacts.isEmpty else {
-                        promise(.success(RatioEvidence(tddDays: tddDays, mealObservations: [], correctionImpacts: correctionImpacts)))
-                        return
-                    }
-
-                    // 3. Join all impacts to MealEntry in Swift by mealEntryId.
-                    let idStrings = allImpacts.map { $0.mealEntryId.uuidString.uppercased() }
-                    let mealEntries = try MealEntry
-                        .filter(idStrings.contains(Column(MealEntry.Columns.id.name)))
-                        .fetchAll(db)
-                    let mealById = Dictionary(uniqueKeysWithValues: mealEntries.map { ($0.id, $0) })
+                    // 3. All clean ones, but only the newest few confounded ones, so they
+                    //    don't crowd out the clean teaching rows.
+                    let allImpacts = impacts.filter(\.isClean)
+                        + impacts.filter { !$0.isClean }.prefix(RatioEstimator.maxConfoundedEvidenceRows)
 
                     // 4. Per candidate: SensorGlucose window (clean only) + bolus pairing.
                     //    Confounded impacts skip the glucose reads — the estimator rejects them

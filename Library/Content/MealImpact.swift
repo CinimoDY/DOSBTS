@@ -43,6 +43,10 @@ struct MealImpact: CustomStringConvertible, Codable, Identifiable {
     let isClean: Bool
     let timestamp: Date
 
+    func with(isClean: Bool) -> MealImpact {
+        MealImpact(id: id, mealEntryId: mealEntryId, baselineGlucose: baselineGlucose, peakGlucose: peakGlucose, deltaMgDL: deltaMgDL, timeToPeakMinutes: timeToPeakMinutes, isClean: isClean, timestamp: timestamp)
+    }
+
     var description: String {
         "{ id: \(id), mealEntryId: \(mealEntryId), delta: \(deltaMgDL) mg/dL, peak: \(peakGlucose), timeToPeak: \(timeToPeakMinutes) min, isClean: \(isClean) }"
     }

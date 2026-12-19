@@ -25,7 +25,7 @@ func clinicReportMiddleware() -> Middleware<DirectState, DirectAction> {
             let appBuild = DirectConfig.appBuild
 
             return Publishers.Zip(
-                DataStore.shared.getClinicReportData(days: days),
+                DataStore.shared.getClinicReportData(days: days, until: Date().startOfDay),
                 // Consensus TIR band (70–180), NOT the user's alarm profile — a clinician
                 // expects the standard band or the report is non-comparable.
                 DataStore.shared.clinicGlucoseStatistics(days: days, lowerLimit: 70, upperLimit: 180)
@@ -97,7 +97,7 @@ enum ClinicReportFile {
 
         var rows: [[String]] = []
         rows.append(["DOSBTS CLINIC REPORT"])
-        rows.append(["Period", dateFormatter.string(from: data.period.start), dateFormatter.string(from: data.period.end)])
+        rows.append(["Period", dateFormatter.string(from: data.period.start), dateFormatter.string(from: data.lastDay)])
         rows.append(["Readings", "\(statistics.readings)"])
         rows.append(["Days of coverage", "\(statistics.days)"])
         rows.append([])
@@ -114,9 +114,13 @@ enum ClinicReportFile {
         rows.append([])
 
         rows.append(["TIME IN RANGE (70-180 consensus)", "%"])
-        rows.append(["In range", String(format: "%.1f", statistics.tir)])
-        rows.append(["Below range", String(format: "%.1f", statistics.tbr)])
-        rows.append(["Above range", String(format: "%.1f", statistics.tar)])
+        if data.hasSufficientData {
+            rows.append(["In range", String(format: "%.1f", statistics.tir)])
+            rows.append(["Below range", String(format: "%.1f", statistics.tbr)])
+            rows.append(["Above range", String(format: "%.1f", statistics.tar)])
+        } else {
+            rows.append(["INSUFFICIENT DATA", ""])
+        }
         rows.append([])
 
         rows.append(["HOURLY PATTERN", "median mg/dL", "median mmol/L", "p25 mg/dL", "p75 mg/dL", "readings"])

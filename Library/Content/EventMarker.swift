@@ -277,7 +277,7 @@ extension ConsolidatedMarkerGroup {
         if !meals.isEmpty {
             let total = meals.reduce(0.0) { $0 + $1.rawValue }
             let prefix = isScored ? "★" : ""  // ★ marks meals with a glycemic impact score
-            rows.append(MarkerChipRow(leadType: .meal, segments: [MarkerChipSegment(type: .meal, label: "\(prefix)\(Int(total))g")]))
+            rows.append(MarkerChipRow(leadType: .meal, segments: [MarkerChipSegment(type: .meal, label: "\(prefix)\(Int(total.rounded()))g")]))
         }
 
         // ---- Exercise lane ----
