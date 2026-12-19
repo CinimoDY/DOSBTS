@@ -37,11 +37,9 @@ struct LabNightView: View {
             // A cold launch straight onto a persisted NIGHT tab runs `onAppear`
             // BEFORE ContentView sets `.active`, and the middleware's `.active`
             // guard drops that load — leaving `labWindow == nil`, which this
-            // view reads as "still loading", forever. Re-arm when the scene
-            // actually becomes active and nothing has landed.
-            if phase == .active, store.state.labWindow == nil {
-                load()
-            }
+            // view reads as "still loading", forever. Later returns load too: the
+            // night has gone on, or it is another one by now.
+            if phase == .active { load() }
         }
     }
 

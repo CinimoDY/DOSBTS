@@ -239,6 +239,10 @@ private extension DataStore {
     }
     
     func getSensorGlucoseStatistics(days: Int, lowerLimit: Int, upperLimit: Int) -> Future<GlucoseStatistics, DirectError> {
+        // Whole days in the user's time zone. SQLite's 'start of day' is midnight UTC.
+        let until = Date().startOfDay
+        let from = Calendar.current.date(byAdding: .day, value: -days, to: until) ?? until
+
         return Future { promise in
             if let dbQueue = self.dbQueue {
                 dbQueue.asyncRead { asyncDB in
@@ -260,10 +264,10 @@ private extension DataStore {
                             FROM \(SensorGlucose.Table) sg, (
                                     SELECT AVG(ssg.intGlucoseValue) AS avg
                                     FROM \(SensorGlucose.Table) ssg
-                                    WHERE ssg.timestamp >= DATETIME('now', 'start of day', :days, 'utc') AND ssg.timestamp <= DATETIME('now', 'start of day', 'utc')
+                                    WHERE ssg.timestamp >= :from AND ssg.timestamp < :until
                                 ) AS sub
-                            WHERE sg.timestamp >= DATETIME('now', 'start of day', :days, 'utc') and sg.timestamp < DATETIME('now', 'start of day', 'utc')
-                        """, arguments: ["days": "-\(days) days", "low": lowerLimit, "high": upperLimit]) {
+                            WHERE sg.timestamp >= :from and sg.timestamp < :until
+                        """, arguments: ["from": from, "until": until, "low": lowerLimit, "high": upperLimit]) {
                             let statistics = GlucoseStatistics(
                                 readings: row["readings"],
                                 fromTimestamp: row["fromTimestamp"],

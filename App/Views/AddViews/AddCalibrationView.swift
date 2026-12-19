@@ -74,7 +74,7 @@ struct AddCalibrationView2: View {
                         HStack {
                             Text("Glucose")
 
-                            TextField("", value: $glucose, format: .number)
+                            DecimalField(value: $glucose)
                                 .textFieldStyle(.automatic)
                                 .keyboardType(.numbersAndPunctuation)
                                 .focused($glucoseFocus)

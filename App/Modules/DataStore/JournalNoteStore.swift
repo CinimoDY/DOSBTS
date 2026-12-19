@@ -70,13 +70,10 @@ func journalNoteStoreMiddleware() -> Middleware<DirectState, DirectAction> {
 /// button lives ON the Digest screen, so reloading only the Log tab's array
 /// makes the button read as broken.
 ///
-/// Deliberately NOT `.loadDailyDigest`: for today that skips the cache,
-/// recomputes a `DailyDigest` with `aiInsight` unset, and `saveDailyDigest`
-/// `insert(onConflict: .replace)`s straight over the stored insight — after
-/// which `DailyDigestMiddleware` sees a nil insight plus consent plus a key and
-/// fires a paid Claude call for every note added. Refreshing just the events
-/// skips `computeDailyDigest`/`saveDailyDigest` entirely: no insight is lost
-/// and no generation is triggered.
+/// Deliberately NOT `.loadDailyDigest`: that counts the day again, and once the
+/// stored insight is a few hours old it also drops it, after which
+/// `DailyDigestMiddleware` fires a paid Claude call. Refreshing just the events
+/// skips `computeDailyDigest`/`saveDailyDigest` entirely.
 private func journalNoteReload(state: DirectState, timestamps: [Date]) -> AnyPublisher<DirectAction, DirectError> {
     let reloadList = Just(DirectAction.loadJournalNoteValues)
         .setFailureType(to: DirectError.self)
@@ -89,7 +86,7 @@ private func journalNoteReload(state: DirectState, timestamps: [Date]) -> AnyPub
     }
 
     let refreshDigestEvents = DataStore.shared.getDailyEvents(date: digestDate)
-        .map { DirectAction.setDailyDigestEvents(events: $0) }
+        .map { DirectAction.setDailyDigestEvents(date: digestDate, events: $0) }
         .eraseToAnyPublisher()
 
     return Publishers.Merge(reloadList, refreshDigestEvents).eraseToAnyPublisher()

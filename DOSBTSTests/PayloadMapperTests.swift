@@ -173,6 +173,23 @@ struct AppleHealthMealTests {
         #expect(newImportedMeals(from: samples + [sample(carbs: 30, from: "Scale")], existingMeals: [edited]).isEmpty == false)
     }
 
+    @Test("a deleted import stays deleted, and so does another app's copy of it")
+    func deletedStaysDeleted() {
+        let deleted = sample(carbs: 15)
+        let samples = [deleted, sample(carbs: 15, from: "Scale"), sample(carbs: 40, minutes: 60)]
+        #expect(newImportedMeals(from: samples, existingMeals: [], deletedIDs: [deleted.uuid]).map(\.carbsGrams) == [40])
+
+        let defaults = makeTestDefaults()
+        let ids = (0 ..< 501).map { _ in UUID() }
+        ids.forEach { DeletedHealthImports.add($0, to: defaults) }
+        #expect(DeletedHealthImports.ids(in: defaults) == Set(ids.dropFirst()))
+
+        // A workout stored before it took Health's UUID is known by its start.
+        DeletedHealthImports.addWorkout(startingAt: time, to: defaults)
+        #expect(DeletedHealthImports.workoutStarts(in: defaults) == [time.toRounded(on: 1, .minute)])
+        #expect(DeletedHealthImports.ids(in: defaults) == Set(ids.dropFirst(2)))
+    }
+
     @Test("a logged meal is exported, an imported one never is")
     func importedMealsAreNotExported() throws {
         let logged = MealEntry(timestamp: time, mealDescription: "Toast", carbsGrams: 30, calories: 150)

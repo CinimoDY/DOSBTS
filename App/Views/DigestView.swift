@@ -12,7 +12,8 @@ struct DigestView: View {
     @EnvironmentObject var sheets: SheetCoordinator
 
     @State private var selectedDate: Date = Date()
-    @State private var hasAppeared: Bool = false
+    /// Today was on screen, so after midnight the new today should be.
+    @State private var followsToday = true
 
     var body: some View {
         ScrollView {
@@ -21,7 +22,7 @@ struct DigestView: View {
 
                 if store.state.dailyDigestLoading {
                     loadingView
-                } else if let digest = store.state.currentDailyDigest {
+                } else if let digest = store.state.currentDailyDigest, digest.isFor(selectedDate) {
                     statsGrid(digest: digest)
                     aiInsightCard(digest: digest)
                     foodSections
@@ -43,16 +44,13 @@ struct DigestView: View {
             GlucoseStatusBar()
         }
         .onAppear {
-            if !hasAppeared {
-                hasAppeared = true
-                store.dispatch(.loadDailyDigest(date: selectedDate))
-            }
-            loadFood()
+            refresh()
         }
         // The load is dropped while the app is not active, and meals can be
         // logged from this tab's own bottom bar.
         .onChange(of: store.state.appState) { _, appState in
-            if appState == .active { loadFood() }
+            // Not while another tab is open: a refresh can start a paid insight.
+            if appState == .active, store.state.selectedView == DirectConfig.digestViewTag { refresh() }
         }
         .onChange(of: store.state.mealEntryValues) { loadFood() }
         .onChange(of: store.state.insulinDeliveryValues) { loadFood() }
@@ -356,15 +354,23 @@ struct DigestView: View {
 
     private func navigateDate(by days: Int) {
         guard let newDate = Calendar.current.date(byAdding: .day, value: days, to: selectedDate) else { return }
-        guard newDate <= Date() else { return }
+        guard newDate.startOfDay <= Date() else { return }
         selectedDate = newDate
+        followsToday = isToday
         store.dispatch(.loadDailyDigest(date: newDate))
     }
 
     private func showToday() {
         guard !isToday else { return }
         selectedDate = Date()
+        followsToday = true
         store.dispatch(.loadDailyDigest(date: selectedDate))
+    }
+
+    private func refresh() {
+        if followsToday, !isToday { selectedDate = Date() }
+        store.dispatch(.loadDailyDigest(date: selectedDate))
+        loadFood()
     }
 
 }

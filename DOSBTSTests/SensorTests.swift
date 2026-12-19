@@ -3,6 +3,7 @@
 //  DOSBTSTests
 //
 
+import CoreNFC
 import Foundation
 import Testing
 @testable import DOSBTSApp
@@ -107,5 +108,60 @@ struct InTimeCompactTests {
     @Test("sub-hour lifetime shows minutes only")
     func subHourShowsMinutes() {
         #expect(18.inTimeCompact == "18min")
+    }
+}
+
+// MARK: - SensorScanCompletionTests
+
+@Suite("Sensor scan completion")
+struct SensorScanCompletionTests {
+    @Test("Closing the scan sheet is a cancel; every other reason is an error")
+    func invalidationReasons() {
+        func reason(_ code: NFCReaderError.Code) -> LibrePairingError {
+            LibrePairingError.forInvalidation(NFCReaderError(code))
+        }
+
+        guard case .canceled = reason(.readerSessionInvalidationErrorUserCanceled) else {
+            Issue.record("user cancel must map to .canceled")
+            return
+        }
+        for code in [NFCReaderError.Code.readerSessionInvalidationErrorSessionTimeout,
+                     .readerSessionInvalidationErrorSystemIsBusy,
+                     .readerSessionInvalidationErrorSessionTerminatedUnexpectedly] {
+            guard case .unknownError = reason(code) else {
+                Issue.record("\(code.rawValue) must be reported")
+                return
+            }
+        }
+    }
+
+    @Test("Only the first result finishes a scan")
+    func firstResultWins() async throws {
+        let scan = SingleResumeContinuation<Int>()
+
+        let value = try await withCheckedThrowingContinuation { continuation in
+            scan.set(continuation, cancellingPreviousWith: LibrePairingError.canceled)
+            #expect(scan.resume(with: .success(1)))
+            #expect(!scan.resume(with: .failure(LibrePairingError.unknownError)))
+        }
+
+        #expect(value == 1)
+    }
+
+    @Test("A new scan finishes the one still waiting")
+    func newScanFinishesOldOne() async throws {
+        let scan = SingleResumeContinuation<Int>()
+
+        await #expect(throws: LibrePairingError.self) {
+            _ = try await withCheckedThrowingContinuation { (old: CheckedContinuation<Int, Error>) in
+                scan.set(old, cancellingPreviousWith: LibrePairingError.canceled)
+                Task {
+                    _ = try? await withCheckedThrowingContinuation { (new: CheckedContinuation<Int, Error>) in
+                        scan.set(new, cancellingPreviousWith: LibrePairingError.canceled)
+                        scan.resume(with: .success(2))
+                    }
+                }
+            }
+        }
     }
 }

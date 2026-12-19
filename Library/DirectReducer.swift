@@ -16,8 +16,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     
     switch action {
     case .addCalibration(bloodGlucoseValue: let bloodGlucoseValue):
-        guard let latestGlucoseValue = state.sensorGlucoseValues.last?.rawGlucoseValue else {
-            DirectLog.info("Guard: state.currentGlucose.initialGlucoseValue is nil")
+        // Not `sensorGlucoseValues`: that is another day's list while one is selected. Not
+        // `latestSensorGlucose` either: it can be days old, or a reading that was deleted.
+        guard let latestGlucoseValue = state.recentSensorGlucose.last?.rawGlucoseValue else {
+            DirectLog.info("Guard: no recent sensor glucose to calibrate with")
             break
         }
         
@@ -42,6 +44,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
 
     case .addSensorGlucose(glucoseValues: let glucoseValues):
         state.latestSensorGlucose = glucoseValues.last
+        state.recentSensorGlucose = RecentGlucose.adding(glucoseValues, to: state.recentSensorGlucose, now: Date())
         state.connectionError = nil
         state.connectionErrorTimestamp = nil
         // If the clock was set back, the mute must still end within one wait from now.
@@ -64,6 +67,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         
     case .clearSensorGlucoseValues:
         state.latestSensorGlucose = nil
+        state.recentSensorGlucose = []
+
+    case .deleteSensorGlucose(glucose: let glucose):
+        state.recentSensorGlucose.removeAll { $0.id == glucose.id }
         
     case .clearSensorErrorValues:
         state.latestSensorError = nil
@@ -141,7 +148,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         if let untilDate = untilDate {
             state.alarmSnoozeUntil = untilDate
             
-            if let glucose = state.sensorGlucoseValues.last {
+            if let glucose = state.latestSensorGlucose {
                 let alarm = state.isAlarm(glucoseValue: glucose.glucoseValue)
                 
                 if alarm != .none {
@@ -261,6 +268,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
 
     case .setSensorGlucoseValues(glucoseValues: let glucoseValues):
         state.sensorGlucoseValues = glucoseValues
+        state.recentSensorGlucose = RecentGlucose.merging(loaded: glucoseValues, into: state.recentSensorGlucose, now: Date())
         
         #if targetEnvironment(simulator)
         if state.latestSensorGlucose == nil {
@@ -392,10 +400,31 @@ func directReducer(state: inout DirectState, action: DirectAction) {
             state.appOpenCountFirstRecordedAt = Date()
         }
 
-    case .setClaudeAPIKeyValid(isValid: let isValid):
+    case .validateClaudeAPIKey:
+        state.claudeAPIKeyError = nil
+
+    case .setClaudeAPIKeyValid(isValid: let isValid, error: let error):
         state.claudeAPIKeyValid = isValid
+        state.claudeAPIKeyError = error
+
+    case .analyzeFood, .analyzeFoodText, .analyzeFoodBarcode:
+        state.foodAnalysisRequestID = UUID()
+        state.foodAnalysisError = nil
+
+    case .receiveFoodAnalysis(requestID: let requestID, answer: let answer):
+        guard let requestID, requestID == state.foodAnalysisRequestID else { break }
+        state.foodAnalysisRequestID = nil
+        state.foodAnalysisLoading = false
+        switch answer {
+        case .estimate(let estimate):
+            state.foodAnalysisResult = estimate
+            state.foodAnalysisError = nil
+        case .failure(let error):
+            state.foodAnalysisError = error
+        }
 
     case .setFoodAnalysisResult(result: let result):
+        state.foodAnalysisRequestID = nil
         state.foodAnalysisResult = result
         state.foodAnalysisLoading = false
         state.foodAnalysisError = nil
@@ -406,6 +435,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
 
     case .setFoodAnalysisLoading(isLoading: let isLoading):
         state.foodAnalysisLoading = isLoading
+        state.foodAnalysisRequestID = nil
         if isLoading {
             state.foodAnalysisResult = nil
             state.foodAnalysisError = nil
@@ -649,11 +679,22 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.scoredMealEntryIds = ids
 
     // MARK: Daily Digest
-    case .loadDailyDigest:
-        state.dailyDigestLoading = true
+    case .loadDailyDigest(date: let date):
+        state.dailyDigestDate = date
+        // The day already on screen is refreshed in place.
+        state.dailyDigestLoading = state.currentDailyDigest?.isFor(date) != true
 
     case .setDailyDigest(digest: let digest):
+        if let digest, let requested = state.dailyDigestDate, !digest.isFor(requested) { break }
+        let previous = state.currentDailyDigest
         state.currentDailyDigest = digest
+        // An insight that arrived while this count was running is paid for: keep it.
+        if let digest, digest.aiInsight == nil,
+           let previous, previous.isFor(digest.date),
+           let generatedAt = previous.generatedAt, Date().timeIntervalSince(generatedAt) < 60 {
+            state.currentDailyDigest?.aiInsight = previous.aiInsight
+            state.currentDailyDigest?.generatedAt = generatedAt
+        }
         state.dailyDigestLoading = false
 
     case .setDailyDigestError:
@@ -662,16 +703,20 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .generateDailyDigestInsight:
         state.dailyDigestInsightLoading = true
 
-    case .setDailyDigestInsight(date: _, insight: let insight):
-        state.currentDailyDigest?.aiInsight = insight
-        state.currentDailyDigest?.generatedAt = Date()
+    case .setDailyDigestInsight(date: let date, insight: let insight):
         state.dailyDigestInsightLoading = false
+        if state.currentDailyDigest?.isFor(date) == true {
+            state.currentDailyDigest?.aiInsight = insight
+            state.currentDailyDigest?.generatedAt = Date()
+        }
 
     case .setDailyDigestInsightError:
         state.dailyDigestInsightLoading = false
 
-    case .setDailyDigestEvents(events: let events):
-        state.dailyDigestEvents = events
+    case .setDailyDigestEvents(date: let date, events: let events):
+        if state.currentDailyDigest?.isFor(date) == true {
+            state.dailyDigestEvents = events
+        }
 
     case .setDigestFood(food: let food, events: let events):
         state.digestFood = food

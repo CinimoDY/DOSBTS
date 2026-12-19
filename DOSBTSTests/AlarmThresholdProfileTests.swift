@@ -276,3 +276,123 @@ struct BoundaryFlipBehaviorTests {
         // in AlarmSettingsView and discourages this config in practice.
     }
 }
+
+// MARK: - RecentGlucoseTests
+
+/// The screen's reading list is not reloaded in the background and holds another day
+/// while one is selected. Alarms must not depend on it.
+@Suite("Live readings drive the alarms")
+struct RecentGlucoseTests {
+    private let now = Date().toRounded(on: 1, .minute)
+
+    private func reading(_ value: Int, minutesAgo: Double, change: Double? = nil) -> SensorGlucose {
+        SensorGlucose(timestamp: now.addingTimeInterval(-minutesAgo * 60), rawGlucoseValue: value, intGlucoseValue: value, minuteChange: change)
+    }
+
+    private func makeState() -> DirectState {
+        var state: DirectState = AppState(defaults: makeTestDefaults())
+        state.latestSensorGlucose = nil
+        state.appState = .background
+        return state
+    }
+
+    private func actions(_ state: DirectState, _ action: DirectAction) -> [DirectAction] {
+        var emitted: [DirectAction] = []
+        let cancellable = glucoseNotificationMiddleware()(state, action, state)?
+            .sink(receiveCompletion: { _ in }, receiveValue: { emitted.append($0) })
+        cancellable?.cancel()
+        return emitted
+    }
+
+    private func firesPredictiveAlarm(_ readings: [SensorGlucose], screen: [SensorGlucose]) -> Bool {
+        var state = makeState()
+        state.sensorGlucoseValues = screen
+        var fired = false
+        for reading in readings {
+            let action = DirectAction.addSensorGlucose(glucoseValues: [reading])
+            directReducer(state: &state, action: action)
+            fired = actions(state, action).contains {
+                if case .setPredictiveLowAlarmFired(fired: true) = $0 { return true }
+                return false
+            }
+        }
+        return fired
+    }
+
+    @Test("Falling while the phone is locked warns, although the screen's list is still flat")
+    func fallingInBackground() {
+        let flat = [reading(120, minutesAgo: 62, change: 0), reading(120, minutesAgo: 61, change: 0), reading(120, minutesAgo: 60, change: 0)]
+        #expect(firesPredictiveAlarm([reading(96, minutesAgo: 2, change: -2), reading(94, minutesAgo: 1, change: -2), reading(92, minutesAgo: 0, change: -2)], screen: flat))
+    }
+
+    @Test("Steady while the phone is locked does not warn, although the screen's list was falling")
+    func steadyInBackground() {
+        let falling = [reading(150, minutesAgo: 62, change: -3), reading(147, minutesAgo: 61, change: -3), reading(144, minutesAgo: 60, change: -3)]
+        #expect(!firesPredictiveAlarm([reading(130, minutesAgo: 2, change: 0), reading(130, minutesAgo: 1, change: 0), reading(130, minutesAgo: 0, change: 0)], screen: falling))
+    }
+
+    @Test("Readings from before a gap do not count towards the slope")
+    func slopeIgnoresGap() {
+        #expect(smoothedMinuteChange(of: [reading(150, minutesAgo: 90, change: -3), reading(147, minutesAgo: 89, change: -3), reading(130, minutesAgo: 0, change: 0)]) == nil)
+        #expect(smoothedMinuteChange(of: [reading(100, minutesAgo: 16, change: -1), reading(85, minutesAgo: 0, change: -1)]) == -1)
+        // The first change after the gap is measured across it: 200 → 100 in 40 minutes, flat since.
+        #expect(smoothedMinuteChange(of: [reading(200, minutesAgo: 42, change: 0), reading(100, minutesAgo: 2, change: -2.5), reading(100, minutesAgo: 1, change: 0), reading(100, minutesAgo: 0, change: 0)]) == 0)
+    }
+
+    @Test("A database load keeps newer live readings, and another day's load changes nothing")
+    func merging() {
+        let old = reading(100, minutesAgo: 10), live = reading(90, minutesAgo: 0)
+        let merged = RecentGlucose.merging(loaded: [old], into: [old, live], now: now)
+        #expect(merged.map(\.id) == [old.id, live.id])
+
+        let yesterday = reading(200, minutesAgo: 24 * 60)
+        #expect(RecentGlucose.merging(loaded: [yesterday], into: [old, live], now: now).map(\.id) == [old.id, live.id])
+    }
+
+    @Test("A deleted reading does not come back with the next load")
+    func deleting() {
+        var state = makeState()
+        let wrong = reading(45, minutesAgo: 1), right = reading(100, minutesAgo: 0)
+        directReducer(state: &state, action: .addSensorGlucose(glucoseValues: [wrong, right]))
+        directReducer(state: &state, action: .deleteSensorGlucose(glucose: wrong))
+        directReducer(state: &state, action: .setSensorGlucoseValues(glucoseValues: [right]))
+        #expect(state.recentSensorGlucose.map(\.id) == [right.id])
+    }
+
+    @Test("A snooze mutes the alarm that is sounding, not the one on the screen's list")
+    func snoozeKind() {
+        var state = makeState()
+        state.sensorGlucoseValues = [reading(250, minutesAgo: 300)]
+        directReducer(state: &state, action: .addSensorGlucose(glucoseValues: [reading(60, minutesAgo: 0)]))
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: Date().addingTimeInterval(300), autosnooze: true))
+        #expect(state.isSnoozed(alarm: .lowAlarm))
+        #expect(!state.isSnoozed(alarm: .highAlarm))
+    }
+
+    @Test("A calibration pairs with the current reading, also while another day is shown")
+    func calibration() {
+        var state = makeState()
+        state.customCalibration = []
+        directReducer(state: &state, action: .addSensorGlucose(glucoseValues: [reading(140, minutesAgo: 1)]))
+        state.sensorGlucoseValues = [reading(80, minutesAgo: 24 * 60)]
+        directReducer(state: &state, action: .addCalibration(bloodGlucoseValue: 150))
+        #expect(state.customCalibration.first?.x == 140)
+    }
+
+    @Test("A calibration never uses a deleted reading or one from long ago")
+    func calibrationSkipsDeletedReading() {
+        var state = makeState()
+        state.customCalibration = []
+        let wrong = reading(40, minutesAgo: 0)
+        directReducer(state: &state, action: .addSensorGlucose(glucoseValues: [reading(140, minutesAgo: 1), wrong]))
+        directReducer(state: &state, action: .deleteSensorGlucose(glucose: wrong))
+        directReducer(state: &state, action: .addCalibration(bloodGlucoseValue: 150))
+        #expect(state.customCalibration.map(\.x) == [140])
+
+        var old = makeState()
+        old.customCalibration = []
+        old.latestSensorGlucose = reading(140, minutesAgo: 24 * 60)
+        directReducer(state: &old, action: .addCalibration(bloodGlucoseValue: 150))
+        #expect(old.customCalibration.isEmpty)
+    }
+}

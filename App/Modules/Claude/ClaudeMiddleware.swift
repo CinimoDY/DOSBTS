@@ -30,9 +30,9 @@ private func claudeMiddleware(service: LazyService<ClaudeService>) -> Middleware
                             personalFoods: state.personalFoodValues,
                             recentCorrections: state.recentFoodCorrections
                         )
-                        promise(.success(.setFoodAnalysisResult(result: result)))
+                        promise(.success(.receiveFoodAnalysis(requestID: state.foodAnalysisRequestID, answer: .estimate(result))))
                     } catch {
-                        promise(.success(.setFoodAnalysisError(error: error.localizedDescription)))
+                        promise(.success(.receiveFoodAnalysis(requestID: state.foodAnalysisRequestID, answer: .failure(error.localizedDescription))))
                     }
                 }
             }
@@ -55,9 +55,9 @@ private func claudeMiddleware(service: LazyService<ClaudeService>) -> Middleware
                         // Attach raw JSON to estimate for multi-turn follow-up
                         var estimate = analysisResult.estimate
                         estimate.rawAssistantJSON = analysisResult.rawAssistantJSON
-                        promise(.success(.setFoodAnalysisResult(result: estimate)))
+                        promise(.success(.receiveFoodAnalysis(requestID: state.foodAnalysisRequestID, answer: .estimate(estimate))))
                     } catch {
-                        promise(.success(.setFoodAnalysisError(error: error.localizedDescription)))
+                        promise(.success(.receiveFoodAnalysis(requestID: state.foodAnalysisRequestID, answer: .failure(error.localizedDescription))))
                     }
                 }
             }
@@ -109,9 +109,9 @@ private func claudeMiddleware(service: LazyService<ClaudeService>) -> Middleware
                 Task {
                     do {
                         let result = try await lookupBarcodeInOpenFoodFacts(code)
-                        promise(.success(.setFoodAnalysisResult(result: result)))
+                        promise(.success(.receiveFoodAnalysis(requestID: state.foodAnalysisRequestID, answer: .estimate(result))))
                     } catch {
-                        promise(.success(.setFoodAnalysisError(error: error.localizedDescription)))
+                        promise(.success(.receiveFoodAnalysis(requestID: state.foodAnalysisRequestID, answer: .failure(error.localizedDescription))))
                     }
                 }
             }
@@ -133,13 +133,13 @@ private func claudeMiddleware(service: LazyService<ClaudeService>) -> Middleware
                     } catch {
                         if case ClaudeError.invalidAPIKey = error {
                             KeychainService.delete(key: ClaudeService.keychainKey)
-                            promise(.success(.setClaudeAPIKeyValid(isValid: false)))
+                            promise(.success(.setClaudeAPIKeyValid(isValid: false, error: LocalizedString("Anthropic rejected this key. Check it and enter it again."))))
                         } else if case ClaudeError.networkUnavailable = error {
                             // Network unavailable — key might be valid, keep it
                             promise(.success(.setClaudeAPIKeyValid(isValid: true)))
                         } else {
                             // Server error — don't assume key is valid
-                            promise(.success(.setClaudeAPIKeyValid(isValid: false)))
+                            promise(.success(.setClaudeAPIKeyValid(isValid: false, error: LocalizedString("The key couldn't be checked. Try again in a few minutes."))))
                         }
                     }
                 }

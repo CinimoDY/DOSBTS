@@ -39,14 +39,28 @@ extension DataStore {
         }
     }
 
-    func saveDailyDigest(_ digest: DailyDigest) {
-        guard let dbQueue = dbQueue else { return }
+    /// Saves a new count and returns the digest that stands for the day. Compared and saved
+    /// in one step, so an insight stored meanwhile is not replaced by a row without it.
+    func saveDailyDigest(fresh: DailyDigest) -> DailyDigest {
+        guard let dbQueue = dbQueue else { return fresh }
         do {
-            try dbQueue.write { db in
-                try digest.insert(db, onConflict: .replace)
+            return try dbQueue.write { db in
+                let startOfDay = fresh.date.startOfDay
+                let endOfDay = Calendar.current.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay.addingTimeInterval(86400)
+                let stored = try DailyDigest
+                    .filter(Column(DailyDigest.Columns.date.name) >= startOfDay)
+                    .filter(Column(DailyDigest.Columns.date.name) < endOfDay)
+                    .fetchOne(db)
+
+                let digest = DailyDigest.current(fresh: fresh, stored: stored)
+                if digest.id != stored?.id {
+                    try digest.insert(db, onConflict: .replace)
+                }
+                return digest
             }
         } catch {
             DirectLog.error("\(error)")
+            return fresh
         }
     }
 
@@ -79,7 +93,7 @@ extension DataStore {
         }
     }
 
-    func getLast7Digests() -> Future<[DailyDigest], DirectError> {
+    func getLast7Digests(before date: Date) -> Future<[DailyDigest], DirectError> {
         return Future { promise in
             guard let dbQueue = self.dbQueue else {
                 promise(.success([]))
@@ -90,6 +104,7 @@ extension DataStore {
                 do {
                     let db = try asyncDB.get()
                     let digests = try DailyDigest
+                        .filter(Column(DailyDigest.Columns.date.name) < date.startOfDay)
                         .order(Column(DailyDigest.Columns.date.name).desc)
                         .limit(7)
                         .fetchAll(db)

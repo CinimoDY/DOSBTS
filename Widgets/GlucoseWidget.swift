@@ -249,9 +249,11 @@ struct GlucoseView: View {
                 .widgetAccentable()
                 .font(WidgetFonts.mono(size: 24, weight: .bold))
                 .bold()
+                .opacity(staleness.glucoseOpacity)
 
-            Text(glucose.trend.description)
-                .font(WidgetFonts.mono(size: 14, weight: .bold))
+            // Too small for a time: an old reading loses its arrow, which would be wrong by now.
+            Text(staleness == .fresh ? glucose.trend.description : "OLD")
+                .font(WidgetFonts.mono(size: staleness == .fresh ? 14 : 10, weight: .bold))
         }
         .widgetBackground(backgroundView: AmberTheme.dosBlack)
     }
@@ -265,6 +267,7 @@ struct GlucoseView: View {
                     .widgetAccentable()
                     .bold()
                     .font(WidgetFonts.mono(size: 32, weight: .bold))
+                    .opacity(staleness.glucoseOpacity)
 
                 Text(glucose.trend.description)
                     .font(WidgetFonts.mono(size: 18, weight: .bold))
@@ -447,6 +450,7 @@ struct GlucoseView: View {
                                 .font(WidgetFonts.glucoseLarge)
                                 .foregroundStyle(glucoseColor)
                                 .phosphorGlow(color: glucoseColor)
+                                .opacity(staleness.glucoseOpacity)
 
                             Text(verbatim: glucose.trend.description)
                                 .font(WidgetFonts.mono(size: 24, weight: .bold))

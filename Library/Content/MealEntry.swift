@@ -82,13 +82,14 @@ extension MealEntry: Hashable {
 
 extension MealEntry {
     /// Build a `NutritionEstimate` for the staging plate: per-item breakdown if a matching `PersonalFood` cluster exists, otherwise a single aggregate item.
+    /// The cluster holds only the items the user corrected, so it counts as the breakdown only when it adds up to the logged carbs.
     func toNutritionEstimate(personalFoods: [PersonalFood]) -> NutritionEstimate {
         let linked = analysisSessionId.map { id in
             personalFoods.filter { $0.analysisSessionId == id }
         } ?? []
 
         let items: [NutritionItem]
-        if !linked.isEmpty {
+        if !linked.isEmpty, let carbsGrams, abs(linked.reduce(0) { $0 + $1.carbsG } - carbsGrams) <= 0.5 {
             items = linked.map { food in
                 NutritionItem(
                     name: food.name,

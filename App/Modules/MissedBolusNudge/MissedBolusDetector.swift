@@ -56,6 +56,12 @@ enum MissedBolusDetector {
         return needsBolus(meal: meal, deliveries: deliveries, now: now)
     }
 
+    /// A meal or snack bolus within the pairing window of the meal.
+    static func covers(_ delivery: InsulinDelivery, mealAt mealTime: Date) -> Bool {
+        (delivery.type == .mealBolus || delivery.type == .snackBolus)
+            && abs(delivery.starts.timeIntervalSince(mealTime)) <= pairingWindowSeconds
+    }
+
     /// True when the meal has enough carbs and no bolus logged near it. An edit
     /// that makes this false also cancels a nudge that is already pending.
     static func needsBolus(meal: MealEntry, deliveries: [InsulinDelivery], now: Date) -> Bool {
@@ -63,8 +69,7 @@ enum MissedBolusDetector {
 
         let pairedUnits = deliveries
             .filter {
-                ($0.type == .mealBolus || $0.type == .snackBolus)
-                    && abs($0.starts.timeIntervalSince(meal.timestamp)) <= pairingWindowSeconds
+                covers($0, mealAt: meal.timestamp)
                     // Future-dated deliveries don't cover a meal yet — mirrors the
                     // IOB convention of excluding not-yet-delivered doses.
                     && $0.starts <= now

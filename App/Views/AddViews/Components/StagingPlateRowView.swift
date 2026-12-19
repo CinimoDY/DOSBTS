@@ -14,13 +14,12 @@ enum StagingPlateRowLogic {
         }
     }
 
-    static func applyCarbsChange(item: inout EditableFoodItem, newCarbs: Double) {
+    /// `ratioBeforeEdit` is the carbs per gram when typing began: the link to the amount
+    /// comes back once the same carbs are typed again.
+    static func applyCarbsChange(item: inout EditableFoodItem, newCarbs: Double, ratioBeforeEdit: Double? = nil) {
         item.carbsG = newCarbs
-        if let ratio = item.carbsPerG, let amt = item.currentAmountG {
-            let expected = ratio * amt
-            if abs(newCarbs - expected) > 0.5 {
-                item.carbsPerG = nil
-            }
+        if let ratio = ratioBeforeEdit ?? item.carbsPerG, let amt = item.currentAmountG {
+            item.carbsPerG = abs(newCarbs - ratio * amt) > 0.5 ? nil : ratio
         }
     }
 
@@ -43,6 +42,8 @@ struct StagingPlateRowView: View {
     var onToggleExpand: () -> Void
 
     @FocusState private var isNameFocused: Bool
+    @FocusState private var isCarbsFocused: Bool
+    @State private var ratioBeforeCarbsEdit: Double?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -96,7 +97,8 @@ struct StagingPlateRowView: View {
             if item.currentAmountG != nil {
                 HStack {
                     Text("Amount").font(DOSTypography.caption).foregroundStyle(AmberTheme.amber)
-                    TextField("0", value: $item.currentAmountG, format: .number)
+                    // Emptied counts as 0, not as no amount, which would remove this row.
+                    DecimalField(placeholder: "0", value: $item.currentAmountG, emptyValue: 0)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 80)
@@ -109,12 +111,16 @@ struct StagingPlateRowView: View {
             }
             HStack {
                 Text("Carbs").font(DOSTypography.caption).foregroundStyle(AmberTheme.amber)
-                TextField("0", value: $item.carbsG, format: .number)
+                DecimalField(value: $item.carbsG)
+                    .focused($isCarbsFocused)
+                    .onChange(of: isCarbsFocused) { _, focused in
+                        ratioBeforeCarbsEdit = focused ? item.carbsPerG : nil
+                    }
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 80)
                     .onChange(of: item.carbsG) { _, new in
-                        StagingPlateRowLogic.applyCarbsChange(item: &item, newCarbs: new)
+                        StagingPlateRowLogic.applyCarbsChange(item: &item, newCarbs: new, ratioBeforeEdit: ratioBeforeCarbsEdit)
                     }
                 Text("g").font(DOSTypography.caption).foregroundStyle(AmberTheme.amber)
                 if item.carbsPerG == nil && item.currentAmountG != nil {

@@ -1,3 +1,5 @@
+import SwiftUI
+import UIKit
 import Testing
 @testable import DOSBTSApp
 
@@ -17,6 +19,16 @@ struct StagingPlateRowTests {
         StagingPlateRowLogic.applyCarbsChange(item: &item, newCarbs: 50)
         #expect(item.carbsG == 50)
         #expect(item.carbsPerG == nil)
+    }
+
+    @Test("typing the same carbs again restores the link to the amount")
+    func retypedCarbs() {
+        var item = EditableFoodItem(name: "Rice", carbsG: 45, baseServingG: 100, currentAmountG: 100, carbsPerG: 0.45)
+        StagingPlateRowLogic.applyCarbsChange(item: &item, newCarbs: 4, ratioBeforeEdit: 0.45)
+        #expect(item.carbsPerG == nil)
+        StagingPlateRowLogic.applyCarbsChange(item: &item, newCarbs: 45, ratioBeforeEdit: 0.45)
+        StagingPlateRowLogic.applyAmountChange(item: &item, newAmount: 200)
+        #expect(item.carbsG == 90)
     }
 
     @Test("amount over 10000 clamps")
@@ -154,6 +166,11 @@ struct EditableFoodItemFactoryTests {
         #expect(EditableFoodItem.servingGrams(from: "a handful") == nil)
         #expect(EditableFoodItem.servingGrams(from: "5000g") == nil)
         #expect(EditableFoodItem.servingGrams(from: nil) == nil)
+        #expect(EditableFoodItem.servingGrams(from: "37,5 g") == 37.5)
+        #expect(EditableFoodItem.servingGrams(from: "1,000 g") == 1000)
+        #expect(EditableFoodItem.servingGrams(from: "1 glass (250 ml)") == 250)
+        #expect(EditableFoodItem.servingGrams(from: "1 großer Apfel") == nil)
+        #expect(EditableFoodItem.servingGrams(from: "30 grams") == 30)
     }
 
     private func estimate(_ description: String, _ items: [NutritionItem]) -> NutritionEstimate {
@@ -182,5 +199,81 @@ struct EditableFoodItemFactoryTests {
     @Test("empty answer merges nothing")
     func emptyAnswer() {
         #expect(estimate("?", []).singleRowReplacement == nil)
+    }
+}
+
+// MARK: - DecimalField
+
+@Suite("Decimal field")
+@MainActor
+struct DecimalFieldTests {
+    @Observable final class Box { var value: Double?; init(_ value: Double?) { self.value = value } }
+
+    private struct Host: View {
+        @Bindable var box: Box
+        var emptyValue: Double?
+        var body: some View { DecimalField(value: $box.value, emptyValue: emptyValue) }
+    }
+
+    private func textField(in view: UIView) -> UITextField? {
+        (view as? UITextField) ?? view.subviews.lazy.compactMap { textField(in: $0) }.first
+    }
+
+    /// Types without ever leaving the field, as before a tap on a toolbar button.
+    private func type(_ texts: [String], into box: Box, emptyValue: Double? = nil) async throws -> String {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Host(box: box, emptyValue: emptyValue))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(200))
+        let field = try #require(textField(in: window))
+        for text in texts {
+            field.text = text
+            field.sendActions(for: .editingChanged)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return field.text ?? ""
+    }
+
+    @Test("every keystroke reaches the value")
+    func commitsWhileTyping() async throws {
+        let box = Box(20)
+        _ = try await type(["4", "45"], into: box)
+        #expect(box.value == 45)
+    }
+
+    @Test("showing a rounded number leaves the number alone")
+    func displayDoesNotRound() async throws {
+        let box = Box(22.333)
+        _ = try await type([], into: box)
+        #expect(box.value == 22.333)
+    }
+
+    @Test("an emptied field writes its empty value and stays empty")
+    func emptied() async throws {
+        let box = Box(20)
+        #expect(try await type([""], into: box, emptyValue: 0) == "")
+        #expect(box.value == 0)
+        let optional = Box(20)
+        _ = try await type([""], into: optional)
+        #expect(optional.value == nil)
+    }
+
+    @Test("a second separator is not accepted, so it can't drop the number")
+    func secondSeparator() async throws {
+        let box = Box(nil)
+        #expect(try await type(["12,5", "12,5,"], into: box) == "12,5")
+        #expect(box.value == 12.5)
+        let small = Box(nil)
+        _ = try await type([",", ",5"], into: small)
+        #expect(small.value == 0.5)
+    }
+
+    @Test("shows the locale's decimal separator")
+    func separator() {
+        #expect(DecimalField.text(for: 37.5, locale: Locale(identifier: "de_DE")) == "37,5")
+        #expect(DecimalField.text(for: 37.5, locale: Locale(identifier: "en_US")) == "37.5")
+        #expect(DecimalField.text(for: nil) == "")
     }
 }

@@ -59,6 +59,8 @@ func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>) -> Mid
             service.value.start(alarmLow: state.dayAlarmLow, alarmHigh: state.dayAlarmHigh, sensorState: state.sensor?.state, connectionState: state.connectionState, glucose: state.latestSensorGlucose, glucoseUnit: state.glucoseUnit, profile: state.liveActivityAlarmProfilePayload)
 
         case .setGlucoseUnit(unit: _):
+            WidgetCenter.shared.reloadAllTimelines()
+
             guard state.glucoseLiveActivity else {
                 break
             }
@@ -103,7 +105,9 @@ func widgetCenterMiddleware(service: LazyService<ActivityGlucoseService>) -> Mid
                 break
             }
 
-            if service.value.restartRecommended || service.value.startRequired {
+            // Also while the start from launch is still in line: iOS refuses it before the app
+            // is in front. This one waits for it and replaces whatever it started.
+            if service.value.restartRecommended || service.value.startRequired || service.value.isStarting {
                 service.value.start(alarmLow: state.dayAlarmLow, alarmHigh: state.dayAlarmHigh, sensorState: state.sensor?.state, connectionState: state.connectionState, glucose: state.latestSensorGlucose, glucoseUnit: state.glucoseUnit, profile: state.liveActivityAlarmProfilePayload)
             }
 
@@ -213,8 +217,12 @@ class ActivityGlucoseService {
         ActivityAuthorizationInfo().areActivitiesEnabled
     }
 
+    var isStarting: Bool {
+        pendingStarts > 0
+    }
+
     var restartRecommended: Bool {
-        if let activityRefresh = activityRestart, Date() > activityRefresh {
+        if !isStarting, let activityRefresh = activityRestart, Date() > activityRefresh {
             return true
         }
 
@@ -230,11 +238,18 @@ class ActivityGlucoseService {
     }
 
     var startRequired: Bool {
-        return activity == nil
+        return activity == nil && !isStarting
     }
 
     func start(alarmLow: Int, alarmHigh: Int, sensorState: SensorState?, connectionState: SensorConnectionState, glucose: SensorGlucose?, glucoseUnit: GlucoseUnit, profile: AlarmProfilePayload) {
-        Task {
+        // In line with the updates, and only once: two starts in a row could each end the
+        // old activities and then both request one, leaving one that is never updated.
+        pendingStarts += 1
+        let previous = Self.lastUpdate
+        Self.lastUpdate = Task { @MainActor in
+            defer { pendingStarts -= 1 }
+            await previous?.value
+
             let activities = Activity<SensorGlucoseActivityAttributes>.activities
             for activity in activities {
                 await activity.end(nil, dismissalPolicy: .immediate)
@@ -286,7 +301,12 @@ class ActivityGlucoseService {
         activityStop = nil
         activity = nil
 
-        Task {
+        let previous = Self.lastUpdate
+        Self.lastUpdate = Task { @MainActor in
+            await previous?.value
+            // A start that was still in line has set this again.
+            activity = nil
+
             let activities = Activity<SensorGlucoseActivityAttributes>.activities
             for activity in activities {
                 await activity.end(ActivityContent(state: getStatus(), staleDate: nil), dismissalPolicy: .immediate)
@@ -297,6 +317,7 @@ class ActivityGlucoseService {
     // MARK: Private
 
     private var activity: Activity<SensorGlucoseActivityAttributes>?
+    private var pendingStarts = 0
     private var activityStart: Date?
     private var activityRestart: Date?
     private var activityStop: Date?

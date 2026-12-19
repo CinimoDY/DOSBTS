@@ -87,7 +87,7 @@ private func sensorConnectorMiddleware(_ infos: [SensorConnectionInfo], subject:
             // calc stdev of last 5 values
             let stdev = readGlucoseValues.count >= 5 ? readGlucoseValues.suffix(5).stdev : 0
             let intervalSeconds = Double(state.sensorInterval * 60 - 15)
-            let initGlucoseValues = state.sensorGlucoseValues.suffix(10).map { $0.intGlucoseValue }
+            let initGlucoseValues = state.recentSensorGlucose.suffix(10).map { $0.intGlucoseValue }
 
             // filter unwanted values
             let glucoseValues = readGlucoseValues.filter {

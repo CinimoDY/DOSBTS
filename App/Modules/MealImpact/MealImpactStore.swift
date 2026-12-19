@@ -50,6 +50,14 @@ func mealImpactStoreMiddleware() -> Middleware<DirectState, DirectAction> {
                 .setFailureType(to: DirectError.self)
                 .eraseToAnyPublisher()
 
+        // Cross-middleware: MealStore also handles .updateMealEntry
+        // A meal at another time has another 2 hours after it: score it again.
+        case .updateMealEntry(mealEntry: let mealEntry):
+            DataStore.shared.deleteMealImpact(ofMovedMeal: mealEntry)
+            return Just(DirectAction.loadScoredMealEntryIds)
+                .setFailureType(to: DirectError.self)
+                .eraseToAnyPublisher()
+
         case .loadScoredMealEntryIds:
             guard state.appState == .active else {
                 return Empty().eraseToAnyPublisher()
@@ -233,6 +241,39 @@ private extension DataStore {
                 try db.execute(
                     sql: "DELETE FROM \(MealImpact.Table) WHERE \(MealImpact.Columns.mealEntryId.name) = ?",
                     arguments: [mealEntryId.uuidString.uppercased()]
+                )
+            }
+        } catch {
+            DirectLog.error("\(error)")
+        }
+    }
+
+    /// Does nothing unless the meal's time changed. A clean score is also taken back out of
+    /// the foods' averages, since the new one will be added.
+    func deleteMealImpact(ofMovedMeal meal: MealEntry) {
+        guard let dbQueue = dbQueue else { return }
+        do {
+            try dbQueue.write { db in
+                guard let impact = try MealImpact
+                    .filter(Column(MealImpact.Columns.mealEntryId.name) == meal.id.uuidString.uppercased())
+                    .fetchOne(db),
+                    abs(impact.timestamp.timeIntervalSince(meal.timestamp)) > 1 else { return }
+
+                try MealImpact
+                    .filter(Column(MealImpact.Columns.mealEntryId.name) == meal.id.uuidString.uppercased())
+                    .deleteAll(db)
+
+                guard impact.isClean, let sessionId = meal.analysisSessionId else { return }
+                try db.execute(
+                    sql: """
+                        UPDATE \(PersonalFood.Table)
+                        SET \(PersonalFood.Columns.avgDeltaMgDL.name) = CASE WHEN \(PersonalFood.Columns.observationCount.name) > 1
+                                THEN (\(PersonalFood.Columns.avgDeltaMgDL.name) * \(PersonalFood.Columns.observationCount.name) - ?) / (\(PersonalFood.Columns.observationCount.name) - 1)
+                                ELSE NULL END,
+                            \(PersonalFood.Columns.observationCount.name) = \(PersonalFood.Columns.observationCount.name) - 1
+                        WHERE \(PersonalFood.Columns.analysisSessionId.name) = ? AND \(PersonalFood.Columns.observationCount.name) > 0
+                    """,
+                    arguments: [Double(impact.deltaMgDL), sessionId.uuidString.uppercased()]
                 )
             }
         } catch {

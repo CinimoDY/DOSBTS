@@ -197,3 +197,22 @@ private extension DataStore {
         }
     }
 }
+
+// MARK: - Apple Health import
+
+extension DataStore {
+    func getExerciseEntries(in interval: DateInterval, orWithIDs ids: [UUID]) async throws -> [ExerciseEntry] {
+        guard let dbQueue = dbQueue else {
+            throw DirectError.withMessage("Exercise entries: database unavailable")
+        }
+
+        return try await dbQueue.read { db in
+            let inInterval = try ExerciseEntry
+                .filter(Column(ExerciseEntry.Columns.startTime.name) >= interval.start)
+                .filter(Column(ExerciseEntry.Columns.startTime.name) <= interval.end)
+                .fetchAll(db)
+
+            return try inInterval + ExerciseEntry.fetchAll(db, ids: ids)
+        }
+    }
+}

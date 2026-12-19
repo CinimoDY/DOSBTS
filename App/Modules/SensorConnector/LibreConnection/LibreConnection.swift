@@ -49,6 +49,10 @@ class LibreConnection: SensorConnectionProtocol, IsSensor {
                 } else if result.sensor.age <= result.sensor.warmupTime {
                     sendUpdate(age: result.sensor.age, state: .starting)
                 }
+            } catch LibrePairingError.canceled {
+                DirectLog.info("Scan canceled")
+
+                sendUpdate(connectionState: .disconnected)
             } catch {
                 DirectLog.error("\(error)")
 

@@ -36,6 +36,9 @@ struct SelectedDatePager: View {
             .onTapGesture {
                 store.dispatch(.setSelectedDate(selectedDate: nil))
             }
+            .accessibilityAction(named: "Show today") {
+                store.dispatch(.setSelectedDate(selectedDate: nil))
+            }
 
             Button(action: {
                 setSelectedDate(addDays: +1)
@@ -257,7 +260,7 @@ struct StatisticsView: View {
     }
 
     private var chartLevel: ChartLevel? {
-        return Config.chartLevels.first(where: { $0.days == store.state.statisticsDays }) ?? Config.chartLevels.first
+        return Config.chartLevels.first(where: { $0.days == store.state.statisticsDays })
     }
 
     private func isSelectedChartLevel(days: Int) -> Bool {
@@ -322,7 +325,8 @@ struct UsageSection: View {
     /// vs. expected at one-per-minute. Clamped to 0–100%.
     private var sensorUptimeLabel: String {
         let actual = Double(stats.readings)
-        let windowDays = max(Double(store.state.statisticsDays), 1)
+        // "All" asks for more days than there are readings.
+        let windowDays = Double(max(min(store.state.statisticsDays, stats.maxDays), 1))
         let interval = max(Double(store.state.sensorInterval), 1)
         let expected = windowDays * 24.0 * 60.0 / interval
         guard expected > 0 else { return "—" }

@@ -273,8 +273,7 @@ struct LabChartSeries {
         )
     }
 
-    /// ±tolerance minute probe, nearest first — same shape as
-    /// `ChartView.nearestHeartRate` (:1011-1024).
+    /// ±tolerance minute probe, nearest first.
     func nearestGlucose(at date: Date, toleranceMinutes: Int = 5) -> GlucoseDatapoint? {
         let rounded = date.toRounded(on: 1, .minute)
         for offset in 0...max(0, toleranceMinutes) {

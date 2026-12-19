@@ -235,3 +235,24 @@ struct MissedBolusNudgeReducerTests {
         #expect(reloaded.showMissedBolusNudge == false)
     }
 }
+
+// MARK: - MissedBolusCoverTests
+
+@Suite("Which doses cover a meal")
+struct MissedBolusCoverTests {
+    private let meal = Date().toRounded(on: 1, .minute)
+
+    private func dose(_ type: InsulinType, minutesAfter: Double) -> InsulinDelivery {
+        let time = meal.addingTimeInterval(minutesAfter * 60)
+        return InsulinDelivery(starts: time, ends: time, units: 4, type: type)
+    }
+
+    @Test("Meal and snack doses within 15 minutes cover it; later, correction and basal doses do not")
+    func covers() {
+        #expect(MissedBolusDetector.covers(dose(.mealBolus, minutesAfter: 10), mealAt: meal))
+        #expect(MissedBolusDetector.covers(dose(.snackBolus, minutesAfter: -15), mealAt: meal))
+        #expect(!MissedBolusDetector.covers(dose(.mealBolus, minutesAfter: 16), mealAt: meal))
+        #expect(!MissedBolusDetector.covers(dose(.correctionBolus, minutesAfter: 1), mealAt: meal))
+        #expect(!MissedBolusDetector.covers(dose(.basal, minutesAfter: 1), mealAt: meal))
+    }
+}

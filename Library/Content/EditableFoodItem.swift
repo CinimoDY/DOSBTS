@@ -56,13 +56,21 @@ extension EditableFoodItem {
     /// Numeric grams/ml from a serving string like "per 100g", "1 serving (30g)", "15 g".
     static func servingGrams(from servingSize: String?) -> Double? {
         guard let s = servingSize else { return nil }
-        let pattern = #"(\d+(?:\.\d+)?)\s*(?:g|ml|gram)"#
+        // The unit must end there: "1 glass" is not 1 g.
+        let pattern = #"(\d+(?:[.,]\d+)?)\s*(?:gramm|grams?|gr|g|ml)\b"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let match = regex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),
               let range = Range(match.range(at: 1), in: s),
-              let value = Double(s[range]),
+              let value = Double(servingNumber(s[range])),
               value > 0, value <= 2000 else { return nil }
         return value
+    }
+
+    /// "37,5" is a decimal comma, "1,000" a thousands one.
+    private static func servingNumber(_ text: Substring) -> String {
+        let parts = text.split(separator: ",")
+        guard parts.count == 2 else { return String(text) }
+        return parts[1].count == 3 && parts[0] != "0" ? parts.joined() : parts.joined(separator: ".")
     }
 }
 

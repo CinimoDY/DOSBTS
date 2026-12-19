@@ -165,3 +165,15 @@ struct MealEntryRelogTests {
         #expect(set.count == 1)
     }
 }
+
+@Suite("Relogging a partly corrected AI meal")
+struct PartlyCorrectedRelogTests {
+    @Test("corrected items that don't add up to the meal are not its breakdown")
+    func keepsLoggedCarbs() {
+        let session = UUID()
+        let meal = MealEntry(timestamp: Date(), mealDescription: "Rice with sauce", carbsGrams: 57, analysisSessionId: session)
+        let estimate = meal.toNutritionEstimate(personalFoods: [PersonalFood(name: "Sauce", carbsG: 12, analysisSessionId: session)])
+        #expect(estimate.items.map(\.carbsG) == [57])
+        #expect(estimate.items.map(\.name) == ["Rice with sauce"])
+    }
+}

@@ -120,6 +120,11 @@ struct PlateItemSearchResults: Equatable {
 
 // MARK: - Item-scoped AI analysis (ASK AI on one plate row)
 
+enum FoodAnalysisAnswer {
+    case estimate(NutritionEstimate)
+    case failure(String)
+}
+
 /// The answer to `.analyzeFoodItem(itemID:query:)`. Lives apart from
 /// `foodAnalysisResult` on purpose: writing that would replace the whole plate.
 struct FoodItemAnalysisResult {

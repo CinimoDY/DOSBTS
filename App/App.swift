@@ -222,7 +222,9 @@ extension DOSBTSAppDelegate: UNUserNotificationCenterDelegate {
             case "openDailyDigest":
                 store.dispatch(.selectView(viewTag: DirectConfig.digestViewTag))
             default:
-                break
+                if isPredictive {
+                    store.dispatch(.selectView(viewTag: DirectConfig.overviewViewTag))
+                }
             }
 
         default:

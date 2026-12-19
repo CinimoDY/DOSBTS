@@ -591,6 +591,7 @@ private struct LabDayPager: View {
                 Text(verbatim: "<")
                     .font(DOSTypography.mono(size: 17, weight: .bold))
                     .frame(minWidth: 32, minHeight: 32)
+                    .accessibilityLabel("Previous day")
             })
             .opacity(canGoBack ? 0.7 : 0)
             .disabled(!canGoBack)
@@ -605,6 +606,9 @@ private struct LabDayPager: View {
             .onTapGesture {
                 store.dispatch(.setSelectedDate(selectedDate: nil))
             }
+            .accessibilityAction(named: "Show today") {
+                store.dispatch(.setSelectedDate(selectedDate: nil))
+            }
 
             Spacer()
 
@@ -614,6 +618,7 @@ private struct LabDayPager: View {
                 Text(verbatim: ">")
                     .font(DOSTypography.mono(size: 17, weight: .bold))
                     .frame(minWidth: 32, minHeight: 32)
+                    .accessibilityLabel("Next day")
             })
             .opacity(store.state.selectedDate == nil ? 0 : 0.7)
             .disabled(store.state.selectedDate == nil)
@@ -652,7 +657,7 @@ private struct LabReadoutStrip: View {
                 } else if let cursor {
                     cursorContent(cursor)
                 } else {
-                    Text("TOUCH & HOLD TO MEASURE · DRAG TO SCROLL")
+                    Text("TOUCH & HOLD TO MEASURE")
                         .font(DOSTypography.label)
                         .foregroundStyle(AmberTheme.amberSoft)
                 }
@@ -686,7 +691,7 @@ private struct LabReadoutStrip: View {
         let reading = series.nearestGlucose(at: cursor)
         let iob = series.iobValue(at: cursor)
         let meal = lastMeal(before: cursor)
-        let heartRate = nearestHeartRate(at: cursor)
+        let heartRate = heartRate(at: cursor)
 
         let cursorLine: AttributedString = {
             var line = run(cursor.toLocalTime(), AmberTheme.amberLight)
@@ -815,10 +820,10 @@ private struct LabReadoutStrip: View {
             .max { $0.time < $1.time }
     }
 
-    private func nearestHeartRate(at date: Date) -> Double? {
+    /// The samples are hourly averages, dated at the start of their hour.
+    private func heartRate(at date: Date) -> Double? {
         series.heartRate
-            .filter { abs($0.time.timeIntervalSince(date)) <= 5 * 60 }
-            .min { abs($0.time.timeIntervalSince(date)) < abs($1.time.timeIntervalSince(date)) }?
+            .last { $0.time <= date && date.timeIntervalSince($0.time) < 3600 }?
             .bpm
     }
 }

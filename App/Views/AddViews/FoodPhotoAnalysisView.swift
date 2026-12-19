@@ -399,19 +399,15 @@ struct FoodPhotoAnalysisView: View {
             .onAppear {
                 populateStagedItems(from: result)
             }
-            .onChange(of: store.state.foodAnalysisResult?.description) {
-                // Detect follow-up result: replace staged items if we're in a follow-up.
-                // Single observer on description (always unique per result) to avoid
-                // double-incrementing followUpRoundsUsed when multiple fields change at once.
-                if isFollowingUp, let newResult = store.state.foodAnalysisResult {
-                    replaceWithFollowUpResult(newResult)
-                }
-            }
-            .onChange(of: store.state.foodAnalysisError) {
-                // Reset follow-up spinner on error
-                if isFollowingUp && store.state.foodAnalysisError != nil {
+            .onChange(of: isFollowingUp && store.state.foodAnalysisRequestID == nil) { _, isAnswered in
+                // Its text can equal the previous one, so watch the request. Together with
+                // `isFollowingUp`, because a request can fail before its ID is ever rendered.
+                guard isAnswered else { return }
+                if let error = store.state.foodAnalysisError {
                     isFollowingUp = false
-                    followUpError = store.state.foodAnalysisError
+                    followUpError = error
+                } else if let newResult = store.state.foodAnalysisResult {
+                    replaceWithFollowUpResult(newResult)
                 }
             }
 
@@ -450,7 +446,7 @@ struct FoodPhotoAnalysisView: View {
                                 .frame(width: 120)
 
                             Button("Apply") {
-                                if let custom = Double(customPortionText),
+                                if let custom = StepperField.parseEditorValue(customPortionText),
                                    let base = stagedItems.first?.baseServingG,
                                    base > 0, custom > 0 {
                                     portionMultiplier = min(max(custom / base, 0.1), 20)
@@ -852,6 +848,8 @@ struct FoodPhotoAnalysisView: View {
             }
 
             await MainActor.run {
+                // Cancelled while the photo was being prepared.
+                guard store.state.foodAnalysisLoading else { return }
                 store.dispatch(.analyzeFood(imageData: imageData))
             }
         }
@@ -887,7 +885,7 @@ struct FoodPhotoAnalysisView: View {
             id: UUID(),
             timestamp: editTimestamp,
             mealDescription: clampedDescription,
-            carbsGrams: clamp(computedCarbs),
+            carbsGrams: clamp(relogMeal == nil ? computedCarbs : CombinedEntryEditView.savedCarbs(original: relogMeal?.carbsGrams, total: computedCarbs, edited: false)),
             proteinGrams: clamp(relogMeal?.proteinGrams),
             fatGrams: clamp(relogMeal?.fatGrams),
             calories: clamp(relogMeal?.calories),
@@ -906,7 +904,6 @@ struct FoodPhotoAnalysisView: View {
         guard let meal = relogMeal, !didHydrateRelog else { return }
         didHydrateRelog = true
         editTimestamp = Date() // log "now", not the original meal time
-        guard store.state.foodAnalysisResult == nil else { return }
         let estimate = meal.toNutritionEstimate(personalFoods: store.state.personalFoodValues)
         store.dispatch(.setFoodAnalysisResult(result: estimate))
     }

@@ -44,6 +44,7 @@ struct ChartView: View {
                             Text(verbatim: "<")
                                 .font(DOSTypography.mono(size: 17, weight: .bold))
                                 .frame(minWidth: 32, minHeight: 32)
+                                .accessibilityLabel("Previous day")
                         })
                         .opacity(canGoBack ? 0.7 : 0)
                         .disabled(!canGoBack)
@@ -62,6 +63,9 @@ struct ChartView: View {
                         .onTapGesture {
                             store.dispatch(.setSelectedDate(selectedDate: nil))
                         }
+                        .accessibilityAction(named: "Show today") {
+                            store.dispatch(.setSelectedDate(selectedDate: nil))
+                        }
 
                         Spacer()
 
@@ -71,6 +75,7 @@ struct ChartView: View {
                             Text(verbatim: ">")
                                 .font(DOSTypography.mono(size: 17, weight: .bold))
                                 .frame(minWidth: 32, minHeight: 32)
+                                .accessibilityLabel("Next day")
                         })
                         .opacity(store.state.selectedDate == nil ? 0 : 0.7)
                         .disabled(store.state.selectedDate == nil)
@@ -590,7 +595,6 @@ struct ChartView: View {
             updateInsulinSeries()
             updateMealSeries()
             updateExerciseSeries()
-            updateHeartRateLookup()
             updateSmoothedMinuteChange()
             updateMarkerGroups()
             updateUsualRangeBand()
@@ -620,7 +624,7 @@ struct ChartView: View {
                                 // Skip when the overlay is disabled — keeps the HR chip in the tooltip
                                 // hidden and avoids the lookup work on every drag tick.
                                 if store.state.showHeartRateOverlay {
-                                    self.selectedHeartRate = nearestHeartRate(at: rounded)
+                                    self.selectedHeartRate = heartRate(at: rounded)
                                 }
                             }
                         }
@@ -688,7 +692,6 @@ struct ChartView: View {
     @State private var selectedRawSensorPoint: GlucoseDatapoint? = nil
     @State private var selectedBloodPoint: GlucoseDatapoint? = nil
     @State private var selectedHeartRate: Int? = nil
-    @State private var heartRatePointInfos: [Date: Int] = [:]
 
     /// Insulin and exercise, for the chip lane.
     @State private var markerGroups: [ConsolidatedMarkerGroup] = []
@@ -1038,14 +1041,8 @@ struct ChartView: View {
     }
 
     private func updateSmoothedMinuteChange() {
-        let recentWithChange = store.state.sensorGlucoseValues.suffix(10).filter { $0.minuteChange != nil }
-        let last3 = recentWithChange.suffix(3)
-        guard !last3.isEmpty else {
-            smoothedMinuteChange = nil
-            return
-        }
-        let sum = last3.compactMap(\.minuteChange).reduce(0, +)
-        smoothedMinuteChange = sum / Double(last3.count)
+        // The alarm's own slope, so the line and the "Trending Low" alarm agree.
+        smoothedMinuteChange = predictedSlope(store.state.recentSensorGlucose)
     }
 
     /// A handful of points per day, built once per new reading, never in `body`.
@@ -1063,29 +1060,11 @@ struct ChartView: View {
         )
     }
 
-    private func updateHeartRateLookup() {
-        var lookup: [Date: Int] = [:]
-        for point in store.state.heartRateSeries {
-            let rounded = point.0.toRounded(on: 1, .minute)
-            lookup[rounded] = Int(point.1)
-        }
-        self.heartRatePointInfos = lookup
-    }
-
-    /// Search within +/- 2 minutes for nearest heart rate sample
-    private func nearestHeartRate(at date: Date) -> Int? {
-        for offset in 0...2 {
-            if let forward = Calendar.current.date(byAdding: .minute, value: offset, to: date)?.toRounded(on: 1, .minute),
-               let hr = heartRatePointInfos[forward] {
-                return hr
-            }
-            if offset > 0,
-               let backward = Calendar.current.date(byAdding: .minute, value: -offset, to: date)?.toRounded(on: 1, .minute),
-               let hr = heartRatePointInfos[backward] {
-                return hr
-            }
-        }
-        return nil
+    /// The samples are hourly averages, dated at the start of their hour.
+    private func heartRate(at date: Date) -> Int? {
+        store.state.heartRateSeries
+            .last { $0.0 <= date && date.timeIntervalSince($0.0) < 3600 }
+            .map { Int($0.1) }
     }
 
     private func populateValues(glucoseValues: [InsulinDelivery]) -> [InsulinDatapoint] {
@@ -1117,4 +1096,9 @@ struct ChartView: View {
             return value.toDatapoint(glucoseUnit: store.state.glucoseUnit, alarmLow: store.state.alarmLow, alarmHigh: store.state.alarmHigh)
         }.compactMap { $0 }
     }
+}
+
+/// A free function, because inside `ChartView` the name means its own property.
+private func predictedSlope(_ readings: [SensorGlucose]) -> Double? {
+    smoothedMinuteChange(of: readings)
 }

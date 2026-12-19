@@ -58,7 +58,7 @@ private func logMiddleware(service: SendService) -> Middleware<DirectState, Dire
         case .analyzeFoodBarcode:
             break
 
-        case .analyzeFoodText:
+        case .analyzeFoodText, .setFoodAnalysisResult, .receiveFoodAnalysis:
             break
 
         case .setFoodAnalysisError:
