@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 148] — 2026-12-19
+
 ### Added
 
 - {test} If a low alert opens while you're entering insulin, a meal, blood glucose or a note, or changing an entry, what you typed now comes back after the alert. Nothing is logged until you save it. A photo that is still being analysed is not kept, and neither is anything if the app closes. — PR #140
