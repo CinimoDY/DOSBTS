@@ -138,6 +138,11 @@ func favoriteFoodStoreMiddleware() -> Middleware<DirectState, DirectAction> {
 // MARK: - Module-wide access
 
 extension DataStore {
+    /// For a notification button that launches the app, before the store has loaded them.
+    func favoriteFoodsForNotificationAction() -> Future<[FavoriteFood], DirectError> {
+        getFavoriteFoodValues()
+    }
+
     /// Thin internal wrapper over the file-private `searchMealEntries` so the
     /// staging plate's item search (`FoodCorrectionStore`, DMNC-1561) reuses
     /// the exact same Swift-filtered query instead of growing a second one.

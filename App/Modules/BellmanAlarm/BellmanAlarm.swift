@@ -43,7 +43,7 @@ private func bellmanAlarmMiddleware(service: LazyService<BellmanAlarmService>, s
             let alarm = state.isAlarm(glucoseValue: glucose.glucoseValue)
             DirectLog.info("alarm: \(alarm)")
 
-            let isSnoozed = state.isSnoozed(alarm: alarm)
+            let isSnoozed = state.isSnoozed(alarm: alarm, glucoseValue: glucose.glucoseValue)
             DirectLog.info("isSnoozed: \(isSnoozed)")
 
             guard !isSnoozed else {

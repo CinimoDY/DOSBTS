@@ -47,6 +47,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.recentSensorGlucose = RecentGlucose.adding(glucoseValues, to: state.recentSensorGlucose, now: Date())
         state.connectionError = nil
         state.connectionErrorTimestamp = nil
+        // The same margin ends the predictive low, so hovering at the threshold is one low.
+        if let glucose = glucoseValues.last, glucose.glucoseValue >= state.alarmLow + predictiveLowClearMargin {
+            state.treatmentPromptedForLow = false
+        }
         // If the clock was set back, the mute must still end within one wait from now.
         if state.treatmentCycleActive, let expiry = state.treatmentCycleCountdownExpiry {
             let latestExpiry = treatmentRecheckExpiry(eatenAt: nil, now: Date(), waitMinutes: state.hypoTreatmentWaitMinutes)
@@ -146,6 +150,17 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         
     case .setAlarmSnoozeUntil(untilDate: let untilDate, autosnooze: let autosnooze):
         if let untilDate = untilDate {
+            // Counted from the reading the user saw, or a 5-minute sensor would skip one more.
+            let quietFrom = autosnooze ? Date() : min(Date(), state.latestSensorGlucose?.timestamp ?? Date())
+            state.criticalLowQuietUntil = min(untilDate, quietFrom.addingTimeInterval(criticalLowRepeatInterval))
+
+            // A very low reading broke through a longer snooze, which stays for milder lows.
+            if autosnooze, let current = state.alarmSnoozeUntil, current > untilDate,
+               let glucose = state.latestSensorGlucose,
+               state.isSnoozed(alarm: state.isAlarm(glucoseValue: glucose.glucoseValue)) {
+                break
+            }
+
             state.alarmSnoozeUntil = untilDate
             
             if let glucose = state.latestSensorGlucose {
@@ -162,6 +177,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         } else {
             state.alarmSnoozeUntil = nil
             state.alarmSnoozeKind = nil
+            state.criticalLowQuietUntil = nil
         }
 
     case .setAppleCalendarExport(enabled: let enabled):
@@ -448,12 +464,18 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .showTreatmentPrompt(alarmFiredAt: let alarmFiredAt):
         state.showTreatmentPrompt = true
         state.alarmFiredAt = alarmFiredAt
+        // A Trending Low prompt comes before the low and doesn't count for it.
+        if state.isLatestReadingLow {
+            state.treatmentPromptedForLow = true
+        }
 
     case .setShowTreatmentPrompt(show: let show):
         state.showTreatmentPrompt = show
 
     case .clearStaleTreatmentPrompt:
         state.showTreatmentPrompt = false
+        // The low it was about is over (or was never seen), so the next one prompts again.
+        state.treatmentPromptedForLow = false
         // alarmFiredAt anchors the TreatmentEvent of an active cycle — keep it.
         if !state.treatmentCycleActive {
             state.alarmFiredAt = nil
@@ -467,6 +489,8 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         let runningSince = state.treatmentCycleActive ? state.treatmentLoggedAt : nil
         state.treatmentLoggedAt = max(eatenAt, runningSince ?? eatenAt)
         state.showTreatmentPrompt = false
+        // From here the recheck asks, also when the treatment came before the low.
+        state.treatmentPromptedForLow = true
         state.recheckDispatched = false
         // Clear stale countdown expiry to prevent race: next addSensorGlucose arriving before
         // startTreatmentCycle could see the old (expired) expiry and fire a premature recheck.
@@ -491,6 +515,9 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.treatmentCycleSnoozeUntil = expiry
 
     case .endTreatmentCycle:
+        if !state.isLatestReadingLow {
+            state.treatmentPromptedForLow = false
+        }
         state.treatmentCycleActive = false
         state.alarmFiredAt = nil
         state.treatmentLoggedAt = nil
@@ -499,6 +526,9 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.recheckDispatched = false
 
     case .dismissTreatmentCycle:
+        if !state.isLatestReadingLow {
+            state.treatmentPromptedForLow = false
+        }
         state.treatmentCycleActive = false
         state.showTreatmentPrompt = false
         state.alarmFiredAt = nil
@@ -508,6 +538,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.recheckDispatched = false
 
     case .treatmentCycleRecovered(glucoseValue: _):
+        state.treatmentPromptedForLow = false
         state.recheckDispatched = true
 
     case .treatmentCycleStillLow(glucoseValue: _):
@@ -770,3 +801,9 @@ func directReducer(state: inout DirectState, action: DirectAction) {
 
 private var resetableStates: Set<SensorConnectionState> = [.connected, .powerOff, .scanning]
 private var disconnectedStates: Set<SensorConnectionState> = [.disconnected, .scanning]
+
+private extension DirectState {
+    var isLatestReadingLow: Bool {
+        latestSensorGlucose.map { $0.glucoseValue < alarmLow } ?? false
+    }
+}

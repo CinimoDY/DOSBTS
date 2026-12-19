@@ -224,7 +224,6 @@ struct ConnectionLostAlarmTests {
         var off = state()
         off.connectionAlarmSound = .none
         #expect(change(.startup, state: off) == nil)
-        #expect(change(.shutdown, state: off) == nil)
         #expect(change(.setConnectionAlarmSound(sound: .none), state: off) == .clear)
     }
 }

@@ -91,6 +91,18 @@ final class SheetCoordinator: ObservableObject {
         activeSheet = sheet
     }
 
+    /// The hypo food list is open or about to open, so a prompt would only take it away.
+    var isChoosingTreatment: Bool {
+        [activeSheet, pendingSheet].contains { $0?.id == "filteredFoodEntry" }
+    }
+
+    /// A treatment was logged elsewhere (notification button): nothing left to ask.
+    func treatmentLogged() {
+        if activeSheet?.id == "treatmentModal" || activeSheet?.id == "treatmentRecheck" {
+            dismiss()
+        }
+    }
+
     /// Dismiss-then-present sequencing (e.g. treatment modal → filtered
     /// food entry): stages the next sheet and closes the current one; the
     /// onDismiss hook promotes it once the dismissal animation completes.

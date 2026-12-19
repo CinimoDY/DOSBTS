@@ -185,7 +185,7 @@ final class NightscoutInsulinSync {
     private func enqueue(_ work: @escaping () async throws -> Void) -> Task<Void, Never> {
         let previous = lastTask
         let task = Task { @MainActor in
-            let backgroundTime = BackgroundTime(backgroundTasks ?? UIApplication.shared)
+            let backgroundTime = BackgroundTime(backgroundTasks ?? UIApplication.shared, name: "Nightscout insulin")
             defer { backgroundTime.end() }
 
             await previous?.value
@@ -269,10 +269,10 @@ extension UIApplication: BackgroundTasks {}
 /// work is not cancelled: it goes on when the app next runs, rather than stopping
 /// between writing an edited dose and deleting the old one.
 @MainActor
-private final class BackgroundTime {
-    init(_ tasks: BackgroundTasks) {
+final class BackgroundTime {
+    init(_ tasks: BackgroundTasks, name: String) {
         self.tasks = tasks
-        identifier = tasks.beginBackgroundTask(withName: "Nightscout insulin") { self.end() }
+        identifier = tasks.beginBackgroundTask(withName: name) { self.end() }
     }
 
     func end() {

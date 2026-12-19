@@ -6,6 +6,7 @@
 import Combine
 import Foundation
 import HealthKit
+import UIKit
 
 func appleHealthExportMiddleware() -> Middleware<DirectState, DirectAction> {
     return appleHealthExportMiddleware(service: LazyService<AppleHealthExportService>(initialization: {
@@ -113,6 +114,21 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
 
             service.value.addMealNutrition(meals: mealEntryValues)
 
+        // Siri may run this in the background, where the app is suspended soon after.
+        case .exportInsulinStoredOutsideStore(insulinDelivery: let insulinDelivery):
+            guard state.appleHealthExport, service.value.healthStoreAvailable else {
+                break
+            }
+
+            service.value.addInsulinDelivery(insulinDeliveryValues: [insulinDelivery], completion: keepAppRunning())
+
+        case .exportMealStoredOutsideStore(mealEntry: let mealEntry):
+            guard state.appleHealthExport, service.value.healthStoreAvailable else {
+                break
+            }
+
+            service.value.addMealNutrition(meals: [mealEntry], completion: keepAppRunning())
+
         case .updateMealEntry(mealEntry: let mealEntry):
             guard state.appleHealthExport else {
                 break
@@ -181,6 +197,16 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
         }
         
         return Empty().eraseToAnyPublisher()
+    }
+}
+
+/// Asks for background time until the returned closure is called. Main thread only, like every middleware.
+private func keepAppRunning() -> () -> Void {
+    let time = MainActor.assumeIsolated {
+        BackgroundTime(UIApplication.shared, name: "Apple Health export")
+    }
+    return {
+        Task { @MainActor in time.end() }
     }
 }
 
@@ -286,27 +312,36 @@ private class AppleHealthExportService {
         }
     }
     
-    func addMealNutrition(meals: [MealEntry]) {
+    func addMealNutrition(meals: [MealEntry], completion: @escaping () -> Void = {}) {
         guard let healthStore = healthStore else {
+            completion()
             return
         }
 
-        guard !meals.isEmpty else { return }
+        guard !meals.isEmpty else {
+            completion()
+            return
+        }
 
         healthStore.requestAuthorization(toShare: requiredPermissions, read: nil) { granted, error in
             guard granted else {
                 DirectLog.info("Guard: HKHealthStore.requestAuthorization failed, error: \(error?.localizedDescription)")
+                completion()
                 return
             }
 
             let samples = meals.flatMap { $0.toHealthNutritionSamples() }
 
-            guard !samples.isEmpty else { return }
+            guard !samples.isEmpty else {
+                completion()
+                return
+            }
 
             healthStore.save(samples) { success, error in
                 if !success {
                     DirectLog.info("Guard: Writing nutrition data to apple health store failed, error: \(error?.localizedDescription)")
                 }
+                completion()
             }
         }
     }
@@ -371,14 +406,16 @@ private class AppleHealthExportService {
         }
     }
     
-    func addInsulinDelivery(insulinDeliveryValues: [InsulinDelivery]) {
+    func addInsulinDelivery(insulinDeliveryValues: [InsulinDelivery], completion: @escaping () -> Void = {}) {
         guard let healthStore = healthStore else {
+            completion()
             return
         }
         
         healthStore.requestAuthorization(toShare: requiredPermissions, read: nil) { granted, error in
             guard granted else {
                 DirectLog.info("Guard: HKHealthStore.requestAuthorization failed, error: \(error?.localizedDescription)")
+                completion()
                 return
             }
             
@@ -399,6 +436,7 @@ private class AppleHealthExportService {
             }.compactMap { $0 }
             
             guard !healthInsulinDeliveryValues.isEmpty else {
+                completion()
                 return
             }
             
@@ -406,6 +444,7 @@ private class AppleHealthExportService {
                 if !success {
                     DirectLog.info("Guard: Writing insulin data to apple health store failed, error: \(error?.localizedDescription)")
                 }
+                completion()
             }
         }
     }

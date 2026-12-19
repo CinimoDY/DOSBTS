@@ -7,6 +7,19 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+
+- A low now opens the treatment prompt by itself, together with the alarm. If the app is in the background, the prompt is there when you open it, unless the low is over. It comes once per low, never while a treatment countdown is running, and not on top of the hypo food list.
+- Meals and insulin logged with Siri now also go to Apple Health, and the insulin to Nightscout, if you have those switched on.
+
+### Changed
+
+- A very low reading (more than 15 mg/dL below your low threshold) now breaks through a snooze and alarms every 5 minutes. After you snooze, it stays quiet for up to 5 minutes. Your snooze still holds for milder lows. The Bellman alarm does the same.
+
+### Fixed
+
+- The TREAT NOW, EAT NOW and More... buttons on low notifications now work. They opened the app but did nothing else. Tapping the daily Digest reminder now opens the Digest.
+
 ## [Build 146] — 2026-12-19
 
 ### Fixed

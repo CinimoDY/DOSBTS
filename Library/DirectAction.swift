@@ -27,6 +27,9 @@ enum DirectAction {
     case addExerciseEntry(exerciseEntryValues: [ExerciseEntry])
     case addFavoriteFoodValues(favoriteFoodValues: [FavoriteFood])
     case addMealEntry(mealEntryValues: [MealEntry])
+    /// Siri stored the entry in the database itself; only Apple Health and Nightscout still need it.
+    case exportInsulinStoredOutsideStore(insulinDelivery: InsulinDelivery)
+    case exportMealStoredOutsideStore(mealEntry: MealEntry)
     case addJournalNote(journalNoteValues: [JournalNote])
     case addTreatmentEvent(treatmentEvent: TreatmentEvent)
     case deleteFavoriteFood(favoriteFood: FavoriteFood)

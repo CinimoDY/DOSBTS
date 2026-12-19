@@ -17,6 +17,8 @@ protocol DirectState {
     var alarmLow: Int { get }
     var alarmSnoozeUntil: Date? { get set }
     var alarmSnoozeKind: Alarm? { get set }
+    /// Until then a snooze also silences a very low reading. See `isSnoozed(alarm:glucoseValue:)`.
+    var criticalLowQuietUntil: Date? { get set }
     var alarmVolume: Float { get }
     var dayAlarmHigh: Int { get set }
     var dayAlarmLow: Int { get set }
@@ -109,6 +111,8 @@ protocol DirectState {
     // MARK: Treatment Cycle
     var treatmentCycleActive: Bool { get set }
     var showTreatmentPrompt: Bool { get set }
+    /// The prompt was already offered for this low, so a repeating alarm doesn't reopen it.
+    var treatmentPromptedForLow: Bool { get set }
     var alarmFiredAt: Date? { get set }
     var treatmentLoggedAt: Date? { get set }
     var treatmentCycleCountdownExpiry: Date? { get set }
@@ -350,6 +354,20 @@ extension DirectState {
         }
 
         return false
+    }
+
+    /// Whether the snooze silences the alarm for this reading. A very low reading breaks
+    /// through, but not more often than an alarm that isn't snoozed repeats.
+    func isSnoozed(alarm: Alarm, glucoseValue: Int) -> Bool {
+        guard isSnoozed(alarm: alarm) else {
+            return false
+        }
+
+        guard alarm == .lowAlarm, isCriticalLow(glucoseValue: glucoseValue, alarmLow: alarmLow) else {
+            return true
+        }
+
+        return criticalLowQuietUntil.map { Date() < $0 } ?? false
     }
 }
 

@@ -3,6 +3,7 @@
 //  DOSBTS
 //
 
+import Combine
 import CoreBluetooth
 import SwiftUI
 
@@ -21,17 +22,13 @@ struct DOSBTSApp: App {
             DirectLog.info("Application directory: \(NSHomeDirectory())")
         #endif
 
+        AppStore.current = store
         store.dispatch(.startup)
     }
 
     // MARK: Internal
 
-    @UIApplicationDelegateAdaptor(DOSBTSAppDelegate.self) var appDelegate {
-        didSet {
-            oldValue.store = nil
-            appDelegate.store = store
-        }
-    }
+    @UIApplicationDelegateAdaptor(DOSBTSAppDelegate.self) var appDelegate
 
     var body: some Scene {
         WindowGroup {
@@ -54,10 +51,22 @@ struct DOSBTSApp: App {
     private let store: DirectStore = createStore()
 }
 
+// MARK: - AppStore
+
+/// The running app's store, for code that SwiftUI doesn't hand it to (app delegate, Siri intents).
+@MainActor
+enum AppStore {
+    static weak var current: DirectStore?
+}
+
 // MARK: - DOSBTSAppDelegate
 
 class DOSBTSAppDelegate: NSObject, UIApplicationDelegate {
-    weak var store: DirectStore?
+    // Looked up, not handed over: SwiftUI creates the delegate, and a `didSet` on the
+    // adaptor never runs, which left every notification button without a store.
+    var store: DirectStore? { AppStore.current }
+
+    private var favoritesLoad: AnyCancellable?
 
     func applicationDidFinishLaunching(_ application: UIApplication) {
         DirectLog.info("Application did finish launching")
@@ -190,19 +199,35 @@ extension DOSBTSAppDelegate: UNUserNotificationCenterDelegate {
             }
 
             // Handle both actual low alarm (tookDextro) and predictive alarm (eatNow)
-            let hypoTreatments = store.state.favoriteFoodValues
-                .filter { $0.isHypoTreatment }
-                .sorted { $0.sortOrder < $1.sortOrder }
+            let treat = { (favorites: [FavoriteFood]) in
+                let hypoTreatments = favorites
+                    .filter { $0.isHypoTreatment }
+                    .sorted { $0.sortOrder < $1.sortOrder }
 
-            if let defaultTreatment = hypoTreatments.first {
-                store.dispatch(.logHypoTreatment(favorite: defaultTreatment, alarmFiredAt: alarmFiredAt, overrideTimestamp: nil))
-            } else if isAlarmCurrent {
-                store.dispatch(.showTreatmentPrompt(alarmFiredAt: alarmFiredAt))
-            } else {
-                // No default treatment to log, and the prompt would be
-                // dropped as no longer current — just open Overview.
-                store.dispatch(.selectView(viewTag: DirectConfig.overviewViewTag))
+                if let defaultTreatment = hypoTreatments.first {
+                    store.dispatch(.logHypoTreatment(favorite: defaultTreatment, alarmFiredAt: alarmFiredAt, overrideTimestamp: nil))
+                } else if isAlarmCurrent {
+                    store.dispatch(.showTreatmentPrompt(alarmFiredAt: alarmFiredAt))
+                } else {
+                    // No default treatment to log, and the prompt would be
+                    // dropped as no longer current — just open Overview.
+                    store.dispatch(.selectView(viewTag: DirectConfig.overviewViewTag))
+                }
             }
+
+            // The tap can launch the app, before the favourites are loaded.
+            guard !store.state.favoriteFoodValues.isEmpty else {
+                favoritesLoad = DataStore.shared.favoriteFoodsForNotificationAction()
+                    .replaceError(with: [])
+                    .receive(on: DispatchQueue.main)
+                    .sink { favorites in
+                        treat(favorites)
+                        completionHandler()
+                    }
+                return
+            }
+
+            treat(store.state.favoriteFoodValues)
 
         case TreatmentNotificationAction.moreOptions:
             if isAlarmCurrent {
@@ -216,9 +241,9 @@ extension DOSBTSAppDelegate: UNUserNotificationCenterDelegate {
             // Body tap — route by userInfo "action"
             let userAction = response.notification.request.content.userInfo["action"] as? String
             switch userAction {
-            case "snooze":
+            // "snooze" is on notifications from older builds. A tap never mutes an alarm.
+            case "openOverview", "snooze":
                 store.dispatch(.selectView(viewTag: DirectConfig.overviewViewTag))
-                store.dispatch(.setAlarmSnoozeUntil(untilDate: Date().addingTimeInterval(30 * 60).toRounded(on: 1, .minute)))
             case "openDailyDigest":
                 store.dispatch(.selectView(viewTag: DirectConfig.digestViewTag))
             default:

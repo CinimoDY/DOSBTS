@@ -41,7 +41,10 @@ struct AddMealIntent: AppIntent {
         let entry = MealEntry(timestamp: Date(), mealDescription: label, carbsGrams: carbs)
 
         try await persist(entry)
-        await MainActor.run { WidgetCenter.shared.reloadAllTimelines() }
+        await MainActor.run {
+            WidgetCenter.shared.reloadAllTimelines()
+            AppStore.current?.dispatch(.exportMealStoredOutsideStore(mealEntry: entry))
+        }
 
         let formattedCarbs = carbs == carbs.rounded() ? "\(Int(carbs))" : String(format: "%.1f", carbs)
         return .result(dialog: "Logged \(formattedCarbs) grams: \(label).")

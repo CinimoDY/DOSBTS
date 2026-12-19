@@ -112,7 +112,7 @@ private func glucoseNotificationMiddleware(service: LazyService<GlucoseNotificat
             let alarm = state.isAlarm(glucoseValue: glucose.glucoseValue)
             DirectLog.info("alarm: \(alarm)")
             
-            let isSnoozed = state.isSnoozed(alarm: alarm)
+            let isSnoozed = state.isSnoozed(alarm: alarm, glucoseValue: glucose.glucoseValue)
             DirectLog.info("isSnoozed: \(isSnoozed)")
 
             // Cross-middleware: reads treatmentCycleActive and treatmentCycleSnoozeUntil set by treatmentCycleMiddleware.
@@ -140,7 +140,14 @@ private func glucoseNotificationMiddleware(service: LazyService<GlucoseNotificat
                         service.value.setLowGlucoseAlarm(sound: state.lowGlucoseAlarmSound, volume: state.alarmVolume, ignoreMute: state.ignoreMute)
                     }
 
-                    let snoozeAction = Just(DirectAction.setAlarmSnoozeUntil(untilDate: Date().addingTimeInterval(5 * 60).toRounded(on: 1, .minute), autosnooze: true))
+                    // The prompt comes with the alarm, once per low. In the background the flag
+                    // waits, and ContentView drops it if the low is over by then. An active
+                    // cycle asks through its recheck, unless that has just found a recovery.
+                    if !state.treatmentPromptedForLow, !state.treatmentCycleActive || state.recheckDispatched {
+                        deferredActions.append(.showTreatmentPrompt(alarmFiredAt: Date()))
+                    }
+
+                    let snoozeAction = Just(DirectAction.setAlarmSnoozeUntil(untilDate: Date().addingTimeInterval(criticalLowRepeatInterval).toRounded(on: 1, .minute), autosnooze: true))
                         .setFailureType(to: DirectError.self)
                     return Publishers.MergeMany(
                         [snoozeAction.eraseToAnyPublisher()] + deferredActions.map {
@@ -291,7 +298,6 @@ private class GlucoseNotificationService {
 
             let notification = UNMutableNotificationContent()
             notification.sound = .default // Softer than the actual low alarm
-            // No "snooze" on tap: it would mute the actual low alarm this one warns about.
             notification.userInfo = ["alarmFiredAt": Date().timeIntervalSince1970]
             notification.interruptionLevel = .timeSensitive
             notification.categoryIdentifier = "predictiveLowAlarm"
@@ -357,7 +363,7 @@ private class GlucoseNotificationService {
     // MARK: Private
 
     private let actions: [AnyHashable: Any] = [
-        "action": "snooze"
+        "action": "openOverview"
     ]
 }
 

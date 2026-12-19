@@ -57,6 +57,28 @@ struct SheetCoordinatorTests {
         #expect(c.pendingSheet == nil)
     }
 
+    @Test("the open or opening hypo food list counts as choosing a treatment")
+    func choosingTreatment() {
+        let c = SheetCoordinator()
+        c.present(.treatmentModal(alarmFiredAt: Date()))
+        #expect(!c.isChoosingTreatment)
+        c.dismissThenPresent(.filteredFoodEntry(takenAt: nil))
+        #expect(c.isChoosingTreatment)
+        c.sheetDidDismiss()
+        #expect(c.isChoosingTreatment)
+    }
+
+    @Test("a treatment logged elsewhere closes the prompt but not the food list")
+    func treatmentLoggedElsewhere() {
+        let c = SheetCoordinator()
+        c.present(.treatmentModal(alarmFiredAt: Date()))
+        c.treatmentLogged()
+        #expect(c.activeSheet == nil)
+        c.present(.filteredFoodEntry(takenAt: nil))
+        c.treatmentLogged()
+        #expect(c.activeSheet?.id == "filteredFoodEntry")
+    }
+
     @Test("pending collision: ordinary staged, safety requested → ordinary dropped, never the safety")
     func pendingCollisionDropsOrdinary() {
         let c = SheetCoordinator()
@@ -449,15 +471,7 @@ struct OverdueRecheckPresentationTests {
         var state = AppState(defaults: makeTestDefaults())
         state.hypoTreatmentWaitMinutes = 15
         state.latestSensorGlucose = reading(60)
-        // Stands in for the sensor: swaps the latest reading without judging it.
-        var injected = reading(60)
-        let store = DirectStore(initialState: state, reducer: { state, action in
-            if case .loadHypoLows = action {
-                state.latestSensorGlucose = injected
-            } else {
-                directReducer(state: &state, action: action)
-            }
-        }, middlewares: [treatmentCycleMiddleware(notifications: RecheckNotifications(schedule: { _ in }, cancelPending: {}))])
+        let store = DirectStore(initialState: state, reducer: directReducer, middlewares: [treatmentCycleMiddleware(notifications: RecheckNotifications(schedule: { _ in }, cancelPending: {}))])
 
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -476,18 +490,8 @@ struct OverdueRecheckPresentationTests {
             calories: nil, fiberGrams: nil, sortOrder: 0, isHypoTreatment: true
         )
         store.dispatch(.logHypoTreatment(favorite: juice, alarmFiredAt: Date(), overrideTimestamp: Date().addingTimeInterval(-20 * 60)))
-        try await wait("cycle") { store.state.treatmentCycleActive }
-        try await Task.sleep(for: .milliseconds(200))
+        // Logging closes the prompt, and only that judges the treatment.
         #expect(store.state.recheckDispatched == false)
-        #expect(root.presentedViewController === prompt)
-
-        // A recovered reading makes the prompt close itself, then glucose is low again.
-        injected = reading(120)
-        store.dispatch(.loadHypoLows)
-        try await Task.sleep(for: .milliseconds(100))
-        injected = reading(60)
-        store.dispatch(.loadHypoLows)
-
         try await wait("verdict") { store.state.recheckDispatched }
         try await wait("recheck sheet") { root.presentedViewController.map { $0 !== prompt } ?? false }
     }
