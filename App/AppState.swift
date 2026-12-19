@@ -94,6 +94,7 @@ struct AppState: DirectState {
         self.connectionAlarmSound = defaults.connectionAlarmSound
         self.connectionPeripheralUUID = defaults.connectionPeripheralUUID
         self.customCalibration = defaults.customCalibration
+        self.calibratedSensorSerial = defaults.calibratedSensorSerial
         self.expiringAlarmSound = defaults.expiringAlarmSound
         self.normalGlucoseNotification = defaults.normalGlucoseNotification
         self.alarmGlucoseNotification = defaults.alarmGlucoseNotification
@@ -191,6 +192,7 @@ struct AppState: DirectState {
     var scoredPersonalFoodValues: [PersonalFood] = []
     var recentFoodCorrections: [FoodCorrection] = []
     var recentMealEntries: [MealEntry] = []
+    var foodEntryRequest: FoodEntryRequest?
     var mealEntryValues: [MealEntry] = []
     // GRDB-backed: loaded by journalNoteStoreMiddleware, never persisted to
     // UserDefaults (the 3-file pattern — CLAUDE.md "Adding New State Properties").
@@ -256,6 +258,7 @@ struct AppState: DirectState {
     var connectionAlarmSound: NotificationSound { didSet { defaults.connectionAlarmSound = connectionAlarmSound } }
     var connectionPeripheralUUID: String? { didSet { defaults.connectionPeripheralUUID = connectionPeripheralUUID } }
     var customCalibration: [CustomCalibration] { didSet { defaults.customCalibration = customCalibration } }
+    var calibratedSensorSerial: String? { didSet { defaults.calibratedSensorSerial = calibratedSensorSerial } }
     var expiringAlarmSound: NotificationSound { didSet { defaults.expiringAlarmSound = expiringAlarmSound } }
     var normalGlucoseNotification: Bool { didSet { defaults.normalGlucoseNotification = normalGlucoseNotification } }
     var alarmGlucoseNotification: Bool { didSet { defaults.alarmGlucoseNotification = alarmGlucoseNotification } }

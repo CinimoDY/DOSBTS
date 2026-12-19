@@ -96,6 +96,7 @@ enum DirectAction {
     case setMealEntryValues(mealEntryValues: [MealEntry])
     case setJournalNoteValues(journalNoteValues: [JournalNote])
     case setRecentMealEntries(recentMealEntries: [MealEntry])
+    case setFoodEntryRequest(request: FoodEntryRequest?)
     case setInsulinDeliveryValues(insulinDeliveryValues: [InsulinDelivery])
     case setMinSelectedDate(minSelectedDate: Date)
     case setSelectedDate(selectedDate: Date?)

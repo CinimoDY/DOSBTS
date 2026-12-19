@@ -160,8 +160,12 @@ struct ContentView: View {
                 // predicate sees the treatment flags before
                 // presentTreatmentSheetIfNeeded clears showTreatmentPrompt (R7).
                 store.dispatch(.recheckOverdueTreatment)
+                presentFoodEntryIfRequested()
                 presentWhatsNewIfNeeded()
                 presentTreatmentSheetIfNeeded()
+            }
+            .onChange(of: store.state.foodEntryRequest) { _, _ in
+                presentFoodEntryIfRequested()
             }
             .onChange(of: store.state.appState) { _, newValue in
                 // Foreground returns where the value transitions to .active
@@ -196,6 +200,11 @@ struct ContentView: View {
 
                 if newPhase == .background, store.state.preventScreenLock {
                     store.dispatch(.setPreventScreenLock(enabled: false))
+                }
+
+                if newPhase == .background {
+                    // Siri knows the foods by name only as of the last call.
+                    DOSBTSAppShortcuts.updateAppShortcutParameters()
                 }
 
                 if newPhase == .active {
@@ -296,6 +305,17 @@ struct ContentView: View {
 
         sheets.dismiss()
         store.dispatch(.clearStaleTreatmentPrompt)
+    }
+
+    /// Siri asked for the camera, the scanner or an estimate. Log Meal takes the request
+    /// itself, so this also works while it is already open.
+    private func presentFoodEntryIfRequested() {
+        guard store.state.foodEntryRequest != nil else { return }
+        if case .whatsNew = sheets.activeSheet {
+            sheets.dismissThenPresent(.meal)
+        } else {
+            sheets.present(.meal)
+        }
     }
 
     /// Auto-present "What's New" once per update (DMNC-1147). Pure decision in

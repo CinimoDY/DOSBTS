@@ -7,7 +7,11 @@ import SwiftUI
 import UIKit
 
 struct CameraView: UIViewControllerRepresentable {
+    #if targetEnvironment(simulator)
+    var sourceType: UIImagePickerController.SourceType = .photoLibrary // no camera there
+    #else
     var sourceType: UIImagePickerController.SourceType = .camera
+    #endif
     var onCapture: (UIImage) -> Void
     @Environment(\.dismiss) var dismiss
 

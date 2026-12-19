@@ -89,6 +89,10 @@ class DirectNotifications {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
+    var isPlayingSound: Bool {
+        player?.isPlaying ?? false
+    }
+
     func setVolume(volume: Float) {
         player?.volume = volume
     }

@@ -22,6 +22,7 @@ private enum Keys: String {
     case connectionAlarmSound = "libre-direct.settings.connection-alarm-sound"
     case connectionPeripheralUUID = "libre-direct.sensor-ble-connection.peripheral-uuid"
     case customCalibration = "libre-direct.settings.custom-calibration"
+    case calibratedSensorSerial = "libre-direct.settings.calibrated-sensor-serial"
     case expiringAlarmSound = "libre-direct.settings.expiring-alarm-sound"
     case normalGlucoseNotification = "libre-direct.settings.normal-glucose-notification"
     case alarmGlucoseNotification = "libre-direct.settings.alarm-glucose-notification"
@@ -302,6 +303,15 @@ extension UserDefaults {
         }
         set {
             set(newValue.rawValue, forKey: Keys.connectionAlarmSound.rawValue)
+        }
+    }
+
+    var calibratedSensorSerial: String? {
+        get {
+            return string(forKey: Keys.calibratedSensorSerial.rawValue)
+        }
+        set {
+            set(newValue, forKey: Keys.calibratedSensorSerial.rawValue)
         }
     }
 

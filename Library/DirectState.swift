@@ -45,6 +45,8 @@ protocol DirectState {
     var connectionPeripheralUUID: String? { get set }
     var connectionState: SensorConnectionState { get set }
     var customCalibration: [CustomCalibration] { get set }
+    /// Whose calibrations are kept while no sensor is known (`.resetSensor`).
+    var calibratedSensorSerial: String? { get set }
     var expiringAlarmSound: NotificationSound { get set }
     var normalGlucoseNotification: Bool { get set }
     var alarmGlucoseNotification: Bool { get set }
@@ -59,6 +61,8 @@ protocol DirectState {
     var insulinDeliveryValues: [InsulinDelivery] { get set }
     var favoriteFoodValues: [FavoriteFood] { get set }
     var recentMealEntries: [MealEntry] { get set }
+    /// Set by Siri, taken by the Log Meal sheet.
+    var foodEntryRequest: FoodEntryRequest? { get set }
     var mealEntryValues: [MealEntry] { get set }
     var journalNoteValues: [JournalNote] { get set }
     var latestBloodGlucose: BloodGlucose? { get set }
