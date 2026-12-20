@@ -7,6 +7,26 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 151] — 2026-12-20
+
+### Added
+- {test} Touch the curve: while you drag, the chart also shows the last meal before that moment and the insulin on board then — DMNC-1851, PR #144
+- {test} Log Meal: "Often around 08:00" lists up to three foods you often log around this time of day, worked out on your phone — DMNC-1851, PR #144
+- {test} Meal sheet: tap one meal on the chart to see its glucose curve, with the value before, the highest in two hours and the change — DMNC-1851, PR #144
+- Log Meal: a line says what tapping and holding a food does — DMNC-1851, PR #144
+
+### Changed
+- {test} Log: one list per day, newest first, so a meal and its insulin stand together. It shows the day's totals, and buttons show only meals, insulin or notes. Statistics and single sensor readings moved to Reports at the end of the list — DMNC-1851, PR #144
+- {test} Insulin: the units are the biggest thing on the screen, and one wide button at the bottom says what gets logged, such as "LOG 5U MEAL · 14:05" — DMNC-1851, PR #144
+- Insulin: "Already on board" now shows for every kind of insulin, not only for corrections — DMNC-1851, PR #144
+- {test} Digest: opens with a sentence the app writes itself, without AI, and a time in range bar. Lows and highs are counted as episodes, not as single readings — DMNC-1851, PR #144
+- {test} Overview: the chart's scale goes up to 230 on calm days and to 300 or more when you go higher. The day arrows moved next to 3h, 6h, 12h and 24h — DMNC-1851, PR #144
+- Tabs are called Glucose, Log, Digest and Settings, with Settings last — DMNC-1851, PR #144
+
+### Fixed
+- Log and Log Meal no longer have grey bands between their sections — DMNC-1851, PR #144
+- Insulin: an amount such as 0.25 U is shown in full, not rounded to one decimal — DMNC-1851, PR #144
+
 ## [Build 150] — 2026-12-19
 
 ### Added
