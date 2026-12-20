@@ -7,6 +7,12 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 153] — 2026-12-20
+
+### Changed
+- {test} **One colour for each kind of entry.** Meals are amber, bolus and correction green, basal blue and exercise cyan. The Log, the Digest and the entry sheets now match the chart, where meals and bolus used to have each other's colours — DMNC-1855, PR #146
+- **Titles in What's New.** Each entry starts with a short title, so you can see at a glance what changed — DMNC-1849, PR #146
+
 ## [Build 152] — 2026-12-20
 
 ### Changed
