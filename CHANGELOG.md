@@ -7,12 +7,14 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 152] — 2026-12-20
+
 ### Changed
-- {test} Chart: insulin and exercise are drawn like meals, as bars on one line with the label under them. Insulin has the colours of the insulin on board curve — DMNC-1855
+- {test} Chart: insulin and exercise are drawn like meals, as bars on one line with the label under them. Insulin has the colours of the insulin on board curve — DMNC-1855, PR #145
 
 ### Fixed
-- Chart: an amount and its unit, such as "5U", no longer break onto two lines — DMNC-1855
-- Chart: the top number of the scale is no longer cut off — DMNC-1855
+- Chart: an amount and its unit, such as "5U", no longer break onto two lines — DMNC-1855, PR #145
+- Chart: the top number of the scale is no longer cut off — DMNC-1855, PR #145
 
 ## [Build 151] — 2026-12-20
 
