@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 151] — 2026-12-20
+
 ### Added
 - {test} Touch the curve: while you drag, the chart also shows the last meal before that moment and the insulin on board then — DMNC-1851, PR #144
 - {test} Log Meal: "Often around 08:00" lists up to three foods you often log around this time of day, worked out on your phone — DMNC-1851, PR #144
