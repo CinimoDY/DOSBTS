@@ -189,25 +189,32 @@ struct MarkerConsolidationTests {
     }
 }
 
-// MARK: - Carb bars (DMNC-1783)
+// MARK: - Meals and insulin under the chart (DMNC-1783, DMNC-1855)
 
-@Suite("Carb bar layout (DMNC-1783)")
-struct CarbBarLayoutTests {
+@Suite("Entry bar layout")
+struct EntryBarLayoutTests {
     private let base = Date(timeIntervalSince1970: 1_700_000_000)
 
-    private func meal(_ id: String, minute: Double, carbs: Double?) -> ConsolidatedMarkerGroup {
+    private func entry(_ id: String, _ type: EventMarkerType, _ value: Double?, minute: Double) -> ConsolidatedMarkerGroup {
         let time = base.addingTimeInterval(minute * 60)
         let marker = EventMarker(
-            id: id, time: time, type: .meal, label: "", rawValue: carbs ?? 0, sourceID: UUID(),
-            name: "Food \(id)", isUnquantified: carbs == nil
+            id: id, time: time, type: type, label: "", rawValue: value ?? 0, sourceID: UUID(), isUnquantified: value == nil
         )
         return ConsolidatedMarkerGroup(id: "group-\(id)", time: time, markers: [marker])
     }
 
-    private func layout(_ meals: [ConsolidatedMarkerGroup], scale: CGFloat = 1, width: CGFloat = 400) -> CarbBarLayout {
-        CarbBarLayout.make(meals: meals, laneWidth: width, maxBarHeight: 60) {
+    private func meal(_ id: String, minute: Double, carbs: Double?) -> ConsolidatedMarkerGroup {
+        entry(id, .meal, carbs, minute: minute)
+    }
+
+    private func layout(_ entries: [ConsolidatedMarkerGroup], scale: CGFloat = 1, width: CGFloat = 400) -> EntryBarLayout {
+        EntryBarLayout.make(entries: entries, laneWidth: width, maxBarHeight: 60) {
             CGFloat($0.timeIntervalSince(base) / 60) * scale
         }
+    }
+
+    private func labels(_ group: EntryBarLayout.Group) -> [String?] {
+        EntryBarLayout.Kind.allCases.map(group.label)
     }
 
     @Test("bar height is proportional to carbs, with 60g as the smallest full scale")
@@ -219,13 +226,33 @@ struct CarbBarLayoutTests {
         #expect(big.groups.flatMap(\.bars).map(\.height) == [60, 15])
     }
 
+    @Test("a meal and its insulin stand side by side, each on its own scale, under one label")
+    func mealWithInsulin() {
+        let result = layout([
+            entry("d", .basal, 20, minute: 101), entry("b", .bolus, 4, minute: 100),
+            entry("c", .correction, 1, minute: 100), meal("a", minute: 100, carbs: 60),
+        ])
+        #expect(result.groups.count == 1)
+        #expect(result.groups[0].bars.map(\.kind) == [.carbs, .bolus, .basal])
+        #expect(result.groups[0].bars.map(\.height) == [60, 30, 60])
+        let x = result.groups[0].bars.map(\.x)
+        #expect(zip(x, x.dropFirst()).allSatisfy { $1 - $0 == EntryBarLayout.barWidth + 1 })
+        #expect(labels(result.groups[0]) == ["60g", "\(5.0.asInsulin())U", "\(20.0.asInsulin())U"])
+        // The sheet gets every entry.
+        #expect(result.group(at: 100)?.markers.count == 4)
+    }
+
+    @Test("a kind without an entry leaves its row empty")
+    func emptyRows() {
+        #expect(labels(layout([entry("a", .basal, 20, minute: 100)]).groups[0]) == [nil, nil, "\(20.0.asInsulin())U"])
+    }
+
     @Test("close meals keep their own bars but share one label")
     func sharedLabel() {
-        let result = layout([meal("a", minute: 100, carbs: 20), meal("b", minute: 130, carbs: 40)])
+        let result = layout([meal("a", minute: 100, carbs: 20), meal("b", minute: 120, carbs: 40)])
         #expect(result.groups.count == 1)
-        #expect(result.groups[0].bars.map(\.x) == [100, 130])
-        #expect(result.groups[0].carbsLabel == "60g")
-        #expect(result.groups[0].nameLabel == "2 meals")
+        #expect(result.groups[0].bars.map(\.x) == [100, 120])
+        #expect(result.groups[0].label(.carbs) == "60g")
     }
 
     @Test("bars that would touch merge into one summed bar")
@@ -237,65 +264,66 @@ struct CarbBarLayoutTests {
 
     @Test("zooming in splits a shared label")
     func zoomSplits() {
-        let meals = [meal("a", minute: 30, carbs: 20), meal("b", minute: 60, carbs: 40)]
+        let meals = [meal("a", minute: 30, carbs: 20), meal("b", minute: 50, carbs: 40)]
         #expect(layout(meals, scale: 1).groups.count == 1)
-        #expect(layout(meals, scale: 4).groups.map(\.nameLabel) == ["Food a", "Food b"])
+        #expect(layout(meals, scale: 4).groups.map { $0.label(.carbs) } == ["20g", "40g"])
+    }
+
+    @Test("short amounts half an hour apart keep labels of their own")
+    func labelsFollowTheirText() {
+        let result = layout([meal("a", minute: 100, carbs: 20), entry("b", .bolus, 4, minute: 130)])
+        #expect(result.groups.map(\.labelX) == [100, 130])
     }
 
     @Test("a meal without carbs is marked unknown, not 0g")
     func unknownCarbs() {
         let result = layout([meal("a", minute: 100, carbs: nil), meal("b", minute: 300, carbs: 0)])
-        #expect(result.groups.map(\.carbsLabel) == ["?g", "0g"])
+        #expect(result.groups.map { $0.label(.carbs) } == ["?g", "0g"])
         #expect(result.groups.flatMap(\.bars).map(\.isUnquantified) == [true, false])
-        #expect(result.groups.flatMap(\.bars).allSatisfy { $0.height == CarbBarLayout.minBarHeight })
-    }
-
-    @Test("labels stay inside the lane and never overlap")
-    func labelsFit() {
-        for scale in stride(from: 0.1, through: 3, by: 0.1) {
-            let width = CGFloat(720 * scale)
-            let meals = [1.0, 40, 95, 130, 300, 330, 610, 719].map { meal("\($0)", minute: $0, carbs: 20) }
-            let groups = layout(meals, scale: scale, width: width).groups
-            for group in groups {
-                #expect(group.labelX - group.labelWidth / 2 >= -0.01)
-                #expect(group.labelX + group.labelWidth / 2 <= width + 0.01)
-            }
-            for (left, right) in zip(groups, groups.dropFirst()) {
-                #expect(left.labelX + left.labelWidth / 2 <= right.labelX - right.labelWidth / 2 + 0.01)
-            }
-        }
+        #expect(result.groups.flatMap(\.bars).allSatisfy { $0.height == EntryBarLayout.minBarHeight })
     }
 
     @Test("a shared label says when some of its meals have no carbs")
     func mixedUnknownCarbs() {
         let result = layout([meal("a", minute: 100, carbs: 40), meal("b", minute: 120, carbs: nil)])
-        #expect(result.groups.map(\.carbsLabel) == ["40g+?"])
-        #expect(result.groups[0].unknownCount == 1)
+        #expect(result.groups.map { $0.label(.carbs) } == ["40g+?"])
     }
 
-    @Test("meals outside the visible range sit at the edge, without a bar or a say in the scale")
-    func mealsOutsideRange() {
+    @Test("labels stay inside the lane and never overlap, and no entry is lost")
+    func labelsFit() {
+        for scale in stride(from: 0.2, through: 3, by: 0.1) {
+            let width = CGFloat(720 * scale)
+            let entries = [1.0, 40, 95, 130, 300, 330, 610, 719].flatMap {
+                [meal("m\($0)", minute: $0, carbs: 20), entry("i\($0)", .bolus, 4, minute: $0 + 3)]
+            }
+            let groups = layout(entries, scale: scale, width: width).groups
+            #expect(groups.flatMap(\.markers.markers).count == entries.count)
+            func left(_ group: EntryBarLayout.Group) -> CGFloat { group.labelX - group.markers.labelWidth / 2 }
+            func right(_ group: EntryBarLayout.Group) -> CGFloat { group.labelX + group.markers.labelWidth / 2 }
+            #expect(groups.allSatisfy { left($0) >= 0 && right($0) <= width })
+            #expect(zip(groups, groups.dropFirst()).allSatisfy { right($0) < left($1) })
+        }
+    }
+
+    @Test("entries outside the visible range sit at the edge, without a bar or a say in the scale")
+    func outsideRange() {
         let result = layout([
-            meal("a", minute: -200, carbs: 240), meal("b", minute: -90, carbs: 10),
+            meal("a", minute: -200, carbs: 240), entry("b", .basal, 22, minute: -90),
             meal("c", minute: 5, carbs: 30), meal("d", minute: 500, carbs: 20),
         ])
-        #expect(result.groups.map(\.nameLabel) == ["2 earlier", "Food c", "later"])
-        #expect(result.groups.map(\.carbsLabel) == ["250g", "30g", "20g"])
+        #expect(result.groups.map(labels) == [["‹240g", nil, "‹\(22.0.asInsulin())U"], ["30g", nil, nil], ["20g›", nil, nil]])
         #expect(result.groups.map(\.bars.count) == [0, 1, 0])
         #expect(result.groups[1].bars[0].height == 30)
         #expect(result.group(at: 30)?.markers.count == 2)
         // A bar at the very edge still gets its own tap.
         #expect(result.group(at: 5)?.id == "group-c")
-        for (left, right) in zip(result.groups, result.groups.dropFirst()) {
-            #expect(left.labelX + left.labelWidth / 2 <= right.labelX - right.labelWidth / 2 + 0.01)
-        }
     }
 
-    @Test("a tap picks the nearest meal and ignores empty space")
+    @Test("a tap picks the nearest entry, also a little beside it, and ignores empty space")
     func taps() {
-        let result = layout([meal("a", minute: 50, carbs: 20), meal("b", minute: 300, carbs: 40)])
+        let result = layout([meal("a", minute: 50, carbs: 20), entry("b", .bolus, 4, minute: 300)])
         #expect(result.group(at: 60)?.id == "group-a")
-        #expect(result.group(at: 290)?.id == "group-b")
+        #expect(result.group(at: 260)?.id == "group-b")
         #expect(result.group(at: 175) == nil)
         #expect(layout([]).group(at: 10) == nil)
     }
@@ -304,7 +332,7 @@ struct CarbBarLayoutTests {
     func mealJustOutside() {
         let result = layout([meal("a", minute: 405, carbs: 30)])
         #expect(result.groups.map(\.edge) == [nil])
-        #expect(result.groups[0].bars.map(\.x) == [400])
+        #expect(result.groups[0].bars.map(\.x) == [400 - EntryBarLayout.barWidth / 2])
     }
 
     @Test("doses outside the range are split off, merged per edge, and none is lost")
@@ -332,16 +360,16 @@ struct CarbBarLayoutTests {
         #expect(range(nil, nil, base).contains(base))
     }
 
-    @Test("when space is short the carb bars give way to the curve")
+    @Test("when space is short the meals and insulin give way to the curve")
     func laneBudget() {
         let full = ChartLaneBudget(available: 300)
-        #expect(full.showsCarbs && full.chartHeight == 246)
-        let tight = ChartLaneBudget(available: 190)
-        #expect(!tight.showsCarbs && tight.chartHeight == 190)
+        #expect(full.showsEntries && full.chartHeight == 234)
+        let tight = ChartLaneBudget(available: 200)
+        #expect(!tight.showsEntries && tight.chartHeight == 200)
         #expect(ChartLaneBudget(available: 600).chartHeight == ChartLaneBudget.maxChart)
         for available in stride(from: CGFloat(80), through: 600, by: 1) {
             let budget = ChartLaneBudget(available: available)
-            #expect(budget.chartHeight + (budget.showsCarbs ? 54 : 0) <= available)
+            #expect(budget.chartHeight + (budget.showsEntries ? ChartLaneBudget.entryLane : 0) <= available)
         }
     }
 

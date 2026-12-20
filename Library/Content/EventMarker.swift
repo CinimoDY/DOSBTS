@@ -2,7 +2,7 @@
 //  EventMarker.swift
 //  DOSBTS
 //
-//  Event marker types shared between ChartView, CarbBarLaneView, the Log
+//  Event marker types shared between ChartView, EntryLaneView, the Log
 //  and the unified entry/edit modal (DMNC-848).
 //
 
@@ -48,7 +48,7 @@ struct EventMarker: Identifiable, Equatable {
     let label: String
     let rawValue: Double
     let sourceID: UUID
-    /// Meal name, shown under its carb bar. Nil for insulin and exercise.
+    /// Meal name, for VoiceOver. Nil for insulin and exercise.
     var name: String? = nil
     /// A meal logged without a carb amount. `rawValue` is 0 then, which must not
     /// read as "0g of carbs".
@@ -57,8 +57,8 @@ struct EventMarker: Identifiable, Equatable {
 
 // MARK: - ChartTimeAxis
 
-/// Time → x mapping shared by the lanes above and below the glucose chart, so a
-/// marker, a carb bar and the curve line up at every zoom level.
+/// Time → x mapping shared by the glucose chart and the lane below it, so a
+/// bar and the curve line up at every zoom level.
 struct ChartTimeAxis {
     /// Space the chart's trailing y-axis labels take.
     static let yAxisPadding: CGFloat = 30
@@ -94,27 +94,27 @@ struct ChartTimeAxis {
 
 /// Shares out the height the Overview has for the chart. On a small phone with
 /// the treatment banner open there isn't room for everything. The curve matters
-/// most, so the carb bars give way to it.
+/// most, so the meals and insulin below it give way.
 struct ChartLaneBudget: Equatable {
-    static let carbLane: CGFloat = 54
+    static let entryLane: CGFloat = 66
     static let maxChart: CGFloat = 420
-    /// Below this the carb bars give way.
+    /// Below this the lane gives way.
     static let comfortableChart: CGFloat = 140
     static let minChart: CGFloat = 80
 
-    let showsCarbs: Bool
+    let showsEntries: Bool
     let chartHeight: CGFloat
 
     init(available: CGFloat) {
-        showsCarbs = available >= Self.comfortableChart + Self.carbLane
-        chartHeight = max(Self.minChart, min(Self.maxChart, available - (showsCarbs ? Self.carbLane : 0)))
+        showsEntries = available >= Self.comfortableChart + Self.entryLane
+        chartHeight = max(Self.minChart, min(Self.maxChart, available - (showsEntries ? Self.entryLane : 0)))
     }
 }
 
 // MARK: - Entries outside the visible range
 
 /// Entries can lie before the first or after the last reading (a sensor gap).
-/// The carb bars show them at that edge, marked as such, so none goes missing.
+/// The lane shows them at that edge, with an arrow, so none goes missing.
 enum ChartEdge: String {
     case earlier, later
 }

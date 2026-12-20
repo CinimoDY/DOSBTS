@@ -81,6 +81,12 @@ struct DayLog: Equatable, Identifiable {
 
     var id: Date { date }
 
+    /// Where the shown time starts: 24 hours ago, or the start of `selectedDate`.
+    static func loadedFrom(selectedDate: Date?, now: Date = Date(), calendar: Calendar = .current) -> Date {
+        selectedDate.map { calendar.startOfDay(for: $0) }
+            ?? now.addingTimeInterval(-Double(DirectConfig.lastChartHours) * 60 * 60)
+    }
+
     /// `entries` are the last 24 hours, or all of `selectedDate`. A basal dose is loaded for
     /// as long as it lasts, so one from before that is left out. The day itself always
     /// comes back, also when it is empty.
@@ -92,9 +98,7 @@ struct DayLog: Equatable, Identifiable {
         calendar: Calendar = .current
     ) -> [DayLog] {
         let shownDay = calendar.startOfDay(for: selectedDate ?? now)
-        let loadedFrom = selectedDate == nil
-            ? now.addingTimeInterval(-Double(DirectConfig.lastChartHours) * 60 * 60)
-            : shownDay
+        let loadedFrom = loadedFrom(selectedDate: selectedDate, now: now, calendar: calendar)
 
         var byDay = Dictionary(grouping: entries.filter { $0.time >= loadedFrom }) { calendar.startOfDay(for: $0.time) }
         byDay[shownDay, default: []] += []

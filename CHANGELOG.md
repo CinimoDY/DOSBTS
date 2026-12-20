@@ -7,6 +7,13 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+- {test} **Insulin is back, next to the meals.** Carbs, bolus and basal now share one box under the chart, each with its own colour and row — DMNC-1855
+- {test} **Amounts only under the chart.** All in one text size. Tap a bar to see what it was, change it or delete it — DMNC-1855
+
+### Removed
+- **Basal block inside the chart.** Basal now has its own bar under it. The star for scored meals is gone too: the meal's impact is in its sheet — DMNC-1855
+
 ## [Build 154] — 2026-12-20
 
 ### Changed

@@ -12,7 +12,6 @@ func mealImpactStoreMiddleware() -> Middleware<DirectState, DirectAction> {
         switch action {
         case .startup:
             DataStore.shared.createMealImpactTable()
-            // Table creation only — loadScoredMealEntryIds is triggered by .setAppState(.active)
             return Empty().eraseToAnyPublisher()
 
         case .setAppState(appState: let appState):
@@ -21,12 +20,8 @@ func mealImpactStoreMiddleware() -> Middleware<DirectState, DirectAction> {
             }
             // Retroactive scan: compute impacts for meals that have completed their 2hr window
             return DataStore.shared.computePendingMealImpacts().flatMap { _ in
-                Publishers.MergeMany([
-                    Just(DirectAction.loadScoredMealEntryIds)
-                        .setFailureType(to: DirectError.self),
-                    Just(DirectAction.loadScoredPersonalFoods)
-                        .setFailureType(to: DirectError.self),
-                ]).eraseToAnyPublisher()
+                Just(DirectAction.loadScoredPersonalFoods)
+                    .setFailureType(to: DirectError.self)
             }.eraseToAnyPublisher()
 
         // Cross-middleware: .addSensorGlucose is also handled by SensorConnector,
@@ -34,37 +29,19 @@ func mealImpactStoreMiddleware() -> Middleware<DirectState, DirectAction> {
         case .addSensorGlucose:
             // Incremental: check if any meals just completed their 2hr window
             return DataStore.shared.computePendingMealImpacts().flatMap { _ in
-                Publishers.MergeMany([
-                    Just(DirectAction.loadScoredMealEntryIds)
-                        .setFailureType(to: DirectError.self),
-                    Just(DirectAction.loadScoredPersonalFoods)
-                        .setFailureType(to: DirectError.self),
-                ]).eraseToAnyPublisher()
+                Just(DirectAction.loadScoredPersonalFoods)
+                    .setFailureType(to: DirectError.self)
             }.eraseToAnyPublisher()
 
         // Cross-middleware: MealStore also handles .deleteMealEntry
         // Cascade delete: remove MealImpact when meal is deleted
         case .deleteMealEntry(mealEntry: let mealEntry):
             DataStore.shared.deleteMealImpact(byMealEntryId: mealEntry.id)
-            return Just(DirectAction.loadScoredMealEntryIds)
-                .setFailureType(to: DirectError.self)
-                .eraseToAnyPublisher()
 
         // Cross-middleware: MealStore also handles .updateMealEntry
         // A meal at another time has another 2 hours after it: score it again.
         case .updateMealEntry(mealEntry: let mealEntry):
             DataStore.shared.deleteMealImpact(ofMovedMeal: mealEntry)
-            return Just(DirectAction.loadScoredMealEntryIds)
-                .setFailureType(to: DirectError.self)
-                .eraseToAnyPublisher()
-
-        case .loadScoredMealEntryIds:
-            guard state.appState == .active else {
-                return Empty().eraseToAnyPublisher()
-            }
-            return DataStore.shared.getScoredMealEntryIds().map { ids in
-                DirectAction.setScoredMealEntryIds(scoredMealEntryIds: ids)
-            }.eraseToAnyPublisher()
 
         default:
             break
@@ -269,31 +246,6 @@ private extension DataStore {
             }
         } catch {
             DirectLog.error("\(error)")
-        }
-    }
-
-    func getScoredMealEntryIds() -> Future<Set<UUID>, DirectError> {
-        return Future { promise in
-            guard let dbQueue = self.dbQueue else {
-                promise(.success(Set()))
-                return
-            }
-
-            dbQueue.asyncRead { asyncDB in
-                do {
-                    let db = try asyncDB.get()
-                    let rows = try Row.fetchAll(db,
-                        sql: "SELECT \(MealImpact.Columns.mealEntryId.name) FROM \(MealImpact.Table)"
-                    )
-                    let ids = Set(rows.compactMap { row -> UUID? in
-                        guard let uuidString: String = row[MealImpact.Columns.mealEntryId.name] else { return nil }
-                        return UUID(uuidString: uuidString)
-                    })
-                    promise(.success(ids))
-                } catch {
-                    promise(.failure(.withError(error)))
-                }
-            }
         }
     }
 }

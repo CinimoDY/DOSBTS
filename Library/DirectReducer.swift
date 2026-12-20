@@ -715,10 +715,6 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         guard state.showUsualRange else { break }
         state.usualRange = evidence
 
-    // MARK: Meal Impact
-    case .setScoredMealEntryIds(scoredMealEntryIds: let ids):
-        state.scoredMealEntryIds = ids
-
     // MARK: Daily Digest
     case .loadDailyDigest(date: let date):
         state.dailyDigestDate = date
