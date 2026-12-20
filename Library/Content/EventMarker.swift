@@ -2,7 +2,7 @@
 //  EventMarker.swift
 //  DOSBTS
 //
-//  Event marker types shared between ChartView, EntryLaneView, the Log
+//  Event marker types shared between ChartView, its lanes, the Log
 //  and the unified entry/edit modal (DMNC-848).
 //
 
@@ -57,8 +57,8 @@ struct EventMarker: Identifiable, Equatable {
 
 // MARK: - ChartTimeAxis
 
-/// Time → x mapping shared by the glucose chart and the lane below it, so a
-/// bar and the curve line up at every zoom level.
+/// Time → x mapping shared by the glucose chart and its lanes, so a
+/// marker and the curve line up at every zoom level.
 struct ChartTimeAxis {
     /// Space the chart's trailing y-axis labels take.
     static let yAxisPadding: CGFloat = 30
@@ -94,27 +94,31 @@ struct ChartTimeAxis {
 
 /// Shares out the height the Overview has for the chart. On a small phone with
 /// the treatment banner open there isn't room for everything. The curve matters
-/// most, so the meals and insulin below it give way.
+/// most: the meals go first, then the insulin.
 struct ChartLaneBudget: Equatable {
-    static let entryLane: CGFloat = 66
-    static let maxChart: CGFloat = 420
-    /// Below this the lane gives way.
+    static let insulinLane: CGFloat = 40
+    static let mealLane: CGFloat = 40
+    static let maxChart: CGFloat = 400
+    /// Below this the lanes give way.
     static let comfortableChart: CGFloat = 140
     static let minChart: CGFloat = 80
 
-    let showsEntries: Bool
+    let showsInsulin: Bool
+    let showsMeals: Bool
     let chartHeight: CGFloat
 
     init(available: CGFloat) {
-        showsEntries = available >= Self.comfortableChart + Self.entryLane
-        chartHeight = max(Self.minChart, min(Self.maxChart, available - (showsEntries ? Self.entryLane : 0)))
+        showsInsulin = available >= Self.comfortableChart + Self.insulinLane
+        showsMeals = available >= Self.comfortableChart + Self.insulinLane + Self.mealLane
+        let lanes = (showsInsulin ? Self.insulinLane : 0) + (showsMeals ? Self.mealLane : 0)
+        chartHeight = max(Self.minChart, min(Self.maxChart, available - lanes))
     }
 }
 
 // MARK: - Entries outside the visible range
 
 /// Entries can lie before the first or after the last reading (a sensor gap).
-/// The lane shows them at that edge, with an arrow, so none goes missing.
+/// The lanes show them at that edge, with an arrow, so none goes missing.
 enum ChartEdge: String {
     case earlier, later
 }
@@ -123,9 +127,13 @@ extension ConsolidatedMarkerGroup {
     /// How far past the edge still counts as on the curve: about a bar's width.
     static let edgeTolerance: CGFloat = 12
 
+    typealias RangeSplit = (
+        earlier: ConsolidatedMarkerGroup?, visible: [ConsolidatedMarkerGroup], later: ConsolidatedMarkerGroup?
+    )
+
     static func splitByRange(
         _ groups: [ConsolidatedMarkerGroup], width: CGFloat, xFor: (Date) -> CGFloat
-    ) -> (earlier: ConsolidatedMarkerGroup?, visible: [ConsolidatedMarkerGroup], later: ConsolidatedMarkerGroup?) {
+    ) -> RangeSplit {
         func merged(_ groups: [ConsolidatedMarkerGroup]) -> ConsolidatedMarkerGroup? {
             groups.first.map { ConsolidatedMarkerGroup(id: $0.id, time: $0.time, markers: groups.flatMap(\.markers)) }
         }
@@ -188,12 +196,22 @@ extension ConsolidatedMarkerGroup {
         estimatedWidth: (ConsolidatedMarkerGroup) -> CGFloat,
         minGap: CGFloat
     ) -> [ConsolidatedMarkerGroup] {
+        consolidateByOverlap(groups, centre: { xFor($0.time) }, estimatedWidth: estimatedWidth, minGap: minGap)
+    }
+
+    /// The same walk for footprints that aren't centred on the group's time.
+    static func consolidateByOverlap(
+        _ groups: [ConsolidatedMarkerGroup],
+        centre: (ConsolidatedMarkerGroup) -> CGFloat,
+        estimatedWidth: (ConsolidatedMarkerGroup) -> CGFloat,
+        minGap: CGFloat
+    ) -> [ConsolidatedMarkerGroup] {
         var visual: [ConsolidatedMarkerGroup] = []
 
         for group in groups.sorted(by: { $0.time < $1.time }) {
             if let last = visual.last {
-                let lastX = xFor(last.time)
-                let groupX = xFor(group.time)
+                let lastX = centre(last)
+                let groupX = centre(group)
                 let mergeDistance = (estimatedWidth(last) + estimatedWidth(group)) / 2 + minGap
                 if groupX - lastX < mergeDistance {
                     let merged = last.markers + group.markers

@@ -632,6 +632,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setLabSweeps(evidence: let evidence):
         state.labSweeps = evidence
 
+    // MARK: Marker Lane Position (DMNC-848 D7)
+    case .setMarkerLanePosition(position: let position):
+        state.markerLanePosition = position
+
     // MARK: IOB
     case .setBolusInsulinPreset(preset: let preset):
         state.bolusInsulinPreset = preset

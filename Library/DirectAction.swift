@@ -223,6 +223,9 @@ enum DirectAction {
     case loadLabSweeps(days: Int)
     case setLabSweeps(evidence: LabSweepEvidence?)
 
+    // MARK: Marker Lane Position (DMNC-848 D7)
+    case setMarkerLanePosition(position: MarkerLanePosition)
+
     // MARK: IOB
     case setBolusInsulinPreset(preset: InsulinPreset)
     case setBasalDIAMinutes(minutes: Int)
