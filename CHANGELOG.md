@@ -7,8 +7,10 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 159] — 2026-12-20
+
 ### Changed
-- {test} **Settings fits the screen.** The six categories share the height there is, on any iPhone, with bigger icons and titles. Only where that is too little does the list scroll — DMNC-1855
+- {test} **Settings fits the screen.** The six categories share the height there is, on any iPhone, with bigger icons and titles. Only where that is too little does the list scroll — DMNC-1855, PR #152
 
 ## [Build 158] — 2026-12-20
 
