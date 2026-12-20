@@ -20,38 +20,6 @@ private func reduce(_ state: inout DirectState, _ action: DirectAction) {
     directReducer(state: &state, action: action)
 }
 
-// MARK: - Meal Impact Reducer
-
-@Suite("Meal Impact Reducer")
-struct MealImpactReducerTests {
-
-    @Test("setScoredMealEntryIds populates state")
-    func setScoredIds() {
-        var state: DirectState = makeState()
-        let ids: Set<UUID> = [UUID(), UUID(), UUID()]
-        reduce(&state, .setScoredMealEntryIds(scoredMealEntryIds: ids))
-        #expect(state.scoredMealEntryIds == ids)
-    }
-
-    @Test("setScoredMealEntryIds replaces previous set")
-    func replacesScoredIds() {
-        var state: DirectState = makeState()
-        let first: Set<UUID> = [UUID()]
-        let second: Set<UUID> = [UUID(), UUID()]
-        reduce(&state, .setScoredMealEntryIds(scoredMealEntryIds: first))
-        reduce(&state, .setScoredMealEntryIds(scoredMealEntryIds: second))
-        #expect(state.scoredMealEntryIds == second)
-    }
-
-    @Test("setScoredMealEntryIds with empty set clears state")
-    func clearsScoredIds() {
-        var state: DirectState = makeState()
-        reduce(&state, .setScoredMealEntryIds(scoredMealEntryIds: [UUID()]))
-        reduce(&state, .setScoredMealEntryIds(scoredMealEntryIds: []))
-        #expect(state.scoredMealEntryIds.isEmpty)
-    }
-}
-
 // MARK: - MealImpact Model
 
 @Suite("MealImpact Model")

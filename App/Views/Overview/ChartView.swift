@@ -107,11 +107,10 @@ struct ChartView: View {
                                         showUnsmoothedValues = !showUnsmoothedValues
                                     }
 
-                                    if budget.showsCarbs {
-                                        CarbBarLaneView(
-                                            meals: mealGroups,
+                                    if budget.showsEntries {
+                                        EntryLaneView(
+                                            entries: entryGroups,
                                             axis: timeAxis,
-                                            scoredMealEntryIds: store.state.scoredMealEntryIds,
                                             onTapGroup: onTapMarkerGroup
                                         )
                                     }
@@ -247,27 +246,6 @@ struct ChartView: View {
                 )
                 .symbolSize(Config.symbolSize)
                 .foregroundStyle(AmberTheme.cgaRed)
-            }
-
-            ForEach(insulinSeries.filter { $0.type == .basal && $0.starts <= $0.ends && $0.starts <= timeRange.upperBound && $0.ends >= timeRange.lowerBound }) { value in
-                RectangleMark(
-                    xStart: .value("Starts", max(value.starts, timeRange.lowerBound)),
-                    xEnd: .value("Ends", min(value.ends, timeRange.upperBound)),
-                    yStart: .value("Units", 0),
-                    yEnd: .value("Units", value.value.map(from: 0...20, to: 0...Double(alarmLow)))
-                )
-                .opacity(0.25)
-                // At the end of the block, where the insulin on board curve is lowest.
-                .annotation(position: .overlay, alignment: .topTrailing) {
-                    Text(verbatim: "\(value.value.asInsulin())U")
-                        .foregroundStyle(AmberTheme.amberSoft)
-                        .padding(.horizontal, 2.5)
-                        .background(AmberTheme.dosBlack.opacity(0.5))
-                        .bold()
-                        .font(DOSTypography.caption)
-                }
-                // Dim, so the insulin on board curve in front of it stands out.
-                .foregroundStyle(AmberTheme.amberSoft)
             }
 
             // MARK: - IOB decay curve
@@ -449,7 +427,7 @@ struct ChartView: View {
                 debounceSeriesMetadata()
                 updateSensorSeries()
                 // The IOB curve spans the loaded readings.
-                updateInsulinSeries()
+                updateIOBSeries()
                 updateSmoothedMinuteChange()
                 updateUsualRangeBand()
             }
@@ -460,7 +438,7 @@ struct ChartView: View {
 
                 debounceSeriesMetadata()
                 updateBloodSeries()
-                updateInsulinSeries()
+                updateIOBSeries()
                 updateUsualRangeBand()
             }
 
@@ -472,25 +450,25 @@ struct ChartView: View {
                 DirectLog.info("onChange: insulinDeliveryValues")
 
                 debounceSeriesMetadata()
-                updateInsulinSeries()
+                updateEntryGroups()
             }
 
         }.onChange(of: store.state.iobDeliveries) {
             if shouldRefresh {
                 DirectLog.info("onChange: iobDeliveries")
-                updateInsulinSeries()
+                updateIOBSeries()
             }
 
         }.onChange(of: store.state.bolusInsulinPreset) {
             if shouldRefresh {
                 DirectLog.info("onChange: bolusInsulinPreset")
-                updateInsulinSeries()
+                updateIOBSeries()
             }
 
         }.onChange(of: store.state.basalDIAMinutes) {
             if shouldRefresh {
                 DirectLog.info("onChange: basalDIAMinutes")
-                updateInsulinSeries()
+                updateIOBSeries()
             }
 
         }.onChange(of: store.state.mealEntryValues) {
@@ -498,7 +476,7 @@ struct ChartView: View {
                 DirectLog.info("onChange: mealEntryValues")
 
                 debounceSeriesMetadata()
-                updateMealGroups()
+                updateEntryGroups()
             }
 
         }.onChange(of: store.state.exerciseEntryValues) {
@@ -541,10 +519,10 @@ struct ChartView: View {
             updateSeriesMetadata()
             updateSensorSeries()
             updateBloodSeries()
-            updateInsulinSeries()
+            updateIOBSeries()
             updateExerciseSeries()
             updateSmoothedMinuteChange()
-            updateMealGroups()
+            updateEntryGroups()
             updateUsualRangeBand()
 
         }.chartOverlay { overlayProxy in
@@ -627,7 +605,6 @@ struct ChartView: View {
     @State private var glucoseSegments: [GlucoseSegment] = []
     @State private var rawSensorGlucoseSeries: [GlucoseDatapoint] = []
     @State private var bloodGlucoseSeries: [GlucoseDatapoint] = []
-    @State private var insulinSeries: [InsulinDatapoint] = []
     @State private var exerciseSeries: [ExerciseDatapoint] = []
     @State private var iobSeries: [(date: Date, total: Double, mealSnack: Double, corrBasal: Double)] = []
 
@@ -640,8 +617,8 @@ struct ChartView: View {
     @State private var selectedBloodPoint: GlucoseDatapoint? = nil
     @State private var selectedHeartRate: Int? = nil
 
-    /// Meals, for the carb bars.
-    @State private var mealGroups: [ConsolidatedMarkerGroup] = []
+    /// Meals and insulin, for the lane under the chart.
+    @State private var entryGroups: [ConsolidatedMarkerGroup] = []
 
     @State private var smoothedMinuteChange: Double? = nil
 
@@ -886,23 +863,19 @@ struct ChartView: View {
         }
     }
 
-    private func updateInsulinSeries() {
-        DirectLog.info("updateInsulinSeries()")
+    private func updateIOBSeries() {
+        DirectLog.info("updateIOBSeries()")
 
         // Snapshot all needed state up front. Building the bolus/basal
         // models on the main actor keeps the factory (which reads enum +
         // Int values) off the background queue too.
-        let insulinDeliveryValues = store.state.insulinDeliveryValues
         let bolusModel = ExponentialInsulinModel.bolus(preset: store.state.bolusInsulinPreset)
         let basalModel = ExponentialInsulinModel.basal(diaMinutes: store.state.basalDIAMinutes)
         let iobDeliveries = store.state.iobDeliveries
         let firstTS = firstTimestamp
         let lastTS = lastTimestamp
-        let range = visibleRange
 
         calculationQueue.async {
-            let insulinSeries = insulinDeliveryValues.map { $0.toDatapoint(minDate: range.lowerBound, maxDate: range.upperBound) }.compactMap { $0 }
-
             var iobPoints: [(date: Date, total: Double, mealSnack: Double, corrBasal: Double)] = []
 
             if !iobDeliveries.isEmpty, let first = firstTS, let last = lastTS {
@@ -924,7 +897,6 @@ struct ChartView: View {
             }
 
             DispatchQueue.main.async {
-                self.insulinSeries = insulinSeries
                 self.iobSeries = iobPoints
             }
         }
@@ -935,23 +907,35 @@ struct ChartView: View {
         self.exerciseSeries = store.state.exerciseEntryValues.map { $0.toDatapoint() }
     }
 
-    private func updateMealGroups() {
-        // One group per meal: the lane merges what would overlap at this zoom (DMNC-1415).
-        mealGroups = store.state.mealEntryValues
-            .sorted { $0.timestamp < $1.timestamp }
-            .map { meal in
-                let marker = EventMarker(
-                    id: "meal-\(meal.id.uuidString)",
-                    time: meal.timestamp,
-                    type: .meal,
-                    label: meal.carbsGrams.map { "\(Int($0.rounded()))g" } ?? String(meal.mealDescription.prefix(6)),
-                    rawValue: meal.carbsGrams ?? 0,
-                    sourceID: meal.id,
-                    name: meal.mealDescription,
-                    isUnquantified: meal.carbsGrams == nil
-                )
-                return ConsolidatedMarkerGroup(id: "group-\(marker.id)", time: marker.time, markers: [marker])
-            }
+    private func updateEntryGroups() {
+        let meals = store.state.mealEntryValues.map { meal in
+            EventMarker(
+                id: "meal-\(meal.id.uuidString)",
+                time: meal.timestamp,
+                type: .meal,
+                label: meal.carbsGrams.map { "\(Int($0.rounded()))g" } ?? "?g",
+                rawValue: meal.carbsGrams ?? 0,
+                sourceID: meal.id,
+                name: meal.mealDescription,
+                isUnquantified: meal.carbsGrams == nil
+            )
+        }
+        // A basal dose is loaded for as long as it lasts, also one from before the chart.
+        let loadedFrom = DayLog.loadedFrom(selectedDate: store.state.selectedDate)
+        let doses = store.state.insulinDeliveryValues.filter { $0.starts >= loadedFrom }.map { dose in
+            EventMarker(
+                id: "insulin-\(dose.id.uuidString)",
+                time: dose.starts,
+                type: dose.type.markerType,
+                label: "\(dose.units.asInsulin())U",
+                rawValue: dose.units,
+                sourceID: dose.id
+            )
+        }
+        // One group per entry: the lane merges what would overlap at this zoom (DMNC-1415).
+        entryGroups = (meals + doses)
+            .sorted { $0.time < $1.time }
+            .map { ConsolidatedMarkerGroup(id: "group-\($0.id)", time: $0.time, markers: [$0]) }
     }
 
     private func updateSmoothedMinuteChange() {

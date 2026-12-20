@@ -230,10 +230,6 @@ enum DirectAction {
     case setIOBDeliveries(deliveries: [InsulinDelivery])
     case loadIOBDeliveries
 
-    // MARK: Meal Impact
-    case loadScoredMealEntryIds
-    case setScoredMealEntryIds(scoredMealEntryIds: Set<UUID>)
-
     // MARK: Daily Digest
     case loadDailyDigest(date: Date)
     case setDailyDigest(digest: DailyDigest?)

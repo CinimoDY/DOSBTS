@@ -332,9 +332,6 @@ struct AppState: DirectState {
     var showSplitIOB: Bool { didSet { defaults.showSplitIOB = showSplitIOB } }
     var iobDeliveries: [InsulinDelivery] = []
 
-    // MARK: Meal Impact
-    var scoredMealEntryIds: Set<UUID> = []
-
     // MARK: Daily Digest
     var currentDailyDigest: DailyDigest?
     var dailyDigestDate: Date?

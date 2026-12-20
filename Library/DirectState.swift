@@ -154,7 +154,6 @@ protocol DirectState {
     var iobDeliveries: [InsulinDelivery] { get set }
 
     // MARK: Meal Impact
-    var scoredMealEntryIds: Set<UUID> { get set }
     var scoredPersonalFoodValues: [PersonalFood] { get set }
 
     // MARK: Food History Search (DMNC-1484)
