@@ -7,6 +7,9 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+- {test} **Tap a card to see what it means.** GMI, TIR, SD and CV now explain themselves under STATISTICS on the Overview and in Log → Reports → Statistics. This replaces the double-tap there — DMNC-1855
+
 ## [Build 156] — 2026-12-20
 
 ### Changed

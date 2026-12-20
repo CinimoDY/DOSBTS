@@ -27,6 +27,14 @@ struct GlucoseStatisticsComputedTests {
         )
     }
 
+    @Test("the TIR explanation names the limits in the chosen unit")
+    func tirExplanation() {
+        let mgdL = StatTerm.tir.explanation(low: 80, high: 180, glucoseUnit: .mgdL)
+        #expect(mgdL.contains("80–\(180.asGlucose(glucoseUnit: .mgdL, withUnit: true))"))
+        let mmolL = StatTerm.tir.explanation(low: 80, high: 180, glucoseUnit: .mmolL)
+        #expect(mmolL.contains("\(80.asGlucose(glucoseUnit: .mmolL))–\(180.asGlucose(glucoseUnit: .mmolL, withUnit: true))"))
+    }
+
     @Test("tir is 100 minus tor")
     func tirComputation() {
         let stats = makeStats(tbr: 5, tar: 10)

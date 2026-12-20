@@ -62,7 +62,27 @@ struct TimeInRangeReportView: View {
 struct StatisticsReportView: View {
     @EnvironmentObject var store: DirectStore
 
+    // Scrolls: with an explanation open it is taller than the Overview has room for, and
+    // an overflowing Overview pushes the INSULIN and MEAL buttons off the screen.
     var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                report
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: explained) {
+                if explained != nil { proxy.scrollTo(Self.gridID, anchor: .bottom) }
+            }
+        }
+    }
+
+    // MARK: Private
+
+    private static let gridID = "stat-grid"
+
+    @State private var explained: StatTerm?
+
+    private var report: some View {
         VStack(spacing: DOSSpacing.md) {
             if let stats = store.state.glucoseStatistics, stats.hasReadings {
                 HeroStatView(
@@ -72,31 +92,9 @@ struct StatisticsReportView: View {
                 )
                 .padding(.bottom, DOSSpacing.xs)
 
-                VStack(spacing: DOSSpacing.sm) {
-                    HStack(spacing: DOSSpacing.sm) {
-                        StatCard(label: "GMI", value: String(format: "%.1f%%", stats.gmi), help: "≈ A1C")
-                        StatCard(
-                            label: "TIR",
-                            value: String(format: "%.0f%%", stats.tir),
-                            valueColor: tirColor(stats.tir),
-                            help: tirHelp(stats.tir)
-                        )
-                    }
-                    HStack(spacing: DOSSpacing.sm) {
-                        StatCard(
-                            label: "SD",
-                            value: Int(stats.stdev.rounded()).asGlucose(glucoseUnit: store.state.glucoseUnit),
-                            help: store.state.glucoseUnit.localizedDescription
-                        )
-                        StatCard(
-                            label: "CV",
-                            value: String(format: "%.1f%%", stats.cv),
-                            valueColor: stats.cv <= 33 ? AmberTheme.cgaGreen : AmberTheme.amber,
-                            help: stats.cv <= 33 ? "Stable" : "Variable"
-                        )
-                    }
-                }
-                .padding(.horizontal, DOSSpacing.md)
+                GlucoseStatGrid(stats: stats, explained: $explained)
+                    .id(Self.gridID)
+                    .padding(.horizontal, DOSSpacing.md)
 
                 HStack {
                     Text("\(stats.readings) readings")

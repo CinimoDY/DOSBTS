@@ -90,7 +90,6 @@ protocol DirectState {
     /// Live readings of the last 6 h, also filled in the background. See `RecentGlucose`.
     var recentSensorGlucose: [SensorGlucose] { get set }
     var sensorInterval: Int { get set }
-    var showAnnotations: Bool { get set }
     var statisticsDays: Int { get set }
     var glucoseStatistics: GlucoseStatistics? { get set }
     var targetValue: Int { get set }

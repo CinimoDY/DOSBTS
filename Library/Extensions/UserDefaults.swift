@@ -55,7 +55,6 @@ private enum Keys: String {
     case sharedTransmitterFirmware = "glucosedirect--transmitter-firmware"
     case sharedTransmitterHardware = "glucosedirect--transmitter-hardware"
     case transmitter = "libre-direct.settings.transmitter"
-    case showAnnotations = "libre-direct.settings.show-annotations"
     case showSmoothedGlucose = "libre-direct.settings.smooth-chart-values"
     case showInsulinInput = "libre-direct.settings.show-insulin-delivery-input"
     case showScanlines = "libre-direct.settings.show-scanlines"
@@ -802,19 +801,6 @@ extension UserDefaults {
         }
         set {
             set(newValue, forKey: Keys.sensorInterval.rawValue)
-        }
-    }
-
-    var showAnnotations: Bool {
-        get {
-            if object(forKey: Keys.showAnnotations.rawValue) != nil {
-                return bool(forKey: Keys.showAnnotations.rawValue)
-            }
-
-            return true
-        }
-        set {
-            set(newValue, forKey: Keys.showAnnotations.rawValue)
         }
     }
 
