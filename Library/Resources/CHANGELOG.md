@@ -7,6 +7,15 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 156] — 2026-12-20
+
+### Changed
+- {test} **Insulin is back above the chart.** Each dose is a box with its units: bolus green, basal blue. All boxes have the same height and stand on one line, with a tick at the time of the injection. Tap one to see, change or delete it — DMNC-1855, PR #149
+- **Bars are only for meals again.** The curve inside the chart still shows how much insulin is left in your body — DMNC-1855, PR #149
+
+### Added
+- **Insulin above or below the chart.** The setting is back: Settings → Glucose & Display → Insulin markers — DMNC-1855, PR #149
+
 ## [Build 155] — 2026-12-20
 
 ### Changed
