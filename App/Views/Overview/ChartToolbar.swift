@@ -98,7 +98,7 @@ struct ChartReportTypeRow: View {
 
 // MARK: - ChartZoomRow
 
-/// Bottom selector: hours zoom (3h · 6h · 12h · 24h) for the GLUCOSE tab,
+/// Bottom selector: day buttons and hours zoom (< 3h · 6h · 12h · 24h >) for the GLUCOSE tab,
 /// or day window (7d · 30d · 90d · ALL) for TIME IN RANGE / STATISTICS.
 /// Sits below the chart for natural reading order: pick a view, see the
 /// chart, then pick a window.
@@ -124,14 +124,20 @@ struct ChartZoomRow: View {
     }
 
     private var hoursRow: some View {
-        HStack(spacing: DOSSpacing.md) {
-            ForEach(HoursZoom.allCases, id: \.self) { zoom in
-                ChartTabButton(
-                    label: zoom.label,
-                    isSelected: store.state.chartZoomLevel == zoom.level,
-                    action: { store.dispatch(.setChartZoomLevel(level: zoom.level)) }
-                )
+        HStack(spacing: 0) {
+            DayStepButton(direction: .back)
+            Spacer()
+            HStack(spacing: DOSSpacing.md) {
+                ForEach(HoursZoom.allCases, id: \.self) { zoom in
+                    ChartTabButton(
+                        label: zoom.label,
+                        isSelected: store.state.chartZoomLevel == zoom.level,
+                        action: { store.dispatch(.setChartZoomLevel(level: zoom.level)) }
+                    )
+                }
             }
+            Spacer()
+            DayStepButton(direction: .forward)
         }
     }
 

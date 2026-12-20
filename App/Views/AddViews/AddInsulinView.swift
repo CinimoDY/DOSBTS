@@ -15,11 +15,11 @@ struct AddInsulinView: View {
     @State var insulinType: InsulinType = .snackBolus
 
     // Batch staging (DMNC-1413): entries queued via STAGE ENTRY, committed all
-    // at once on CONFIRM. See `InsulinBatchBuilder` for the pure commit-set /
+    // at once by the button at the bottom. See `InsulinBatchBuilder` for the pure commit-set /
     // staged-IOB rules this view delegates to.
     @State private var staged: [InsulinDelivery] = []
     @State private var showDiscardConfirm = false
-    // Reentrancy guard: a rapid double-tap on CONFIRM during the dismiss
+    // Reentrancy guard: a rapid double-tap on the button during the dismiss
     // animation would dispatch the batch twice — and because the current-form
     // entry gets a fresh UUID per commitSet evaluation, the second dispatch
     // would create a genuine duplicate dose record that batch-UNDO couldn't
@@ -65,7 +65,7 @@ struct AddInsulinView: View {
         ).mealSnackIOB
     }
 
-    /// The full set CONFIRM will commit: staged entries plus the current form
+    /// The full set the button will commit: staged entries plus the current form
     /// if it holds a valid (units > 0) entry the user never staged.
     private var commitSet: [InsulinDelivery] {
         InsulinBatchBuilder.commitSet(
@@ -75,11 +75,6 @@ struct AddInsulinView: View {
             starts: starts,
             ends: ends
         )
-    }
-
-    private var confirmLabel: String {
-        let count = commitSet.count
-        return count > 1 ? "CONFIRM \(count)" : "CONFIRM"
     }
 
     var body: some View {
@@ -104,8 +99,14 @@ struct AddInsulinView: View {
                         endsRow
                     }
 
-                    if insulinType == .correctionBolus, currentIOB > 0.05 {
-                        iobWarning
+                    if currentIOB > 0.05 {
+                        if insulinType == .correctionBolus {
+                            iobWarning
+                        } else {
+                            Text(verbatim: iobLine)
+                                .font(DOSTypography.bodySmall)
+                                .foregroundStyle(AmberTheme.amberSoft)
+                        }
                     }
 
                     if (units ?? 0) > 0 {
@@ -129,12 +130,8 @@ struct AddInsulinView: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel", role: .cancel) { cancel() }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(confirmLabel) { confirm() }
-                        .disabled(commitSet.isEmpty)
-                        .foregroundStyle(commitSet.isEmpty ? AmberTheme.borderSubtle : AmberTheme.amber)
-                }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { logButton }
             // Auto-set ENDS to 24 hours after STARTS for basal entries — once-daily
             // injections (Tresiba/Lantus/Levemir) are the dominant case and saving
             // the manual date+time picker click on every entry is a meaningful win.
@@ -201,7 +198,9 @@ struct AddInsulinView: View {
                 step: 1.0,
                 range: 0...50,
                 unit: "U",
-                helpText: "tap value to type · ±1U steps"
+                helpText: "tap value to type · ±1U steps",
+                valueFont: DOSTypography.mono(size: 64, weight: .bold),
+                height: 104
             )
         }
     }
@@ -228,11 +227,31 @@ struct AddInsulinView: View {
         }
     }
 
+    /// Basal is left out here, as in the warning, so the line says which insulin it counts.
+    private var iobLine: String {
+        "Already on board \(String(format: "%.1f", currentIOB))U bolus" + (staged.isEmpty ? "" : ", with staged")
+    }
+
+    /// Says exactly what gets logged, within reach of the thumb.
+    private var logButton: some View {
+        Button { confirm() } label: {
+            Text(verbatim: InsulinBatchBuilder.logLabel(commitSet))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.dosPrimary)
+        .disabled(commitSet.isEmpty)
+        .padding(.horizontal, DOSSpacing.md)
+        .padding(.vertical, DOSSpacing.sm)
+        .background(AmberTheme.dosBlack)
+    }
+
     private var iobWarning: some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(AmberTheme.amber)
-            Text("ACTIVE IOB: \(String(format: "%.1f", currentIOB))U")
+            Text(verbatim: iobLine.uppercased())
                 .font(DOSTypography.caption)
                 .foregroundStyle(AmberTheme.amber)
             Spacer()

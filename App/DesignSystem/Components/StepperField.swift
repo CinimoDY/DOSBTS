@@ -12,6 +12,8 @@ struct StepperField: View {
     let range: ClosedRange<Double>
     var unit: String = ""
     var helpText: String? = nil
+    var valueFont: Font = DOSTypography.numeral
+    var height: CGFloat = 56
 
     @FocusState private var isFocused: Bool
     @State private var editorText: String = ""
@@ -25,7 +27,7 @@ struct StepperField: View {
                     Image(systemName: "minus")
                         .font(DOSTypography.mono(size: 18, weight: .medium))
                         .foregroundStyle(AmberTheme.amber)
-                        .frame(width: 60, height: 56)
+                        .frame(width: 60, height: height)
                         .background(AmberTheme.amber.opacity(0.08))
                         .contentShape(Rectangle())
                 }
@@ -38,11 +40,11 @@ struct StepperField: View {
                         // only commits on submit/focus-loss, and the decimal
                         // pad has no submit — a caller reading the binding
                         // from a toolbar button would get the stale value.
-                        TextField("", text: $editorText)
+                        TextField(title, text: $editorText, prompt: Text(verbatim: "—").foregroundStyle(AmberTheme.amberSoft))
                             .multilineTextAlignment(.center)
                             .keyboardType(.decimalPad)
                             .focused($isFocused)
-                            .font(DOSTypography.numeral)
+                            .font(valueFont)
                             .foregroundStyle(AmberTheme.amber)
                             .onChange(of: editorText) { _, newText in
                                 value = Self.parseEditorValue(newText)
@@ -62,9 +64,11 @@ struct StepperField: View {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             // Drop the trailing ".0" for whole numbers so the
                             // display matches what the user typed.
-                            Text(v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v))
-                                .font(DOSTypography.numeral)
+                            Text(Self.editorText(for: v))
+                                .font(valueFont)
                                 .foregroundStyle(AmberTheme.amber)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
                             if !unit.isEmpty {
                                 Text(unit)
                                     .font(DOSTypography.mono(size: 14))
@@ -74,7 +78,7 @@ struct StepperField: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 56)
+                .frame(height: height)
                 .contentShape(Rectangle())
                 .onTapGesture { isFocused = true }
 
@@ -84,7 +88,7 @@ struct StepperField: View {
                     Image(systemName: "plus")
                         .font(DOSTypography.mono(size: 18, weight: .medium))
                         .foregroundStyle(AmberTheme.amber)
-                        .frame(width: 60, height: 56)
+                        .frame(width: 60, height: height)
                         .background(AmberTheme.amber.opacity(0.08))
                         .contentShape(Rectangle())
                 }

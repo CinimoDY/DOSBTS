@@ -61,6 +61,8 @@ protocol DirectState {
     var insulinDeliveryValues: [InsulinDelivery] { get set }
     var favoriteFoodValues: [FavoriteFood] { get set }
     var recentMealEntries: [MealEntry] { get set }
+    /// Transient: foods often logged around this time of day. nil = not loaded yet.
+    var foodsAroundNow: FoodsAroundNow? { get set }
     /// Set by Siri, taken by the Log Meal sheet.
     var foodEntryRequest: FoodEntryRequest? { get set }
     var mealEntryValues: [MealEntry] { get set }
@@ -239,10 +241,6 @@ protocol DirectState {
     /// Chart report type tab (GLUCOSE / TIME IN RANGE / STATISTICS). Persisted
     /// so kill + relaunch restores the last-viewed chart mode.
     var selectedReportType: ReportType { get set }
-    /// Per-section expanded state for the Lists tab. Keys are the stable
-    /// `sectionName` strings passed to `CollapsableSection`; `true` = expanded.
-    /// Defaults to collapsed for any key not present.
-    var listSectionExpanded: [String: Bool] { get set }
 
     // MARK: What's New / changelog (DMNC-1147)
     /// Highest build whose "What's New" the user has seen. `0` is the

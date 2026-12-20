@@ -96,6 +96,7 @@ enum DirectAction {
     case setMealEntryValues(mealEntryValues: [MealEntry])
     case setJournalNoteValues(journalNoteValues: [JournalNote])
     case setRecentMealEntries(recentMealEntries: [MealEntry])
+    case setFoodsAroundNow(foods: FoodsAroundNow)
     case setFoodEntryRequest(request: FoodEntryRequest?)
     case setInsulinDeliveryValues(insulinDeliveryValues: [InsulinDelivery])
     case setMinSelectedDate(minSelectedDate: Date)
@@ -202,7 +203,6 @@ enum DirectAction {
 
     // MARK: View State Persistence (DMNC-1293)
     case setSelectedReportType(reportType: ReportType)
-    case setListSectionExpanded(sectionName: String, isExpanded: Bool)
 
     // MARK: What's New / changelog (DMNC-1147)
     /// Records the highest build whose What's New the user has seen. Dispatched

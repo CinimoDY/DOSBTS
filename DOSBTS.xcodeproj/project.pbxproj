@@ -28,6 +28,7 @@
 		TE0100010000000C000A000C /* AppOpenCountReducerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TE0100020000000C000A000C /* AppOpenCountReducerTests.swift */; };
 		TE0100010000000D000A000D /* AmberChipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TE0100020000000D000A000D /* AmberChipTests.swift */; };
 		TE0100010000000D000A0011 /* MealItemRowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TE0100020000000D000A0011 /* MealItemRowTests.swift */; };
+		TE01000100001851000A0001 /* DayLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TE01000200001851000A0001 /* DayLogTests.swift */; };
 		TE0100010000000D000A0012 /* SheetCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TE0100020000000D000A0012 /* SheetCoordinatorTests.swift */; };
 		TE0100010000000D000A0013 /* GlucoseStatusBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TE0100020000000D000A0013 /* GlucoseStatusBarTests.swift */; };
 		7D796C0FFEE00000000A0002 /* HoldToCommitProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D796C0FFEE00000000A0001 /* HoldToCommitProgressTests.swift */; };
@@ -130,6 +131,7 @@
 		TE0100020000000C000A000C /* AppOpenCountReducerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppOpenCountReducerTests.swift; sourceTree = "<group>"; };
 		TE0100020000000D000A000D /* AmberChipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmberChipTests.swift; sourceTree = "<group>"; };
 		TE0100020000000D000A0011 /* MealItemRowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealItemRowTests.swift; sourceTree = "<group>"; };
+		TE01000200001851000A0001 /* DayLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayLogTests.swift; sourceTree = "<group>"; };
 		TE0100020000000D000A0012 /* SheetCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetCoordinatorTests.swift; sourceTree = "<group>"; };
 		TE0100020000000D000A0013 /* GlucoseStatusBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseStatusBarTests.swift; sourceTree = "<group>"; };
 		7D796C0FFEE00000000A0001 /* HoldToCommitProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldToCommitProgressTests.swift; sourceTree = "<group>"; };
@@ -309,6 +311,7 @@
 				TE0100020000000C000A000C /* AppOpenCountReducerTests.swift */,
 				TE0100020000000D000A000D /* AmberChipTests.swift */,
 				TE0100020000000D000A0011 /* MealItemRowTests.swift */,
+				TE01000200001851000A0001 /* DayLogTests.swift */,
 				TE0100020000000D000A0012 /* SheetCoordinatorTests.swift */,
 				TE0100020000000D000A0013 /* GlucoseStatusBarTests.swift */,
 				7D796C0FFEE00000000A0001 /* HoldToCommitProgressTests.swift */,
@@ -540,6 +543,7 @@
 				TE0100010000000C000A000C /* AppOpenCountReducerTests.swift in Sources */,
 				TE0100010000000D000A000D /* AmberChipTests.swift in Sources */,
 				TE0100010000000D000A0011 /* MealItemRowTests.swift in Sources */,
+				TE01000100001851000A0001 /* DayLogTests.swift in Sources */,
 				TE0100010000000D000A0012 /* SheetCoordinatorTests.swift in Sources */,
 				TE0100010000000D000A0013 /* GlucoseStatusBarTests.swift in Sources */,
 				7D796C0FFEE00000000A0002 /* HoldToCommitProgressTests.swift in Sources */,

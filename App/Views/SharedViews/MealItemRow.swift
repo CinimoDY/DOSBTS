@@ -19,8 +19,6 @@ struct MealItemDisplayModel: Equatable {
     let name: String
     /// "25g carbs" — nil when the meal has no carbs value.
     let carbsLabel: String?
-    /// Local date+time — `.list` variant only.
-    let timestampLabel: String?
     /// "12g P" / "8g F" / "320 kcal" — `.list` variant only, omits nils.
     let macroLabels: [String]
 
@@ -32,10 +30,8 @@ struct MealItemDisplayModel: Equatable {
 
         switch variant {
         case .recent:
-            timestampLabel = nil
             macroLabels = []
         case .list:
-            timestampLabel = meal.timestamp.toLocalDateTime()
             var macros: [String] = []
             if let p = meal.proteinGrams { macros.append("\(Int(p))g P") }
             if let f = meal.fatGrams { macros.append("\(Int(f))g F") }
@@ -53,7 +49,7 @@ struct MealItemDisplayModel: Equatable {
 ///   a context menu can't coexist with the hold recognizer (DMNC-796
 ///   KTD-3), and swipe actions must hang off the hold wrapper at the
 ///   call site to reliably reach the List row. Callers own them.
-/// - `.list` — two-line detail row (timestamp + name, carbs + macros).
+/// - `.list` — the Log's row (`DayLogRow`: time, name, macros, carbs).
 ///   Attaches leading swipe (log again), trailing swipe (delete +
 ///   favorite), and a context menu from whichever callbacks are supplied.
 ///
@@ -141,40 +137,14 @@ struct MealItemRow: View {
             .frame(minHeight: 44)
 
         case .list:
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let timestampLabel = model.timestampLabel {
-                        Text(verbatim: timestampLabel)
-                            .monospacedDigit()
-                    }
-
-                    Text(verbatim: model.name)
-                        .opacity(0.5)
-                        .font(DOSTypography.caption)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-
-                Spacer()
-
-                VStack(alignment: .trailing, spacing: 2) {
-                    if let carbsLabel = model.carbsLabel {
-                        Text(verbatim: carbsLabel)
-                            .monospacedDigit()
-                    }
-
-                    if !model.macroLabels.isEmpty {
-                        HStack(spacing: DOSSpacing.xs) {
-                            ForEach(model.macroLabels, id: \.self) { macro in
-                                Text(verbatim: macro)
-                            }
-                        }
-                        .font(DOSTypography.caption)
-                        .foregroundStyle(AmberTheme.amber)
-                    }
-                }
+            DayLogRow(
+                time: meal.timestamp,
+                title: model.name,
+                detail: model.macroLabels.isEmpty ? nil : model.macroLabels.joined(separator: " · "),
+                value: meal.carbsGrams.map { "\(Int($0.rounded()))g" } ?? "?g"
+            ) {
+                AppleIcon().foregroundStyle(EventMarkerType.meal.color)
             }
-            .frame(minHeight: 44)
         }
     }
 }

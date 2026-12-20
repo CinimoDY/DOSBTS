@@ -80,9 +80,14 @@ func favoriteFoodStoreMiddleware() -> Middleware<DirectState, DirectAction> {
                 return Empty().eraseToAnyPublisher()
             }
 
-            return DataStore.shared.getRecentMealEntries().map { recentMealEntries in
-                DirectAction.setRecentMealEntries(recentMealEntries: recentMealEntries)
-            }.eraseToAnyPublisher()
+            return Publishers.Merge(
+                DataStore.shared.getRecentMealEntries().map { recentMealEntries in
+                    DirectAction.setRecentMealEntries(recentMealEntries: recentMealEntries)
+                },
+                DataStore.shared.getFoodsAroundNow().map { foods in
+                    DirectAction.setFoodsAroundNow(foods: foods)
+                }
+            ).eraseToAnyPublisher()
 
         case .searchMealHistory(query: let query):
             // Silently drops when not .active. There is deliberately no
@@ -397,6 +402,38 @@ private extension DataStore {
                     } catch {
                         promise(.failure(.withError(error)))
                     }
+                }
+            }
+        }
+    }
+
+    func getFoodsAroundNow() -> Future<FoodsAroundNow, DirectError> {
+        return Future { promise in
+            let now = Date()
+            guard let dbQueue = self.dbQueue,
+                  let start = Calendar.current.date(byAdding: .day, value: -FoodsAroundNow.lookbackDays, to: now)
+            else {
+                promise(.failure(.withMessage("FoodsAroundNow: no database or calendar arithmetic failed")))
+                return
+            }
+
+            dbQueue.asyncRead { asyncDB in
+                do {
+                    let db = try asyncDB.get()
+                    let meals = try MealEntry
+                        .filter(Column(MealEntry.Columns.timestamp.name) >= start)
+                        .fetchAll(db)
+                    let hypoFoods = try FavoriteFood
+                        .filter(Column(FavoriteFood.Columns.isHypoTreatment.name) == true)
+                        .fetchAll(db)
+
+                    promise(.success(FoodsAroundNow.build(
+                        meals: meals,
+                        hypoFoodNames: hypoFoods.map(\.mealDescription),
+                        now: now
+                    )))
+                } catch {
+                    promise(.failure(.withError(error)))
                 }
             }
         }

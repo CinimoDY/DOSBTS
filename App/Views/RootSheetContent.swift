@@ -119,6 +119,7 @@ struct RootSheetContent: View {
                 exerciseEntries: store.state.exerciseEntryValues,
                 mealImpacts: computeMealImpactsDict(for: group),
                 personalFoodAvgs: computePersonalFoodAvgsDict(for: group),
+                curveFor: { MealCurve.build(meal: $0, readings: store.state.sensorGlucoseValues) },
                 glucoseUnit: store.state.glucoseUnit,
                 iobAtTime: { date in
                     let bolusModel = store.state.bolusInsulinPreset.model

@@ -37,6 +37,8 @@ struct EntryGroupListOverlay: View {
     let exerciseEntries: [ExerciseEntry]
     let mealImpacts: [UUID: MealImpact]
     let personalFoodAvgs: [UUID: PersonalFoodGlycemic]
+    /// The glucose around a meal; nil without enough readings.
+    let curveFor: (MealEntry) -> MealCurve?
     let glucoseUnit: GlucoseUnit
     let iobAtTime: (Date) -> Double?
     let confoundersFor: (MealEntry) -> [ConfounderType]
@@ -61,6 +63,7 @@ struct EntryGroupListOverlay: View {
         exerciseEntries: [ExerciseEntry],
         mealImpacts: [UUID: MealImpact],
         personalFoodAvgs: [UUID: PersonalFoodGlycemic],
+        curveFor: @escaping (MealEntry) -> MealCurve?,
         glucoseUnit: GlucoseUnit,
         iobAtTime: @escaping (Date) -> Double?,
         confoundersFor: @escaping (MealEntry) -> [ConfounderType],
@@ -74,6 +77,7 @@ struct EntryGroupListOverlay: View {
         self.exerciseEntries = exerciseEntries
         self.mealImpacts = mealImpacts
         self.personalFoodAvgs = personalFoodAvgs
+        self.curveFor = curveFor
         self.glucoseUnit = glucoseUnit
         self.iobAtTime = iobAtTime
         self.confoundersFor = confoundersFor
@@ -98,9 +102,10 @@ struct EntryGroupListOverlay: View {
     // background-free List styled to keep the DOS look: black rows, amber
     // separators. Header stays above the List; okBar stays in the bottom inset.
     private var entryList: some View {
-        List {
+        let mealWithCurve = mealWithCurve
+        return List {
             ForEach(markers) { marker in
-                row(for: marker)
+                row(for: marker, hasCurve: mealWithCurve != nil)
                     .listRowBackground(AmberTheme.dosBlack)
                     .listRowInsets(EdgeInsets(
                         top: DOSSpacing.sm,
@@ -117,9 +122,25 @@ struct EntryGroupListOverlay: View {
                         }
                     }
             }
+
+            if let (meal, curve) = mealWithCurve {
+                MealCurveView(curve: curve, average: personalFoodAvgs[meal.id], glucoseUnit: glucoseUnit)
+                    .listRowBackground(AmberTheme.dosBlack)
+                    .listRowSeparator(.hidden)
+            }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+    }
+
+    /// With two meals at once the curve would belong to neither.
+    private var mealWithCurve: (MealEntry, MealCurve)? {
+        let meals = markers.filter { $0.type == .meal }
+        guard meals.count == 1,
+              let meal = mealEntries.first(where: { $0.id == meals[0].sourceID }),
+              let curve = curveFor(meal)
+        else { return nil }
+        return (meal, curve)
     }
 
     private func deleteRow(_ marker: EventMarker) {
@@ -163,7 +184,7 @@ struct EntryGroupListOverlay: View {
     }
 
     @ViewBuilder
-    private func row(for marker: EventMarker) -> some View {
+    private func row(for marker: EventMarker, hasCurve: Bool) -> some View {
         let stub = entryStub(for: marker)
         // Editable requires both an editable TYPE and a resolvable entity —
         // during a deletion race the row falls back to stub-nil rendering, and
@@ -171,7 +192,7 @@ struct EntryGroupListOverlay: View {
         // chevron, no tap.
         let editable = Self.isEditable(marker.type) && stub != nil
         let time = rowTime(for: marker, stub: stub)
-        let subline = sublineText(for: stub, marker: marker)
+        let subline = sublineText(for: stub, marker: marker, hasCurve: hasCurve)
 
         HStack(alignment: .top, spacing: 10) {
             rowIcon(for: marker)
@@ -254,13 +275,13 @@ struct EntryGroupListOverlay: View {
     private func valueText(for stub: MarkerEntryStub?, marker: EventMarker) -> String {
         switch stub {
         case .meal(let m): return m.carbsGrams.map { "\(Int($0.rounded()))g" } ?? "?g"
-        case .insulin(let i): return String(format: "%.1fU", i.units)
+        case .insulin(let i): return "\(i.units.asInsulin())U"
         case .exercise(let e): return "\(Int(e.durationMinutes))m"
         case .none: return marker.label
         }
     }
 
-    private func sublineText(for stub: MarkerEntryStub?, marker: EventMarker) -> String {
+    private func sublineText(for stub: MarkerEntryStub?, marker: EventMarker, hasCurve: Bool) -> String {
         guard let stub else {
             // Entity not in lookup arrays — fall back to a minimal "paired"
             // hint based on the group's own composition so the row at least
@@ -284,8 +305,9 @@ struct EntryGroupListOverlay: View {
         switch stub {
         case .meal(let m):
             mealCount = group.markers.filter { $0.type == .meal }.count
-            mealImpact = mealImpacts[m.id]
-            personalFood = personalFoodAvgs[m.id]
+            // The curve has its own change, or says that a gap hides it.
+            mealImpact = hasCurve ? nil : mealImpacts[m.id]
+            personalFood = hasCurve ? nil : personalFoodAvgs[m.id]
             confs = confoundersFor(m)
             paired = group.markers.contains { $0.type == .bolus || $0.type == .correction }
         case .insulin(let i):

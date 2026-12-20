@@ -33,73 +33,43 @@ struct ChartView: View {
 
     private var GlucoseChartContent: some View {
         VStack {
-                    HStack {
-                        // DOS-style day pager: "<" / ">" prompt glyphs
-                        // (matching the Digest date pager), kept off the
-                        // screen edge.
-                        let canGoBack = (store.state.selectedDate ?? Date()).startOfDay > store.state.minSelectedDate.startOfDay
-                        Button(action: {
-                            setSelectedDate(addDays: -1)
-                        }, label: {
-                            Text(verbatim: "<")
-                                .font(DOSTypography.mono(size: 17, weight: .bold))
-                                .frame(minWidth: 32, minHeight: 32)
-                                .accessibilityLabel("Previous day")
-                        })
-                        .opacity(canGoBack ? 0.7 : 0)
-                        .disabled(!canGoBack)
-
-                        Spacer()
-
-                        Group {
-                            if let selectedDate = store.state.selectedDate {
+                    // Only on a past day: the buttons under the chart already show the zoom.
+                    if let selectedDate = store.state.selectedDate {
+                        Button {
+                            store.dispatch(.setSelectedDate(selectedDate: nil))
+                        } label: {
+                            HStack(spacing: DOSSpacing.sm) {
                                 Text(verbatim: selectedDate.toLocalDate())
-                            } else {
-                                // The zoom, not the 24 loaded hours you can scroll through.
-                                Text("\(store.state.chartZoomLevel.description) hours")
+                                    .foregroundStyle(AmberTheme.amber)
+                                Text("SHOW TODAY")
+                                    .foregroundStyle(AmberTheme.amberSoft)
                             }
+                            .font(DOSTypography.caption)
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .contentShape(Rectangle())
                         }
-                        .monospacedDigit()
-                        .onTapGesture {
-                            store.dispatch(.setSelectedDate(selectedDate: nil))
-                        }
-                        .accessibilityAction(named: "Show today") {
-                            store.dispatch(.setSelectedDate(selectedDate: nil))
-                        }
-
-                        Spacer()
-
-                        Button(action: {
-                            setSelectedDate(addDays: +1)
-                        }, label: {
-                            Text(verbatim: ">")
-                                .font(DOSTypography.mono(size: 17, weight: .bold))
-                                .frame(minWidth: 32, minHeight: 32)
-                                .accessibilityLabel("Next day")
-                        })
-                        .opacity(store.state.selectedDate == nil ? 0 : 0.7)
-                        .disabled(store.state.selectedDate == nil)
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, DOSSpacing.sm)
-                    // An overlay, so the band never takes height from the chart.
-                    .overlay(alignment: .trailing) { usualRangeLegend }
 
                     // The unit is in the header, next to the reading.
-                    if store.state.showHeartRateOverlay && !store.state.heartRateSeries.isEmpty {
+                    let showsHeartRate = store.state.showHeartRateOverlay && !store.state.heartRateSeries.isEmpty
+                    if showsHeartRate || !usualRangeBand.isEmpty {
                         HStack(spacing: 3) {
+                            usualRangeLegend
                             Spacer()
-                            Canvas { context, size in
-                                var path = Path()
-                                path.move(to: CGPoint(x: 0, y: size.height / 2))
-                                path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
-                                context.stroke(path, with: .color(AmberTheme.cgaMagenta.opacity(0.4)),
-                                               style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                            if showsHeartRate {
+                                Canvas { context, size in
+                                    var path = Path()
+                                    path.move(to: CGPoint(x: 0, y: size.height / 2))
+                                    path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                                    context.stroke(path, with: .color(AmberTheme.cgaMagenta.opacity(0.4)),
+                                                   style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                                }
+                                .frame(width: 16, height: 8)
+                                Text("HR")
+                                    .font(DOSTypography.mono(size: 9, weight: .medium))
+                                    .foregroundStyle(AmberTheme.cgaMagenta.opacity(0.5))
                             }
-                            .frame(width: 16, height: 8)
-                            Text("HR")
-                                .font(DOSTypography.mono(size: 9, weight: .medium))
-                                .foregroundStyle(AmberTheme.cgaMagenta.opacity(0.5))
                         }
                         .padding(.trailing, 4)
                     }
@@ -174,7 +144,9 @@ struct ChartView: View {
                                 selectedBloodPoint: selectedBloodPoint,
                                 selectedHeartRate: selectedHeartRate,
                                 showRawPoint: showUnsmoothedValues && store.state.showSmoothedGlucose,
-                                showHeartRate: store.state.showHeartRateOverlay
+                                showHeartRate: store.state.showHeartRateOverlay,
+                                moment: selectedMoment,
+                                showsSplitIOB: store.state.showSplitIOB
                             )
                         }
                     }
@@ -189,20 +161,16 @@ struct ChartView: View {
             Text(verbatim: "▒ USUAL RANGE")
                 .font(DOSTypography.mono(size: 9, weight: .medium))
                 .foregroundStyle(AmberTheme.amberSoft)
-                // Clear of the ">" that appears on a past day.
-                .padding(.trailing, DOSSpacing.sm + 32)
-                .allowsHitTesting(false)
+                .padding(.leading, DOSSpacing.sm)
                 .accessibilityLabel(label)
         }
     }
 
     var glucoseChart: some View {
         let timeRange = timeAxis.timeRange
+        let chartTop = chartTop
 
         return Chart {
-            RuleMark(y: .value("Minimum High", chartMinimum))
-                .foregroundStyle(.clear)
-
             RectangleMark(
                 yStart: .value("Low", alarmLow),
                 yEnd: .value("High", alarmHigh)
@@ -250,7 +218,7 @@ struct ChartView: View {
                store.state.selectedDate == nil
             {
                 let currentGlucose = convertToRequired(mgdLValue: latest.glucoseValue)
-                let predictedGlucose = currentGlucose + minuteChange * 20.0 * (store.state.glucoseUnit == .mmolL ? (1.0 / 18.0182) : 1.0)
+                let predictedGlucose = predictedGlucose(from: latest, minuteChange: minuteChange)
                 let endTime = latest.timestamp.addingTimeInterval(20 * 60)
                 let predColor = AmberTheme.glucoseColor(forValue: Int(store.state.glucoseUnit == .mmolL ? predictedGlucose * 18.0182 : predictedGlucose), low: store.state.alarmLow, high: store.state.alarmHigh)
 
@@ -371,8 +339,8 @@ struct ChartView: View {
                 RectangleMark(
                     xStart: .value("Start", max(exercise.startTime, timeRange.lowerBound)),
                     xEnd: .value("End", min(exercise.endTime, timeRange.upperBound)),
-                    yStart: .value("Bottom", chartMinimum),
-                    yEnd: .value("Top", chartMinimum * 0.95)
+                    yStart: .value("Bottom", chartTop),
+                    yEnd: .value("Top", chartTop * 0.95)
                 )
                 .foregroundStyle(AmberTheme.cgaCyan.opacity(0.3))
             }
@@ -477,6 +445,7 @@ struct ChartView: View {
             }
         }
         .chartLegend(.hidden)
+        .chartYScale(domain: 0...chartTop)
         // Exactly the range and width the lanes use, so a bar or chip sits under
         // its moment on the curve whatever marks or axis labels are drawn.
         .chartXScale(domain: timeRange)
@@ -760,12 +729,33 @@ struct ChartView: View {
         return 1
     }
 
-    private var chartMinimum: Double {
-        if store.state.glucoseUnit == .mmolL {
-            return 18
+    private var chartTop: Double {
+        var values = smoothSensorGlucoseSeries.map(\.value) + bloodGlucoseSeries.map(\.value) + usualRangeBand.map(\.high)
+        values.append(alarmHigh)
+        if showUnsmoothedValues { values += rawSensorGlucoseSeries.map(\.value) }
+        if store.state.showHeartRateOverlay { values += store.state.heartRateSeries.map { scaledHR($0.1) } }
+        if let latest = store.state.latestSensorGlucose, let smoothedMinuteChange, store.state.selectedDate == nil {
+            values.append(predictedGlucose(from: latest, minuteChange: smoothedMinuteChange))
         }
+        return ChartScale.top(for: values, glucoseUnit: store.state.glucoseUnit)
+    }
 
-        return 300
+    /// Where the dashed line ends, 20 minutes on. Not below the axis.
+    private func predictedGlucose(from latest: SensorGlucose, minuteChange: Double) -> Double {
+        let change = minuteChange * 20 * (store.state.glucoseUnit == .mmolL ? 1 / 18.0182 : 1)
+        return max(0, convertToRequired(mgdLValue: latest.glucoseValue) + change)
+    }
+
+    private var selectedMoment: ChartMoment? {
+        (selectedSmoothSensorPoint ?? selectedBloodPoint).map {
+            ChartMoment.at(
+                $0.time,
+                meals: store.state.mealEntryValues,
+                deliveries: store.state.iobDeliveries,
+                bolusModel: ExponentialInsulinModel.bolus(preset: store.state.bolusInsulinPreset),
+                basalModel: ExponentialInsulinModel.basal(diaMinutes: store.state.basalDIAMinutes)
+            )
+        }
     }
 
     private var alarmLow: Double {
@@ -810,13 +800,6 @@ struct ChartView: View {
         }
 
         return mgdLValue.toDouble()
-    }
-
-    private func setSelectedDate(addDays: Int) {
-        // store.dispatch(.setChartZoomLevel(level: 24))
-        store.dispatch(.setSelectedDate(selectedDate: Calendar.current.date(byAdding: .day, value: +addDays, to: store.state.selectedDate ?? Date())))
-
-        DirectNotifications.shared.hapticFeedback()
     }
 
     private func scrollToStart(scrollViewProxy: ScrollViewProxy, force: Bool = false) {
@@ -1056,7 +1039,7 @@ struct ChartView: View {
             from: firstTimestamp,
             to: lastTimestamp,
             glucoseUnit: store.state.glucoseUnit,
-            ceiling: chartMinimum
+            ceiling: ChartScale.full(store.state.glucoseUnit)
         )
     }
 

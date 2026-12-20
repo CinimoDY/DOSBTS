@@ -465,7 +465,7 @@ struct CarbBarLayoutTests {
     @Test("when space is short the carb bars go first, then the chips, never the curve")
     func laneBudget() {
         let full = ChartLaneBudget(available: 400)
-        #expect(full.showsChips && full.showsCarbs && full.chartHeight == 250)
+        #expect(full.showsChips && full.showsCarbs && full.chartHeight == 274)
         let tight = ChartLaneBudget(available: 265)
         #expect(tight.showsChips && !tight.showsCarbs && tight.chartHeight == 205)
         let tiny = ChartLaneBudget(available: 190)

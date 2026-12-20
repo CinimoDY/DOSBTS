@@ -1,0 +1,305 @@
+//
+//  DayLogTests.swift
+//  DOSBTSTests
+//
+//  The interface round of DMNC-1851: the Log, the Digest sentence, the chart's scale and
+//  moment, foods by time of day, and the meal curve.
+//
+
+import Foundation
+import Testing
+@testable import DOSBTSApp
+
+/// 12 August 2026, noon, in the time zone of the machine: the labels use it too.
+private let calendar = Calendar.current
+private func at(day: Int = 12, _ hour: Int, _ minute: Int = 0) -> Date {
+    calendar.date(from: DateComponents(year: 2026, month: 8, day: day, hour: hour, minute: minute)) ?? .distantPast
+}
+
+private func meal(_ time: Date, _ carbs: Double?, _ name: String = "Oats") -> MealEntry {
+    MealEntry(timestamp: time, mealDescription: name, carbsGrams: carbs)
+}
+
+private func dose(_ time: Date, _ units: Double, _ type: InsulinType = .mealBolus) -> InsulinDelivery {
+    InsulinDelivery(id: UUID(), starts: time, ends: time, units: units, type: type)
+}
+
+private func reading(_ time: Date, _ value: Int) -> SensorGlucose {
+    SensorGlucose(timestamp: time, rawGlucoseValue: value, intGlucoseValue: value)
+}
+
+// MARK: - Log
+
+@Suite("Day log")
+struct DayLogTests {
+    @Test("Entries of every kind come in one list, newest first, with the day's totals")
+    func oneList() throws {
+        let breakfast = meal(at(7, 40), 48), bolus = dose(at(7, 35), 6)
+        let note = JournalNote(timestamp: at(9, 30), text: "Slept badly")
+        let days = DayLog.build([.meal(breakfast), .insulin(bolus), .note(note)], selectedDate: at(12), now: at(day: 20, 12))
+
+        let day = try #require(days.first)
+        #expect(days.count == 1)
+        #expect(day.entries.map(\.id) == [note.id, breakfast.id, bolus.id])
+        #expect(day.totals == "48g · 6U")
+        #expect(day.since == nil)
+    }
+
+    @Test("The totals stay when the list is filtered")
+    func filtered() throws {
+        let entries: [DayLogEntry] = [.meal(meal(at(8), 30)), .insulin(dose(at(8), 3))]
+        let day = try #require(DayLog.build(entries, filter: .insulin, selectedDate: at(12)).first)
+        #expect(day.entries.count == 1)
+        #expect(day.totals == "30g · 3U")
+    }
+
+    @Test("Unknown carbs are never counted as zero")
+    func unknownCarbs() throws {
+        let one = try #require(DayLog.build([.meal(meal(at(8), nil))], selectedDate: at(12)).first)
+        #expect(one.totals == "?g")
+        let both = try #require(DayLog.build([.meal(meal(at(8), nil)), .meal(meal(at(9), 20))], selectedDate: at(12)).first)
+        #expect(both.totals == "20g+?")
+    }
+
+    @Test("Yesterday is only partly loaded, so it says since when and has no totals")
+    func partialDay() throws {
+        let entries: [DayLogEntry] = [.meal(meal(at(8), 30)), .meal(meal(at(day: 11, 20), 50))]
+        let days = DayLog.build(entries, selectedDate: nil, now: at(12))
+        #expect(days.map(\.date) == [at(0), at(day: 11, 0)])
+        #expect(days[0].totals == "30g")
+        #expect(days[1].totals == nil)
+        #expect(days[1].since == at(day: 11, 12))
+    }
+
+    @Test("A basal dose from before the loaded hours is left out, though it still lasts")
+    func oldBasal() {
+        let basal = InsulinDelivery(id: UUID(), starts: at(day: 10, 22), ends: at(day: 11, 22), units: 14, type: .basal)
+        #expect(DayLog.build([.insulin(basal)], selectedDate: nil, now: at(8)).map(\.date) == [at(0)])
+        #expect(DayLog.build([.insulin(basal)], selectedDate: at(day: 11, 12), now: at(8)).map(\.date) == [at(day: 11, 0)])
+    }
+
+    @Test("The day itself stays when nothing matches; other empty days go")
+    func emptyDay() {
+        let days = DayLog.build([.meal(meal(at(day: 11, 20), 50))], filter: .notes, selectedDate: nil, now: at(12))
+        #expect(days.map(\.date) == [at(0)])
+        #expect(days[0].entries.isEmpty)
+        #expect(days[0].totals == nil)
+    }
+}
+
+// MARK: - Digest
+
+@Suite("Digest sentence")
+struct DayGlucoseTests {
+    private let limits = GlucoseLimits(low: 70, high: 180)
+
+    /// A reading every 5 minutes of the whole day, 110 unless changed.
+    private func day(_ changes: [ClosedRange<Date>: Int] = [:]) -> [SensorGlucose] {
+        stride(from: at(0), to: at(day: 13, 0), by: 300).map { time in
+            reading(time, changes.first { $0.key.contains(time) }?.value ?? 110)
+        }
+    }
+
+    private func build(_ readings: [SensorGlucose]) throws -> DayGlucose {
+        try #require(DayGlucose.build(date: at(12), readings: readings, limits: limits, now: at(day: 20, 0)))
+    }
+
+    @Test("A calm day")
+    func calm() throws {
+        let day = try build(day())
+        #expect(day.sentence(meals: [], glucoseUnit: .mgdL) == "100% in range. No lows. Nothing above 180.")
+    }
+
+    @Test("Many readings of one rise are one rise, named by the meal before it")
+    func oneRise() throws {
+        let day = try build(day([at(8, 30) ... at(9, 30): 203]))
+        #expect(day.highs.count == 1)
+        #expect(day.sentence(meals: [meal(at(7, 40), 48)], glucoseUnit: .mgdL)
+            == "95% in range. No lows. One rise above 180, after breakfast, up to 203.")
+        // A bite is not breakfast, and without a meal there is only the time.
+        #expect(day.sentence(meals: [meal(at(7, 40), 10)], glucoseUnit: .mgdL).contains("after eating at \(at(7, 40).toLocalTime())"))
+        #expect(day.sentence(meals: [], glucoseUnit: .mgdL).contains("up to 203 at \(at(8, 30).toLocalTime())"))
+    }
+
+    @Test("Juice for a low is not called breakfast")
+    func hypoSnack() throws {
+        let day = try build(day([at(8, 50) ... at(9): 60, at(10) ... at(10, 30): 200]))
+        let text = day.sentence(meals: [meal(at(9), 25, "Juice")], glucoseUnit: .mgdL)
+        #expect(text.contains("after eating at \(at(9).toLocalTime())"))
+        #expect(!text.contains("breakfast"))
+    }
+
+    @Test("One short low is said, and never rounded away")
+    func shortLow() throws {
+        let day = try build(day([at(3, 20) ... at(3, 20): 62]))
+        #expect(day.belowPercent == 1)
+        #expect(day.inRangePercent == 99)
+        #expect(day.sentence(meals: [], glucoseUnit: .mgdL).contains("One low, down to 62 at \(at(3, 20).toLocalTime())."))
+    }
+
+    @Test("A low that comes back within half an hour is the same one")
+    func separation() throws {
+        let same = try build(day([at(3) ... at(3, 10): 65, at(3, 35) ... at(3, 40): 60]))
+        #expect(same.lows.count == 1)
+        #expect(same.lows.first?.extreme == 60)
+        let two = try build(day([at(3) ... at(3, 10): 65, at(5) ... at(5, 10): 58]))
+        #expect(two.sentence(meals: [], glucoseUnit: .mgdL).contains("2 lows, the lowest 58 at \(at(5).toLocalTime())."))
+    }
+
+    @Test("Missing hours are said")
+    func gap() throws {
+        let day = try build(day().filter { $0.timestamp < at(10) || $0.timestamp > at(13) })
+        #expect(day.sentence(meals: [], glucoseUnit: .mgdL).hasSuffix("No readings for about 3 hours."))
+    }
+
+    @Test("No readings, no sentence; limits the wrong way round don't crash")
+    func edges() {
+        #expect(DayGlucose.build(date: at(12), readings: [], limits: limits) == nil)
+        let odd = DayGlucose.build(date: at(12), readings: day(), limits: GlucoseLimits(low: 200, high: 100), now: at(day: 20, 0))
+        #expect(odd?.inRangePercent == 0)
+    }
+
+    @Test("In mmol/L the limits and values are converted")
+    func mmol() throws {
+        let text = try build(day([at(8) ... at(9): 203])).sentence(meals: [], glucoseUnit: .mmolL)
+        #expect(text.contains("above \(180.asGlucose(glucoseUnit: .mmolL))"))
+        #expect(!text.contains("203"))
+    }
+}
+
+// MARK: - Chart
+
+@Suite("Chart scale and moment")
+struct ChartScaleTests {
+    @Test("Two steps, then up with the readings")
+    func steps() {
+        #expect(ChartScale.top(for: [], glucoseUnit: .mgdL) == 230)
+        #expect(ChartScale.top(for: [110, 230], glucoseUnit: .mgdL) == 230)
+        #expect(ChartScale.top(for: [231], glucoseUnit: .mgdL) == 300)
+        #expect(ChartScale.top(for: [301], glucoseUnit: .mgdL) == 350)
+        #expect(ChartScale.top(for: [12], glucoseUnit: .mmolL) == 13)
+        #expect(ChartScale.top(for: [13.5], glucoseUnit: .mmolL) == 18)
+        #expect(ChartScale.top(for: [18.1], glucoseUnit: .mmolL) == 21)
+    }
+
+    private func moment(_ time: Date, _ meals: [MealEntry], _ doses: [InsulinDelivery]) -> ChartMoment {
+        ChartMoment.at(
+            time, meals: meals, deliveries: doses,
+            bolusModel: InsulinPreset.rapidActing.model, basalModel: .basal(diaMinutes: 24 * 60)
+        )
+    }
+
+    @Test("The last meal before the moment, not a later one")
+    func lastMeal() {
+        let oats = meal(at(7, 40), 48)
+        let shown = moment(at(8, 35), [meal(at(6), 10, "Apple"), oats, meal(at(9), 20, "Toast")], [])
+        #expect(shown.lastMeal?.id == oats.id)
+        #expect(shown.carbsLabel == "48g")
+        #expect(moment(at(8), [meal(at(7), nil)], []).carbsLabel == "?g")
+        #expect(moment(at(5), [oats], []).mealLine == nil)
+    }
+
+    @Test("Insulin on board at that moment; unknown is left out")
+    func insulin() {
+        #expect(moment(at(8), [], []).iobLine(isSplit: false) == nil)
+        #expect(moment(at(7), [], [dose(at(8), 6)]).iobLine(isSplit: false) == "Insulin on board then 0.0U")
+        #expect(moment(at(8), [], [dose(at(8), 6)]).iobLine(isSplit: false) == "Insulin on board then 6.0U")
+        #expect(moment(at(8), [], [dose(at(8), 6)]).iobLine(isSplit: true) == "On board then 6.0U bolus, 0.0U basal")
+    }
+
+    @Test("A meal from the day before is shown with its date")
+    func mealDayBefore() {
+        let dinner = meal(at(day: 11, 8), 48)
+        #expect(moment(at(7), [dinner], []).mealLine == "\(at(day: 11, 8).toLocalDateTime()) Oats")
+        #expect(moment(at(day: 11, 9), [dinner], []).mealLine == "\(at(day: 11, 8).toLocalTime()) Oats")
+    }
+}
+
+// MARK: - Meals
+
+@Suite("Foods around now")
+struct FoodsAroundNowTests {
+    private func build(_ meals: [MealEntry], hypo: [String] = [], now: Date = at(8, 10)) -> FoodsAroundNow {
+        FoodsAroundNow.build(meals: meals, hypoFoodNames: hypo, now: now)
+    }
+
+    @Test("Eaten on three days around this time, newest entry first choice")
+    func habit() {
+        let oats = [9, 10, 11].map { meal(at(day: $0, 7, 40), Double($0), " oats") }
+        let soup = [9, 10, 11].map { meal(at(day: $0, 19), 30, "Soup") }
+        let twice = [10, 11].map { meal(at(day: $0, 8), 30, "Toast") }
+        let result = build(oats + soup + twice)
+        #expect(result.foods.map(\.id) == [oats[2].id])
+        #expect(result.hour == at(8))
+    }
+
+    @Test("Three times on one day is no habit, and today doesn't count")
+    func days() {
+        #expect(build([7, 8, 9].map { meal(at(day: 11, $0), 20) }).foods.isEmpty)
+        #expect(build([meal(at(day: 10, 8), 20), meal(at(day: 11, 8), 20), meal(at(8), 20)]).foods.isEmpty)
+    }
+
+    @Test("Hypo treatments are left out")
+    func hypo() {
+        let juice = [9, 10, 11].map { meal(at(day: $0, 8), 15, "Juice") }
+        #expect(build(juice, hypo: ["juice"]).foods.isEmpty)
+    }
+
+    @Test("The window reaches across midnight")
+    func midnight() {
+        let late = [8, 9, 10].map { meal(at(day: $0, 23, 30), 15, "Milk") }
+        #expect(build(late, now: at(0, 20)).foods.count == 1)
+    }
+}
+
+@Suite("Meal curve")
+struct MealCurveTests {
+    private func readings(_ values: [Int], from start: Date = at(7, 30), every minutes: Double = 10) -> [SensorGlucose] {
+        values.enumerated().map { reading(start.addingTimeInterval(Double($0.offset) * minutes * 60), $0.element) }
+    }
+
+    @Test("Before, highest and change")
+    func numbers() throws {
+        let curve = try #require(MealCurve.build(
+            meal: meal(at(7, 40), 48),
+            readings: readings([98, 105, 130, 160, 190, 195, 180, 170, 160, 150, 140, 130, 120, 118]),
+            now: at(12)
+        ))
+        #expect(curve.before == 98)
+        #expect(curve.highest == 195)
+        #expect(curve.change == 97)
+        #expect(!curve.isInProgress)
+    }
+
+    @Test("A gap could hide the highest value, so none is given")
+    func gap() throws {
+        let curve = try #require(MealCurve.build(
+            meal: meal(at(7, 40), 48),
+            readings: readings([98, 105, 130]) + readings([150, 140, 130], from: at(9)),
+            now: at(12)
+        ))
+        #expect(curve.highest == nil)
+        #expect(curve.change == nil)
+    }
+
+    @Test("Too few readings, no curve")
+    func tooFew() {
+        #expect(MealCurve.build(meal: meal(at(7, 40), 48), readings: readings([98, 105, 130]), now: at(12)) == nil)
+    }
+}
+
+// MARK: - Insulin
+
+@Suite("Insulin button")
+struct InsulinLogLabelTests {
+    @Test("The button says exactly what is saved")
+    func label() {
+        func label(_ doses: InsulinDelivery...) -> String { InsulinBatchBuilder.logLabel(doses, now: at(14)) }
+        #expect(InsulinBatchBuilder.logLabel([]) == "LOG")
+        #expect(label(dose(at(13, 5), 5)) == "LOG 5U MEAL · \(at(13, 5).toLocalTime())")
+        #expect(label(dose(at(13), 2.25, .correctionBolus)) == "LOG 2.25U CORR · \(at(13).toLocalTime())")
+        #expect(label(dose(at(day: 11, 13), 5)) == "LOG 5U MEAL · \(at(day: 11, 13).toLocalDateTime())")
+        #expect(label(dose(at(13), 5), dose(at(13), 10, .basal)) == "LOG 5U MEAL + 10U BASAL")
+        #expect(label(dose(at(13), 5), dose(at(13), 1), dose(at(13), 1)) == "LOG 3 ENTRIES")
+    }
+}

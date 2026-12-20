@@ -7,55 +7,6 @@
 
 import SwiftUI
 
-struct SelectedDatePager: View {
-    @EnvironmentObject var store: DirectStore
-
-    var body: some View {
-        HStack {
-            Button(action: {
-                setSelectedDate(addDays: -1)
-            }, label: {
-                Image(systemName: "arrowshape.turn.up.backward")
-                    .accessibilityLabel("Previous day")
-            }).opacity((store.state.selectedDate ?? Date()).startOfDay > store.state.minSelectedDate.startOfDay ? 0.5 : 0)
-
-            Group {
-                if let selectedDate = store.state.selectedDate {
-                    Text(verbatim: selectedDate.toLocalDate())
-                } else {
-                    Text("\(DirectConfig.lastChartHours.description) hours")
-                }
-            }
-            .monospacedDigit()
-            // Section headers run tight (label + count + chevron + this pager,
-            // whose bound arrows reserve space even at opacity 0): degrade by
-            // scaling the date slightly, never by wrapping it to two lines.
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .padding(.horizontal, 8)
-            .onTapGesture {
-                store.dispatch(.setSelectedDate(selectedDate: nil))
-            }
-            .accessibilityAction(named: "Show today") {
-                store.dispatch(.setSelectedDate(selectedDate: nil))
-            }
-
-            Button(action: {
-                setSelectedDate(addDays: +1)
-            }, label: {
-                Image(systemName: "arrowshape.turn.up.forward")
-                    .accessibilityLabel("Next day")
-            }).opacity(store.state.selectedDate == nil ? 0 : 0.5)
-        }
-    }
-
-    private func setSelectedDate(addDays: Int) {
-        store.dispatch(.setSelectedDate(selectedDate: Calendar.current.date(byAdding: .day, value: +addDays, to: store.state.selectedDate ?? Date())))
-
-        DirectNotifications.shared.hapticFeedback()
-    }
-}
-
 struct StatisticsView: View {
     // MARK: Internal
 
