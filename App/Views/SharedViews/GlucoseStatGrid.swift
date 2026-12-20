@@ -38,14 +38,8 @@ struct GlucoseStatGrid: View {
         return Button {
             explained = isExplained ? nil : term
         } label: {
+            // No info icon: people tap the cards anyway.
             statCard(term)
-                .overlay(alignment: .topTrailing) {
-                    Image(systemName: isExplained ? "info.circle.fill" : "info.circle")
-                        .font(DOSTypography.caption)
-                        .foregroundStyle(isExplained ? AmberTheme.amber : AmberTheme.amberSoft)
-                        .padding(DOSSpacing.xs)
-                        .accessibilityHidden(true)
-                }
                 .overlay {
                     if isExplained { Rectangle().stroke(AmberTheme.amber, lineWidth: 1) }
                 }

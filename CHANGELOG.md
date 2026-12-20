@@ -7,6 +7,9 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+- **No info icons on the statistics cards.** Tapping a card still explains it — DMNC-1855
+
 ## [Build 159] — 2026-12-20
 
 ### Changed
