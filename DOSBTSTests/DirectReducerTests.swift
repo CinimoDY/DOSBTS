@@ -1076,21 +1076,6 @@ struct HROverlayTests {
     }
 }
 
-// MARK: - Marker Lane Position Tests (DMNC-848 D7)
-
-@Suite("Marker Lane Position")
-struct MarkerLanePositionTests {
-    @Test("setMarkerLanePosition updates the preference")
-    func setPosition() {
-        var state: DirectState = makeState()
-        state.markerLanePosition = .top
-        reduce(&state, .setMarkerLanePosition(position: .bottom))
-        #expect(state.markerLanePosition == .bottom)
-        reduce(&state, .setMarkerLanePosition(position: .top))
-        #expect(state.markerLanePosition == .top)
-    }
-}
-
 // MARK: - Ratio Lab Tests (DMNC-1298)
 
 @Suite("Ratio Lab State")

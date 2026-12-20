@@ -85,20 +85,6 @@ private struct DisplaySettingsSection: View {
                 .padding(.vertical, 4)
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
-                    Text("Chart event markers")
-                    Picker("Chart event markers", selection: markerLanePosition) {
-                        ForEach(MarkerLanePosition.allCases) { position in
-                            Text(position.displayLabel).tag(position)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    Text("Where the insulin and exercise bars sit. Meals are always under the chart.")
-                        .font(DOSTypography.caption)
-                        .foregroundStyle(AmberTheme.amber)
-                }
-                .padding(.vertical, 4)
-
-                VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
                     Toggle("Show usual range", isOn: showUsualRange).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
                     Text("Shades where your glucose usually sits at that time of day on the Overview chart: the middle half of your readings from the last \(UsualRangeEvidence.lookbackDays) days. Hours with fewer than \(UsualRangeEvidence.minDays) days of readings stay unshaded. It looks back. It is not a forecast or dosing advice.")
                         .font(DOSTypography.caption)
@@ -143,13 +129,6 @@ private struct DisplaySettingsSection: View {
         Binding(
             get: { store.state.preventScreenLock },
             set: { store.dispatch(.setPreventScreenLock(enabled: $0)) }
-        )
-    }
-
-    private var markerLanePosition: Binding<MarkerLanePosition> {
-        Binding(
-            get: { store.state.markerLanePosition },
-            set: { store.dispatch(.setMarkerLanePosition(position: $0)) }
         )
     }
 

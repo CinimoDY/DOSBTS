@@ -147,7 +147,6 @@ struct AppState: DirectState {
         self.showHeartRateOverlay = defaults.showHeartRateOverlay
         self.showChartLab = defaults.showChartLab
         self.showUsualRange = defaults.showUsualRange
-        self.markerLanePosition = defaults.markerLanePosition
         self.bolusInsulinPreset = defaults.bolusInsulinPreset
         self.basalDIAMinutes = defaults.basalDIAMinutes
         self.showSplitIOB = defaults.showSplitIOB
@@ -326,9 +325,6 @@ struct AppState: DirectState {
 
     // MARK: Meal sweep (DMNC-1503)
     var labSweeps: LabSweepEvidence? // transient — loaded on demand, not persisted
-
-    // MARK: Marker Lane Position (DMNC-848 D7)
-    var markerLanePosition: MarkerLanePosition { didSet { defaults.markerLanePosition = markerLanePosition } }
 
     // MARK: IOB
     var bolusInsulinPreset: InsulinPreset { didSet { defaults.bolusInsulinPreset = bolusInsulinPreset } }

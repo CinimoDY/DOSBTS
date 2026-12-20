@@ -7,6 +7,12 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+- {test} **Touching the curve shows your last bolus.** Next to the last meal, with its time and units — DMNC-1855
+
+### Removed
+- {test} **No more insulin bars.** The insulin on board curve already shows insulin, so the chart uses the space instead. The separate exercise bars and the setting for their position are gone too. Change or delete a dose in the Log — DMNC-1855
+
 ## [Build 153] — 2026-12-20
 
 ### Changed

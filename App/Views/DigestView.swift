@@ -640,10 +640,9 @@ private struct TimelineItem: Identifiable {
     let label: String
     let color: Color
 
-    /// Journal notes are the one timeline row with no marker-lane counterpart —
+    /// Journal notes are the one timeline row with no counterpart on the chart —
     /// `EventMarkerType` deliberately has no `.note` case (adding one ripples
-    /// into ChartView, EventMarkerLaneView, EntryGroupListOverlay and the
-    /// chip-row invariant tests; out of scope for DMNC-1485). So notes get one
+    /// into EntryGroupListOverlay and the Log; out of scope for DMNC-1485). So notes get one
     /// named role here rather than a bare token at the call site, and
     /// `DigestColorRoutingGuardTests` still catches any *event* row that tries
     /// to diverge from `EventMarkerType.color` again.

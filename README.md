@@ -37,7 +37,7 @@ If you use DOSBTS, please consider **supporting the upstream project first** via
 ### Visual identity
 - **Amber CGA phosphor aesthetic** — `#FFB000` primary, pure black backgrounds, SF Mono throughout, optional CRT scanline overlay
 - **Phosphor-style home screen widget** — rewritten widget (sparkline, IOB, TIR, last meal) with the amber glow treatment
-- **Event marker lane** — meals, insulin, exercise icons on their own lane above the glucose chart
+- **Carb bars** — meals as bars under the glucose chart, on the same time axis
 
 ### Food logging
 - **Unified meal entry** — favorites, recents, and type-ahead search in one view

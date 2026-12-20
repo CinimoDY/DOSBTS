@@ -2,7 +2,7 @@
 //  EventMarker.swift
 //  DOSBTS
 //
-//  Chart event marker types shared between ChartView, EventMarkerLaneView,
+//  Event marker types shared between ChartView, CarbBarLaneView, the Log
 //  and the unified entry/edit modal (DMNC-848).
 //
 
@@ -94,31 +94,27 @@ struct ChartTimeAxis {
 
 /// Shares out the height the Overview has for the chart. On a small phone with
 /// the treatment banner open there isn't room for everything. The curve matters
-/// most: the carb bars go first, then the insulin and exercise bars.
+/// most, so the carb bars give way to it.
 struct ChartLaneBudget: Equatable {
-    static let doseLane: CGFloat = 66
     static let carbLane: CGFloat = 54
-    static let maxChart: CGFloat = 340
-    /// Below this the lanes give way.
+    static let maxChart: CGFloat = 420
+    /// Below this the carb bars give way.
     static let comfortableChart: CGFloat = 140
     static let minChart: CGFloat = 80
 
-    let showsDoses: Bool
     let showsCarbs: Bool
     let chartHeight: CGFloat
 
     init(available: CGFloat) {
-        showsDoses = available >= Self.comfortableChart + Self.doseLane
-        showsCarbs = available >= Self.comfortableChart + Self.doseLane + Self.carbLane
-        let lanes = (showsDoses ? Self.doseLane : 0) + (showsCarbs ? Self.carbLane : 0)
-        chartHeight = max(Self.minChart, min(Self.maxChart, available - lanes))
+        showsCarbs = available >= Self.comfortableChart + Self.carbLane
+        chartHeight = max(Self.minChart, min(Self.maxChart, available - (showsCarbs ? Self.carbLane : 0)))
     }
 }
 
 // MARK: - Entries outside the visible range
 
 /// Entries can lie before the first or after the last reading (a sensor gap).
-/// Both lanes show them at that edge, marked as such, so none goes missing.
+/// The carb bars show them at that edge, marked as such, so none goes missing.
 enum ChartEdge: String {
     case earlier, later
 }
@@ -164,7 +160,7 @@ extension ConsolidatedMarkerGroup: Equatable {
 // MARK: - InsulinType → EventMarkerType
 
 extension InsulinType {
-    /// Maps an insulin delivery type to its event marker lane representation.
+    /// Maps an insulin delivery type to its icon and colour.
     /// Extracted here so it can be unit-tested without a SwiftUI context.
     var markerType: EventMarkerType {
         switch self {

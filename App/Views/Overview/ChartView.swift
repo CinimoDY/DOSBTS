@@ -82,16 +82,6 @@ struct ChartView: View {
                         ScrollViewReader { scrollViewProxy in
                             ScrollView(.horizontal, showsIndicators: false) {
                                 VStack(spacing: 0) {
-                                    if store.state.markerLanePosition == .top, budget.showsDoses {
-                                        EventMarkerLaneView(
-                                            markerGroups: markerGroups,
-                                            axis: timeAxis,
-                                            isAboveChart: true,
-                                            onTapGroup: onTapMarkerGroup
-                                        )
-                                        .id("lane-\(store.state.markerLanePosition.rawValue)")
-                                    }
-
                                     glucoseChart
                                         // Room for the upper half of the scale's top number.
                                         .padding(.top, DOSSpacing.sm)
@@ -124,16 +114,6 @@ struct ChartView: View {
                                             scoredMealEntryIds: store.state.scoredMealEntryIds,
                                             onTapGroup: onTapMarkerGroup
                                         )
-                                    }
-
-                                    if store.state.markerLanePosition == .bottom, budget.showsDoses {
-                                        EventMarkerLaneView(
-                                            markerGroups: markerGroups,
-                                            axis: timeAxis,
-                                            isAboveChart: false,
-                                            onTapGroup: onTapMarkerGroup
-                                        )
-                                        .id("lane-\(store.state.markerLanePosition.rawValue)")
                                     }
                                 } // VStack
                             }
@@ -277,15 +257,16 @@ struct ChartView: View {
                     yEnd: .value("Units", value.value.map(from: 0...20, to: 0...Double(alarmLow)))
                 )
                 .opacity(0.25)
-                .annotation(position: .overlay, alignment: .bottom) {
-                    Text(value.value.asInsulin())
+                // At the end of the block, where the insulin on board curve is lowest.
+                .annotation(position: .overlay, alignment: .topTrailing) {
+                    Text(verbatim: "\(value.value.asInsulin())U")
                         .foregroundStyle(AmberTheme.amberSoft)
                         .padding(.horizontal, 2.5)
                         .background(AmberTheme.dosBlack.opacity(0.5))
                         .bold()
                         .font(DOSTypography.caption)
                 }
-                // amberSoft, matching the basal/insulin chip colour (EventMarkerType.basal).
+                // Dim, so the insulin on board curve in front of it stands out.
                 .foregroundStyle(AmberTheme.amberSoft)
             }
 
@@ -492,7 +473,6 @@ struct ChartView: View {
 
                 debounceSeriesMetadata()
                 updateInsulinSeries()
-                updateMarkerGroups()
             }
 
         }.onChange(of: store.state.iobDeliveries) {
@@ -518,8 +498,7 @@ struct ChartView: View {
                 DirectLog.info("onChange: mealEntryValues")
 
                 debounceSeriesMetadata()
-                updateMealSeries()
-                updateMarkerGroups()
+                updateMealGroups()
             }
 
         }.onChange(of: store.state.exerciseEntryValues) {
@@ -528,7 +507,6 @@ struct ChartView: View {
 
                 debounceSeriesMetadata()
                 updateExerciseSeries()
-                updateMarkerGroups()
             }
 
         }.onChange(of: store.state.chartZoomLevel) {
@@ -564,10 +542,9 @@ struct ChartView: View {
             updateSensorSeries()
             updateBloodSeries()
             updateInsulinSeries()
-            updateMealSeries()
             updateExerciseSeries()
             updateSmoothedMinuteChange()
-            updateMarkerGroups()
+            updateMealGroups()
             updateUsualRangeBand()
 
         }.chartOverlay { overlayProxy in
@@ -651,7 +628,6 @@ struct ChartView: View {
     @State private var rawSensorGlucoseSeries: [GlucoseDatapoint] = []
     @State private var bloodGlucoseSeries: [GlucoseDatapoint] = []
     @State private var insulinSeries: [InsulinDatapoint] = []
-    @State private var mealSeries: [MealDatapoint] = []
     @State private var exerciseSeries: [ExerciseDatapoint] = []
     @State private var iobSeries: [(date: Date, total: Double, mealSnack: Double, corrBasal: Double)] = []
 
@@ -664,8 +640,6 @@ struct ChartView: View {
     @State private var selectedBloodPoint: GlucoseDatapoint? = nil
     @State private var selectedHeartRate: Int? = nil
 
-    /// Insulin and exercise, for the chip lane.
-    @State private var markerGroups: [ConsolidatedMarkerGroup] = []
     /// Meals, for the carb bars.
     @State private var mealGroups: [ConsolidatedMarkerGroup] = []
 
@@ -956,73 +930,28 @@ struct ChartView: View {
         }
     }
 
-    private func updateMealSeries() {
-        DirectLog.info("updateMealSeries()")
-        self.mealSeries = store.state.mealEntryValues.map { $0.toDatapoint() }
-    }
-
     private func updateExerciseSeries() {
         DirectLog.info("updateExerciseSeries()")
         self.exerciseSeries = store.state.exerciseEntryValues.map { $0.toDatapoint() }
     }
 
-    private func updateMarkerGroups() {
-        var allMarkers: [EventMarker] = []
-
-        for meal in store.state.mealEntryValues {
-            let label: String
-            if let carbs = meal.carbsGrams {
-                label = "\(Int(carbs.rounded()))g"
-            } else {
-                label = String(meal.mealDescription.prefix(6))
+    private func updateMealGroups() {
+        // One group per meal: the lane merges what would overlap at this zoom (DMNC-1415).
+        mealGroups = store.state.mealEntryValues
+            .sorted { $0.timestamp < $1.timestamp }
+            .map { meal in
+                let marker = EventMarker(
+                    id: "meal-\(meal.id.uuidString)",
+                    time: meal.timestamp,
+                    type: .meal,
+                    label: meal.carbsGrams.map { "\(Int($0.rounded()))g" } ?? String(meal.mealDescription.prefix(6)),
+                    rawValue: meal.carbsGrams ?? 0,
+                    sourceID: meal.id,
+                    name: meal.mealDescription,
+                    isUnquantified: meal.carbsGrams == nil
+                )
+                return ConsolidatedMarkerGroup(id: "group-\(marker.id)", time: marker.time, markers: [marker])
             }
-            allMarkers.append(EventMarker(
-                id: "meal-\(meal.id.uuidString)",
-                time: meal.timestamp,
-                type: .meal,
-                label: label,
-                rawValue: meal.carbsGrams ?? 0,
-                sourceID: meal.id,
-                name: meal.mealDescription,
-                isUnquantified: meal.carbsGrams == nil
-            ))
-        }
-
-        for insulin in store.state.insulinDeliveryValues {
-            allMarkers.append(EventMarker(
-                id: "insulin-\(insulin.id.uuidString)",
-                time: insulin.starts,
-                type: insulin.type.markerType,
-                label: insulin.units.asInsulin(),
-                rawValue: insulin.units,
-                sourceID: insulin.id
-            ))
-        }
-
-        for exercise in store.state.exerciseEntryValues {
-            let mins = Int(exercise.durationMinutes)
-            allMarkers.append(EventMarker(
-                id: "exercise-\(exercise.id.uuidString)",
-                time: exercise.startTime,
-                type: .exercise,
-                label: "\(mins)m",
-                rawValue: Double(mins),
-                sourceID: exercise.id
-            ))
-        }
-
-        allMarkers.sort { $0.time < $1.time }
-
-        // Stage 1 no longer groups (DMNC-1415): emit exactly one group per
-        // marker and let the lane's pixel-overlap consolidator — the single
-        // consolidation authority — merge by zoom. Keep the "group-" id prefix
-        // so merged visual groups inherit the first member's id, preserving
-        // stable sheet identity across re-renders.
-        let groups = allMarkers.map {
-            ConsolidatedMarkerGroup(id: "group-\($0.id)", time: $0.time, markers: [$0])
-        }
-        mealGroups = groups.filter { $0.markers.first?.type == .meal }
-        markerGroups = groups.filter { $0.markers.first?.type != .meal }
     }
 
     private func updateSmoothedMinuteChange() {

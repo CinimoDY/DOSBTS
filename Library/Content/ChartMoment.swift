@@ -10,6 +10,8 @@ import Foundation
 struct ChartMoment {
     let time: Date
     let lastMeal: MealEntry?
+    /// Meal, snack or correction. Basal has its amount in the chart.
+    var lastBolus: InsulinDelivery?
     /// nil when no doses are loaded: unknown is not zero.
     let iob: IOBResult?
 
@@ -23,18 +25,28 @@ struct ChartMoment {
         ChartMoment(
             time: time,
             lastMeal: meals.filter { $0.timestamp <= time }.max { $0.timestamp < $1.timestamp },
+            lastBolus: deliveries.filter { $0.type != .basal && $0.starts <= time }.max { $0.starts < $1.starts },
             iob: deliveries.isEmpty
                 ? nil
                 : computeIOB(deliveries: deliveries, bolusModel: bolusModel, basalModel: basalModel, at: time)
         )
     }
 
-    /// With the date when it was another day: "08:00" alone would look like a later meal.
     var mealLine: String? {
-        lastMeal.map { meal in
-            let isSameDay = Calendar.current.isDate(meal.timestamp, inSameDayAs: time)
-            return "\(isSameDay ? meal.timestamp.toLocalTime() : meal.timestamp.toLocalDateTime()) \(meal.mealDescription)"
-        }
+        lastMeal.map { "\(timeLabel($0.timestamp)) \($0.mealDescription)" }
+    }
+
+    var bolusLine: String? {
+        lastBolus.map { "\(timeLabel($0.starts)) \($0.type.localizedDescription)" }
+    }
+
+    var unitsLabel: String? {
+        lastBolus.map { "\($0.units.asInsulin())U" }
+    }
+
+    /// With the date when it was another day: "08:00" alone would look like a later entry.
+    private func timeLabel(_ date: Date) -> String {
+        Calendar.current.isDate(date, inSameDayAs: time) ? date.toLocalTime() : date.toLocalDateTime()
     }
 
     /// `48g`, or `?g` when the carbs were not logged.
