@@ -147,6 +147,9 @@ protocol DirectState {
     /// view's loading state, exactly as `ratioEvidence` is for the Ratio Lab.
     var labSweeps: LabSweepEvidence? { get set }
 
+    // MARK: Marker Lane Position (DMNC-848 D7)
+    var markerLanePosition: MarkerLanePosition { get set }
+
     // MARK: IOB
     var bolusInsulinPreset: InsulinPreset { get set }
     var basalDIAMinutes: Int { get set }

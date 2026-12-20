@@ -82,6 +82,15 @@ struct ChartView: View {
                         ScrollViewReader { scrollViewProxy in
                             ScrollView(.horizontal, showsIndicators: false) {
                                 VStack(spacing: 0) {
+                                    if store.state.markerLanePosition == .top, budget.showsInsulin {
+                                        InsulinLaneView(
+                                            doses: doseGroups,
+                                            axis: timeAxis,
+                                            isAboveChart: true,
+                                            onTapGroup: onTapMarkerGroup
+                                        )
+                                    }
+
                                     glucoseChart
                                         // Room for the upper half of the scale's top number.
                                         .padding(.top, DOSSpacing.sm)
@@ -107,10 +116,19 @@ struct ChartView: View {
                                         showUnsmoothedValues = !showUnsmoothedValues
                                     }
 
-                                    if budget.showsEntries {
-                                        EntryLaneView(
-                                            entries: entryGroups,
+                                    if budget.showsMeals {
+                                        MealLaneView(
+                                            meals: mealGroups,
                                             axis: timeAxis,
+                                            onTapGroup: onTapMarkerGroup
+                                        )
+                                    }
+
+                                    if store.state.markerLanePosition == .bottom, budget.showsInsulin {
+                                        InsulinLaneView(
+                                            doses: doseGroups,
+                                            axis: timeAxis,
+                                            isAboveChart: false,
                                             onTapGroup: onTapMarkerGroup
                                         )
                                     }
@@ -617,8 +635,9 @@ struct ChartView: View {
     @State private var selectedBloodPoint: GlucoseDatapoint? = nil
     @State private var selectedHeartRate: Int? = nil
 
-    /// Meals and insulin, for the lane under the chart.
-    @State private var entryGroups: [ConsolidatedMarkerGroup] = []
+    /// One group per entry: the lanes merge what would overlap at this zoom (DMNC-1415).
+    @State private var mealGroups: [ConsolidatedMarkerGroup] = []
+    @State private var doseGroups: [ConsolidatedMarkerGroup] = []
 
     @State private var smoothedMinuteChange: Double? = nil
 
@@ -932,10 +951,13 @@ struct ChartView: View {
                 sourceID: dose.id
             )
         }
-        // One group per entry: the lane merges what would overlap at this zoom (DMNC-1415).
-        entryGroups = (meals + doses)
-            .sorted { $0.time < $1.time }
-            .map { ConsolidatedMarkerGroup(id: "group-\($0.id)", time: $0.time, markers: [$0]) }
+        func groups(_ markers: [EventMarker]) -> [ConsolidatedMarkerGroup] {
+            markers
+                .sorted { $0.time < $1.time }
+                .map { ConsolidatedMarkerGroup(id: "group-\($0.id)", time: $0.time, markers: [$0]) }
+        }
+        mealGroups = groups(meals)
+        doseGroups = groups(doses)
     }
 
     private func updateSmoothedMinuteChange() {

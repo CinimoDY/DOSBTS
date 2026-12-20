@@ -84,6 +84,7 @@ private enum Keys: String {
     case showHeartRateOverlay = "libre-direct.settings.show-heart-rate-overlay"
     case showChartLab = "libre-direct.settings.show-chart-lab"
     case showUsualRange = "libre-direct.settings.show-usual-range"
+    case markerLanePosition = "libre-direct.settings.marker-lane-position"
     case bolusInsulinPreset = "libre-direct.settings.bolus-insulin-preset"
     case basalDIAMinutes = "libre-direct.settings.basal-dia-minutes"
     case showSplitIOB = "libre-direct.settings.show-split-iob"
@@ -1154,6 +1155,11 @@ extension UserDefaults {
     var showUsualRange: Bool {
         get { bool(forKey: Keys.showUsualRange.rawValue) }
         set { set(newValue, forKey: Keys.showUsualRange.rawValue) }
+    }
+
+    var markerLanePosition: MarkerLanePosition {
+        get { MarkerLanePosition(rawValue: string(forKey: Keys.markerLanePosition.rawValue) ?? "") ?? .top }
+        set { set(newValue.rawValue, forKey: Keys.markerLanePosition.rawValue) }
     }
 
     var hypoTreatmentWaitMinutes: Int {
