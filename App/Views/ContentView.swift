@@ -35,6 +35,8 @@ struct ContentView: View {
     /// appears after the sheet is fully gone. Covers manual meal, insulin, BG.
     @StateObject private var loggedEntryToast = LoggedEntryToastController()
 
+    @State private var glucoseFlight = GlucoseFlight()
+
     init(sheets: @autoclosure @escaping () -> SheetCoordinator = SheetCoordinator()) {
         _sheets = StateObject(wrappedValue: sheets())
     }
@@ -126,6 +128,7 @@ struct ContentView: View {
                 }
             }
             .animation(AnimationTokens.easeStandard, value: loggedEntryToast.active)
+            .environment(\.glucoseFlight, glucoseFlight)
             .environmentObject(sheets)
             .environmentObject(addedHighlighter)
             .environmentObject(loggedEntryToast)

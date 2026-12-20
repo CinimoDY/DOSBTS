@@ -117,11 +117,13 @@ struct GlucoseView: View {
                 .opacity(isDangerouslyLow ? (lowPulse ? 0.4 : 1.0) : 1.0)
                 .animation(isDangerouslyLow ? AnimationTokens.pulse : .default, value: lowPulse)
                 .onChange(of: isDangerouslyLow, initial: true) { _, isLow in lowPulse = isLow }
+                .glucoseFlight(.value, at: .overview)
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: latestGlucose.trend.description)
                     .foregroundStyle(color)
                     .font(DOSTypography.mono(size: 26, weight: .bold))
+                    .glucoseFlight(.trend, at: .overview)
                 Text(verbatim: latestGlucose.minuteChange?.asMinuteChange(glucoseUnit: store.state.glucoseUnit) ?? "?")
                     .font(DOSTypography.caption)
                 Text(verbatim: store.state.glucoseUnit.localizedDescription)
@@ -136,6 +138,7 @@ struct GlucoseView: View {
                 .minimumScaleFactor(0.6)
                 .foregroundStyle(AmberTheme.cgaRed)
                 .dosGlowLarge(color: AmberTheme.cgaRed)
+                .glucoseFlight(.value, at: .overview)
         }
     }
 

@@ -183,3 +183,25 @@ extension GlucoseStatusBarModelTests {
         #expect(value != "117")
     }
 }
+
+@Suite("Glucose value gliding between tabs")
+struct GlucoseFlightTests {
+    private let large = CGRect(x: 16, y: 70, width: 110, height: 72)
+    private let small = CGRect(x: 16, y: 62, width: 44, height: 29)
+
+    @Test("starts exactly where the previous tab showed it and ends in its own place")
+    func startAndEnd() {
+        let start = GlucoseFlight.Offset(from: large, to: small, progress: 0)
+        #expect(abs(start.scale * small.height - large.height) < 0.001)
+        #expect(small.minX + start.x == large.minX && small.minY + start.y == large.minY)
+
+        let end = GlucoseFlight.Offset(from: large, to: small, progress: 1)
+        #expect(end.scale == 1 && end.x == 0 && end.y == 0)
+    }
+
+    @Test("stays in place when a size is unknown")
+    func unknownSize() {
+        let offset = GlucoseFlight.Offset(from: .zero, to: small, progress: 0)
+        #expect(offset.scale == 1 && offset.x == 0 && offset.y == 0)
+    }
+}

@@ -154,6 +154,8 @@ struct GlucoseFramedTab<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             GlucoseTopBar()
+                // The value starts larger than the strip and shrinks into it.
+                .zIndex(1)
             NavigationStack {
                 content()
                     .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -211,23 +213,25 @@ struct GlucoseTopBar: View {
             case .reading(let valueText, let trendText, let staleness, let showsCountdown):
                 // The value never truncates (R7 content priority).
                 Text(verbatim: valueText)
-                    .font(DOSTypography.mono(size: 15, weight: .bold))
+                    .font(DOSTypography.numeral.bold())
                     .foregroundStyle(valueColor)
                     .dosGlowLarge(color: valueColor)
                     .fixedSize()
+                    .glucoseFlight(.value, at: .strip)
 
                 if showsCountdown {
                     // R7b: countdown indicator replaces the trend during a
                     // treatment cycle; the full countdown lives in the
                     // Overview banner the safety flows route to.
                     Image(systemName: "timer")
-                        .font(DOSTypography.mono(size: 11, weight: .bold))
+                        .font(DOSTypography.mono(size: 16, weight: .bold))
                         .foregroundStyle(AmberTheme.cgaGreen)
                 } else if let trendText {
                     // Trend drops first when space runs out.
                     Text(verbatim: trendText)
-                        .font(DOSTypography.mono(size: 13, weight: .bold))
+                        .font(DOSTypography.mono(size: 18, weight: .bold))
                         .foregroundStyle(valueColor)
+                        .glucoseFlight(.trend, at: .strip)
                         .layoutPriority(-1)
                 }
 
@@ -243,8 +247,10 @@ struct GlucoseTopBar: View {
                 }
             }
         }
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity)
+        .padding(.vertical, DOSSpacing.xxs)
+        // The left edge of the Overview's value.
+        .padding(.horizontal, DOSSpacing.md)
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         .background(AmberTheme.dosBlack)
         .overlay(alignment: .bottom) {
             Rectangle()
