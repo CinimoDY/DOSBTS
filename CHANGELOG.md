@@ -7,8 +7,10 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 158] — 2026-12-20
+
 ### Changed
-- {test} **The glucose value glides between tabs.** Leave the Overview and it shrinks into the top left corner; come back and it grows again. On the other tabs it is larger now and no longer centred. With Reduce Motion on it doesn't move — DMNC-1855
+- {test} **The glucose value glides between tabs.** Leave the Overview and it shrinks into the top left corner; come back and it grows again. On the other tabs it is larger now and no longer centred. With Reduce Motion on it doesn't move — DMNC-1855, PR #151
 
 ## [Build 157] — 2026-12-20
 
