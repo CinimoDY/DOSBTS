@@ -45,20 +45,20 @@ struct ContentView: View {
         // container breaks that z-order.
         TabView(selection: selectedView) {
                 OverviewView().tabItem {
-                    Label("Glucose overview", systemImage: "waveform.path.ecg")
+                    Label("Glucose", systemImage: "waveform.path.ecg")
                 }.tag(DirectConfig.overviewViewTag)
 
                 ListsView().tabItem {
-                    Label("Glucose list view", systemImage: "list.dash")
+                    Label("Log", systemImage: "list.dash")
                 }.tag(DirectConfig.listsViewTag)
+
+                DigestView().tabItem {
+                    Label("Digest", systemImage: "doc.text.magnifyingglass")
+                }.tag(DirectConfig.digestViewTag)
 
                 SettingsView().tabItem {
                     Label("Settings view", systemImage: "gearshape")
                 }.tag(DirectConfig.settingsViewTag)
-
-                DigestView().tabItem {
-                    Label("Daily digest", systemImage: "doc.text.magnifyingglass")
-                }.tag(DirectConfig.digestViewTag)
             }
             // Log actions live in a per-tab safeAreaInset bar (KTD-3's named
             // fallback) rather than tabViewBottomAccessory: the accessory's

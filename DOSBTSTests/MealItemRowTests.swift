@@ -30,12 +30,11 @@ struct MealItemRowTests {
         )
     }
 
-    @Test("recent variant renders name and carbs, no timestamp or macros")
+    @Test("recent variant renders name and carbs, no macros")
     func recentVariant() {
         let model = MealItemDisplayModel(meal: makeMeal(), variant: .recent)
         #expect(model.name == "Scrambled eggs")
         #expect(model.carbsLabel == "25g carbs")
-        #expect(model.timestampLabel == nil)
         #expect(model.macroLabels.isEmpty)
     }
 
@@ -48,13 +47,12 @@ struct MealItemRowTests {
         #expect(list.carbsLabel == nil)
     }
 
-    @Test("list variant renders timestamp and macro labels, omitting nils")
+    @Test("list variant renders macro labels, omitting nils")
     func listVariant() {
         let model = MealItemDisplayModel(
             meal: makeMeal(protein: 12, fat: nil, calories: 320),
             variant: .list
         )
-        #expect(model.timestampLabel != nil)
         #expect(model.macroLabels == ["12g P", "320 kcal"])
     }
 

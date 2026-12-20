@@ -252,6 +252,10 @@ struct UnifiedFoodEntryView: View {
                     favoritesSection
                 }
 
+                if !foodsAroundNow.isEmpty {
+                    foodsAroundNowSection
+                }
+
                 recentsSection(search)
 
                 if model.showsEscapeRow {
@@ -262,6 +266,8 @@ struct UnifiedFoodEntryView: View {
                 }
             }
             .listStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(AmberTheme.dosBlack)
             // Pinned above the list, so it never scrolls away from the results.
             .safeAreaInset(edge: .top, spacing: 0) { inputField }
             // Follow the just-logged entry: once the reloaded recents contain
@@ -591,22 +597,9 @@ struct UnifiedFoodEntryView: View {
                     // coexist with the hold recognizer (DMNC-796 KTD-3). The
                     // swipe affordance hangs off the hold wrapper, not inside
                     // the row, so it reliably reaches the List row.
-                    HoldToCommitProgress(
-                        onTap: { openOnStagingPlate(meal) },
-                        onCommit: { logRecent(meal) }
-                    ) {
-                        MealItemRow(meal: meal, variant: .recent)
-                    }
-                    .id(meal.id)
-                    .dosAddedHighlight(addedHighlighter.highlightedID == meal.id)
-                    .swipeActions(edge: .trailing) {
-                        Button {
-                            addToFavorites(meal)
-                        } label: {
-                            Label("Add to Favorites", systemImage: "star")
-                        }
-                        .tint(AmberTheme.amber)
-                    }
+                    pastMealRow(meal)
+                        .id(meal.id)
+                        .dosAddedHighlight(addedHighlighter.highlightedID == meal.id)
 
                     // Count mode (DMNC-1562): a sibling row, never nested inside the
                     // hold wrapper's Button — nested Buttons would fight for taps.
@@ -634,9 +627,60 @@ struct UnifiedFoodEntryView: View {
                 }
             }
         } header: {
-            Text(searchText.isEmpty ? "RECENT" : "EATEN BEFORE").dosHeader()
+            VStack(alignment: .leading, spacing: DOSSpacing.xs) {
+                // Once, above the first rows that can be held.
+                if !filterToHypoTreatments, foodsAroundNow.isEmpty, !search.rows.isEmpty {
+                    holdHint
+                }
+                Text(searchText.isEmpty ? "RECENT" : "EATEN BEFORE").dosHeader()
+            }
         }
         .listRowBackground(AmberTheme.dosBlack)
+    }
+
+    private func pastMealRow(_ meal: MealEntry) -> some View {
+        HoldToCommitProgress(
+            onTap: { openOnStagingPlate(meal) },
+            onCommit: { logRecent(meal) }
+        ) {
+            MealItemRow(meal: meal, variant: .recent)
+        }
+        .swipeActions(edge: .trailing) {
+            Button {
+                addToFavorites(meal)
+            } label: {
+                Label("Add to Favorites", systemImage: "star")
+            }
+            .tint(AmberTheme.amber)
+        }
+    }
+
+    /// Foods often logged around this time of day.
+    private var foodsAroundNow: [MealEntry] {
+        guard !filterToHypoTreatments, searchText.isEmpty else { return [] }
+        return store.state.foodsAroundNow?.foods ?? []
+    }
+
+    private var foodsAroundNowSection: some View {
+        Section {
+            ForEach(foodsAroundNow) { meal in
+                // The same meal can be under RECENT too, so it needs an id of its own.
+                pastMealRow(meal).id("around-\(meal.id)")
+            }
+        } header: {
+            VStack(alignment: .leading, spacing: DOSSpacing.xs) {
+                holdHint
+                Text("Often around \((store.state.foodsAroundNow?.hour ?? Date()).toLocalTime())").dosHeader()
+            }
+        }
+        .listRowBackground(AmberTheme.dosBlack)
+    }
+
+    private var holdHint: some View {
+        Text("Tap to check first. Hold to log now.")
+            .font(DOSTypography.caption)
+            .textCase(nil)
+            .foregroundStyle(AmberTheme.amberSoft)
     }
 
     /// FiguresLoadingView, never a system spinner (StyleGuard rule 6).
@@ -1180,6 +1224,8 @@ struct FavoriteManagementView: View {
                 }
             }
             .listStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(AmberTheme.dosBlack)
             .dosNavigationTitle("Favorites")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {

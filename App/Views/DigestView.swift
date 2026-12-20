@@ -23,7 +23,8 @@ struct DigestView: View {
                 if store.state.dailyDigestLoading {
                     loadingView
                 } else if let digest = store.state.currentDailyDigest, digest.isFor(selectedDate) {
-                    statsGrid(digest: digest)
+                    daySummary(digest: digest)
+                    statsRow(digest: digest)
                     aiInsightCard(digest: digest)
                     foodSections
                     eventTimeline
@@ -70,7 +71,10 @@ struct DigestView: View {
             }
         }
         .onChange(of: store.state.latestSensorGlucose) {
-            if let end = shownFood?.day.nextWindowEnd, end <= Date() { loadFood() }
+            // "No lows." must not stand under a reading that is one.
+            let showsToday = Calendar.current.isDateInToday(selectedDate) && store.state.selectedView == DirectConfig.digestViewTag
+            let isWindowOver = shownFood?.day.nextWindowEnd.map { $0 <= Date() } ?? false
+            if showsToday || isWindowOver { loadFood() }
         }
         .onChange(of: store.state.dailyDigestLoading) { _, isLoading in
             if !isLoading, store.state.currentDailyDigest != nil {
@@ -95,7 +99,7 @@ struct DigestView: View {
             Text(dateLabel)
                 .font(DOSTypography.bodyLarge)
                 .foregroundStyle(AmberTheme.amber)
-                // Same shortcut as the Log's SelectedDatePager.
+                // Same shortcut as the Log's day pager.
                 .onTapGesture { showToday() }
                 .accessibilityAction(named: "Show today") { showToday() }
 
@@ -126,7 +130,7 @@ struct DigestView: View {
         .padding(.vertical, DOSSpacing.sm)
     }
 
-    // MARK: - Stats Grid
+    // MARK: - Summary
 
     /// The stored digest is not recomputed when something is logged, so the food
     /// day's own total wins as soon as it is there.
@@ -136,32 +140,69 @@ struct DigestView: View {
         return FoodDay.carbsLabel(meals).map { ($0, nil) } ?? ("—", meals.isEmpty ? "No meals logged" : "Not logged")
     }
 
-    private func statsGrid(digest: DailyDigest) -> some View {
+    /// "How was the day?", answered before any number has to be read.
+    @ViewBuilder
+    private func daySummary(digest: DailyDigest) -> some View {
+        let glucose = shownFood?.glucose
+        VStack(alignment: .leading, spacing: DOSSpacing.sm) {
+            if let glucose {
+                Text(verbatim: glucose.sentence(
+                    meals: shownFood?.day.meals.map(\.entry) ?? [],
+                    glucoseUnit: store.state.glucoseUnit
+                ))
+                .font(DOSTypography.body)
+                .foregroundStyle(AmberTheme.amberLight)
+                .fixedSize(horizontal: false, vertical: true)
+
+                rangeBar(glucose)
+            } else if digest.readings == 0 {
+                Text("No readings on this day.")
+                    .font(DOSTypography.body)
+                    .foregroundStyle(AmberTheme.amberLight)
+            } else if foodForDate != nil {
+                // The read failed: the stored counts still give the shares.
+                Text("\(DayGlucose.percent(digest.tbr))% below, \(DayGlucose.percent(digest.tar))% above the limits. Episodes could not be loaded.")
+                    .font(DOSTypography.body)
+                    .foregroundStyle(AmberTheme.amberLight)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func rangeBar(_ glucose: DayGlucose) -> some View {
+        func limit(_ mgdL: Int) -> String { mgdL.asGlucose(glucoseUnit: store.state.glucoseUnit) }
+        return VStack(spacing: DOSSpacing.xs) {
+            StackedTIRBar(
+                tbr: Double(glucose.belowPercent),
+                tir: Double(glucose.inRangePercent),
+                tar: Double(glucose.abovePercent),
+                height: 16
+            )
+            HStack {
+                Text("below \(limit(glucose.limits.low)): \(glucose.belowPercent)%")
+                    .foregroundStyle(glucose.belowPercent > 0 ? AmberTheme.cgaRed : AmberTheme.amberSoft)
+                Spacer()
+                Text("in range: \(glucose.inRangePercent)%")
+                    .foregroundStyle(AmberTheme.cgaGreen)
+                Spacer()
+                Text("above \(limit(glucose.limits.high)): \(glucose.abovePercent)%")
+                    .foregroundStyle(glucose.abovePercent > 0 ? AmberTheme.amber : AmberTheme.amberSoft)
+            }
+            .font(DOSTypography.caption)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func statsRow(digest: DailyDigest) -> some View {
         let carbs = Self.carbsCard(digest: digest, food: shownFood)
-        return LazyVGrid(columns: [
-            GridItem(.flexible(), spacing: DOSSpacing.sm),
-            GridItem(.flexible(), spacing: DOSSpacing.sm),
-            GridItem(.flexible(), spacing: DOSSpacing.sm),
-        ], spacing: DOSSpacing.sm) {
-            StatCard(
-                label: "TIR",
-                value: "\(Int(digest.tir))%",
-                valueColor: tirColor(digest.tir),
-                help: tirHelp(digest.tir)
-            )
-            StatCard(
-                label: "LOWS",
-                value: "\(digest.lowCount)",
-                valueColor: digest.lowCount > 0 ? AmberTheme.cgaRed : AmberTheme.cgaGreen
-            )
-            StatCard(
-                label: "HIGHS",
-                value: "\(digest.highCount)",
-                valueColor: digest.highCount > 0 ? AmberTheme.amber : AmberTheme.cgaGreen
-            )
+        let average = shownFood?.glucose?.average ?? (digest.readings == 0 ? nil : Int(digest.avg.rounded()))
+        return HStack(spacing: DOSSpacing.sm) {
             StatCard(
                 label: "AVG",
-                value: Int(digest.avg.rounded()).asGlucose(glucoseUnit: store.state.glucoseUnit),
+                value: average?.asGlucose(glucoseUnit: store.state.glucoseUnit) ?? "—",
                 valueColor: AmberTheme.amber,
                 help: store.state.glucoseUnit.localizedDescription
             )
@@ -173,7 +214,7 @@ struct DigestView: View {
             )
             StatCard(
                 label: "INSULIN",
-                value: String(format: "%.1fU", shownFood?.insulinUnits ?? digest.totalInsulinUnits),
+                value: "\((shownFood?.insulinUnits ?? digest.totalInsulinUnits).asInsulin())U",
                 valueColor: AmberTheme.amber
             )
         }

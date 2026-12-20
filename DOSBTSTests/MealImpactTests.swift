@@ -667,7 +667,7 @@ struct DigestFoodStateTests {
         // No insight stored: the case where a wrong action costs money.
         state.currentDailyDigest = digest()
         let events = DailyDigestEvents(meals: [foodMeal(day, 30)], insulin: [], exercise: [])
-        let middleware = digestFoodMiddleware { _ in
+        let middleware = digestFoodMiddleware { _, _ in
             readFails
                 ? Fail(error: .withMessage("test")).eraseToAnyPublisher()
                 : Just((DigestFood(date: day, content: content([])), events)).setFailureType(to: DirectError.self).eraseToAnyPublisher()

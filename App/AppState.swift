@@ -158,7 +158,6 @@ struct AppState: DirectState {
         self.lastSeenBuild = defaults.lastSeenBuild
         self.confirmedICR = defaults.confirmedICR
         self.selectedReportType = defaults.selectedReportType
-        self.listSectionExpanded = defaults.listSectionExpanded
 
         // Both keys are restored independently, so a lab tab persisted by a
         // build where the gate was on would outlive the gate being turned off.
@@ -192,6 +191,7 @@ struct AppState: DirectState {
     var scoredPersonalFoodValues: [PersonalFood] = []
     var recentFoodCorrections: [FoodCorrection] = []
     var recentMealEntries: [MealEntry] = []
+    var foodsAroundNow: FoodsAroundNow?
     var foodEntryRequest: FoodEntryRequest?
     var mealEntryValues: [MealEntry] = []
     // GRDB-backed: loaded by journalNoteStoreMiddleware, never persisted to
@@ -388,5 +388,4 @@ struct AppState: DirectState {
 
     // MARK: View State Persistence (DMNC-1293)
     var selectedReportType: ReportType { didSet { defaults.selectedReportType = selectedReportType } }
-    var listSectionExpanded: [String: Bool] { didSet { defaults.listSectionExpanded = listSectionExpanded } }
 }

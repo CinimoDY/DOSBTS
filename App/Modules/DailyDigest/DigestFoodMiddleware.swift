@@ -11,12 +11,12 @@ import Combine
 import Foundation
 import GRDB
 
-/// The food, plus the day's events for the timeline.
-typealias DigestFoodLoader = (Date) -> AnyPublisher<(DigestFood, DailyDigestEvents), DirectError>
+/// The food and the day's glucose, plus the day's events for the timeline.
+typealias DigestFoodLoader = (Date, GlucoseLimits) -> AnyPublisher<(DigestFood, DailyDigestEvents), DirectError>
 
 func digestFoodMiddleware() -> Middleware<DirectState, DirectAction> {
-    digestFoodMiddleware { date in
-        Publishers.Zip(DataStore.shared.getDigestFood(date: date), DataStore.shared.getDailyEvents(date: date))
+    digestFoodMiddleware { date, limits in
+        Publishers.Zip(DataStore.shared.getDigestFood(date: date, limits: limits), DataStore.shared.getDailyEvents(date: date))
             .map { ($0, $1) }
             .eraseToAnyPublisher()
     }
@@ -32,7 +32,8 @@ func digestFoodMiddleware(load: @escaping DigestFoodLoader) -> Middleware<Direct
                 break
             }
 
-            return load(date)
+            // The day profile, not the active one: the same day must read the same at night.
+            return load(date, GlucoseLimits(low: state.dayAlarmLow, high: state.dayAlarmHigh))
                 .map { DirectAction.setDigestFood(food: $0, events: $1) }
                 .catch { error -> Just<DirectAction> in
                     DirectLog.error("Digest food load failed: \(error)")
@@ -55,7 +56,7 @@ private extension DataStore {
     /// One read. Meals reach back over the usual's lookback (which covers the
     /// week) and, like the readings, 2 hours past the day, so a meal at 23:30
     /// still gets its full window and sees a meal after midnight.
-    func getDigestFood(date: Date) -> Future<DigestFood, DirectError> {
+    func getDigestFood(date: Date, limits: GlucoseLimits) -> Future<DigestFood, DirectError> {
         return Future { promise in
             let day = date.startOfDay
             guard let dbQueue = self.dbQueue,
@@ -90,7 +91,8 @@ private extension DataStore {
                     promise(.success(DigestFood(date: day, content: DigestFood.Content(
                         day: FoodDay.build(date: day, meals: meals, readings: readings, now: Date()),
                         week: FoodWeek.build(endingOn: day, meals: meals),
-                        insulinUnits: insulin.map(\.units).reduce(0, +)
+                        insulinUnits: insulin.map(\.units).reduce(0, +),
+                        glucose: DayGlucose.build(date: day, readings: readings, limits: limits)
                     ))))
                 } catch {
                     promise(.failure(.withError(error)))

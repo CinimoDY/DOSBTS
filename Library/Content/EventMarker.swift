@@ -97,7 +97,7 @@ struct ChartTimeAxis {
 struct ChartLaneBudget: Equatable {
     static let chipLane: CGFloat = 60
     static let carbLane: CGFloat = 66
-    static let maxChart: CGFloat = 250
+    static let maxChart: CGFloat = 340
     /// Below this the lanes give way.
     static let comfortableChart: CGFloat = 140
     static let minChart: CGFloat = 80

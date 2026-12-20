@@ -164,9 +164,6 @@
 "Glucose" = "血糖";
 
 /* (No Comment) */
-"Glucose list view" = "列表";
-
-/* (No Comment) */
 "Glucose Live Activity" = "实时血糖活动";
 
 /* (No Comment) */
@@ -174,9 +171,6 @@
 
 /* (No Comment) */
 "Glucose notification" = "血糖通知";
-
-/* (No Comment) */
-"Glucose overview" = "概览";
 
 /* (No Comment) */
 "Glucose read aloud" = "血糖读数";

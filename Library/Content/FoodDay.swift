@@ -121,7 +121,7 @@ struct FoodDay: Equatable {
 
     /// A reading before the meal, and no long gap from there to `end`. The
     /// kernel only counts readings, so four in a row before a dropout pass it.
-    private static func isCovered(_ start: Date, until end: Date, by readings: [SensorGlucose]) -> Bool {
+    static func isCovered(_ start: Date, until end: Date, by readings: [SensorGlucose]) -> Bool {
         let times = readings.map(\.timestamp).filter {
             $0 >= start.addingTimeInterval(-ResponseKernel.mealLeadSeconds) && $0 <= end
         }
@@ -143,5 +143,7 @@ struct DigestFood: Equatable {
         let day: FoodDay
         let week: FoodWeek
         let insulinUnits: Double
+        /// nil without readings on that day.
+        var glucose: DayGlucose?
     }
 }

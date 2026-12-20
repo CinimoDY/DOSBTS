@@ -284,6 +284,9 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setRecentMealEntries(recentMealEntries: let recentMealEntries):
         state.recentMealEntries = recentMealEntries
 
+    case .setFoodsAroundNow(foods: let foods):
+        state.foodsAroundNow = foods
+
     case .setFoodEntryRequest(request: let request):
         state.foodEntryRequest = request
 
@@ -604,9 +607,6 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         // selected while the lab is off, whichever surface dispatches it
         // (P1-P5 add dispatch sites).
         state.selectedReportType = (reportType.isLab && !state.showChartLab) ? .glucose : reportType
-
-    case .setListSectionExpanded(sectionName: let sectionName, isExpanded: let isExpanded):
-        state.listSectionExpanded[sectionName] = isExpanded
 
     // MARK: What's New / changelog (DMNC-1147)
     case .setLastSeenBuild(build: let build):

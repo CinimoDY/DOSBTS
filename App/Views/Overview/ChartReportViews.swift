@@ -125,6 +125,8 @@ struct ChartSelectionTooltip: View {
     let selectedHeartRate: Int?
     let showRawPoint: Bool
     let showHeartRate: Bool
+    var moment: ChartMoment?
+    var showsSplitIOB = false
 
     var body: some View {
         HStack(alignment: .top) {
@@ -133,6 +135,7 @@ struct ChartSelectionTooltip: View {
                     VStack(alignment: .leading) {
                         Text(selectedSensorPoint.time.toLocalDateTime())
                         Text(selectedSensorPoint.info).bold()
+                        momentLines
                     }
                     .font(DOSTypography.caption)
                     .padding(.horizontal, 10)
@@ -162,6 +165,7 @@ struct ChartSelectionTooltip: View {
                     VStack(alignment: .leading) {
                         Text(selectedBloodPoint.time.toLocalDateTime())
                         Text(selectedBloodPoint.info).bold()
+                        if selectedSmoothSensorPoint == nil { momentLines }
                     }
                 }
                 .font(DOSTypography.caption)
@@ -187,5 +191,24 @@ struct ChartSelectionTooltip: View {
         // No container `.opacity`: it dimmed every chip fill to 75% and let the chart
         // show through, which put black 12pt text below AA (amberSoft chip ~3.7:1,
         // cgaRed blood chip ~4.0:1). Fully opaque fills keep each chip ≥ 4.5:1.
+    }
+
+    /// What was logged before this moment, as plain facts.
+    @ViewBuilder
+    private var momentLines: some View {
+        if let mealLine = moment?.mealLine, let carbs = moment?.carbsLabel {
+            HStack(spacing: DOSSpacing.xs) {
+                Text(verbatim: mealLine)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(verbatim: carbs)
+                    .fixedSize()
+            }
+            .frame(maxWidth: 260, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        if let iobLine = moment?.iobLine(isSplit: showsSplitIOB) {
+            Text(verbatim: iobLine)
+        }
     }
 }

@@ -46,6 +46,26 @@ enum InsulinBatchBuilder {
         return staged + [makeEntry(units: units, type: currentType, starts: starts, ends: ends)]
     }
 
+    /// What the button at the bottom logs, spelled out: `LOG 5U MEAL · 14:05`.
+    static func logLabel(_ deliveries: [InsulinDelivery], now: Date = Date(), calendar: Calendar = .current) -> String {
+        // Not rounded: the button must say what is saved.
+        func dose(_ delivery: InsulinDelivery) -> String {
+            "\(String(format: "%g", delivery.units))U \(delivery.type.shortLabel)"
+        }
+        switch deliveries.count {
+        case 0:
+            return "LOG"
+        case 1:
+            let starts = deliveries[0].starts
+            let time = calendar.isDate(starts, inSameDayAs: now) ? starts.toLocalTime() : starts.toLocalDateTime()
+            return "LOG \(dose(deliveries[0])) · \(time)"
+        case 2:
+            return "LOG " + deliveries.map(dose).joined(separator: " + ")
+        default:
+            return "LOG \(deliveries.count) ENTRIES"
+        }
+    }
+
     /// Deliveries the IOB stacking warning should consider: committed + staged.
     /// Order is stable (committed first) so any downstream consumer that
     /// relies on ordering (e.g. `computeIOB`'s "last" semantics) sees the
