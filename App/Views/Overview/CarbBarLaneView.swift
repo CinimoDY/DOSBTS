@@ -19,7 +19,7 @@ struct CarbBarLaneView: View {
         let layout = CarbBarLayout.make(
             meals: meals,
             laneWidth: axis.plotWidth,
-            maxBarHeight: Self.maxBarHeight,
+            maxBarHeight: LaneSlot.maxBarHeight,
             xFor: axis.x(for:)
         )
 
@@ -32,7 +32,7 @@ struct CarbBarLaneView: View {
             ForEach(layout.groups) { group in
                 ForEach(group.bars) { bar in
                     barShape(bar)
-                        .frame(width: CarbBarLayout.barWidth, height: bar.height)
+                        .frame(width: LaneSlot.barWidth, height: bar.height)
                         .position(x: bar.x, y: bar.height / 2)
                 }
                 label(for: group)
@@ -43,13 +43,12 @@ struct CarbBarLaneView: View {
         // One gesture for the lane: the nearest bar wins, so a thin bar is as
         // easy to hit as its label.
         .onTapGesture { location in
-            if let group = layout.group(at: location.x) { onTapGroup(group) }
+            if let group = layout.groups.group(at: location.x) { onTapGroup(group) }
         }
     }
 
     // MARK: Private
 
-    private static let maxBarHeight: CGFloat = 36
     private static let labelHeight: CGFloat = 26
 
     @ViewBuilder
@@ -66,8 +65,8 @@ struct CarbBarLaneView: View {
 
     private func label(for group: CarbBarLayout.Group) -> some View {
         let isScored = group.markers.markers.contains { scoredMealEntryIds.contains($0.sourceID) }
-        // An edge label has no bar of its own, so it keeps clear of a neighbour's.
-        let top = (group.edge == nil ? group.bars.map(\.height).max() ?? 0 : Self.maxBarHeight) + 2
+        // One line for all labels, whatever the height of their bars.
+        let top = LaneSlot.maxBarHeight + 2
 
         return VStack(spacing: 0) {
             // ★ marks meals with a glycemic impact score

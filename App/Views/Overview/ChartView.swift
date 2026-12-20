@@ -82,17 +82,19 @@ struct ChartView: View {
                         ScrollViewReader { scrollViewProxy in
                             ScrollView(.horizontal, showsIndicators: false) {
                                 VStack(spacing: 0) {
-                                    if store.state.markerLanePosition == .top, budget.showsChips {
+                                    if store.state.markerLanePosition == .top, budget.showsDoses {
                                         EventMarkerLaneView(
                                             markerGroups: markerGroups,
                                             axis: timeAxis,
+                                            isAboveChart: true,
                                             onTapGroup: onTapMarkerGroup
                                         )
-                                        .frame(width: timeAxis.totalWidth, height: ChartLaneBudget.chipLane)
                                         .id("lane-\(store.state.markerLanePosition.rawValue)")
                                     }
 
                                     glucoseChart
+                                        // Room for the upper half of the scale's top number.
+                                        .padding(.top, DOSSpacing.sm)
                                         // Leading: mmol/L labels are narrower, and centring would shift the curve off the lanes.
                                         .frame(width: timeAxis.totalWidth, height: budget.chartHeight, alignment: .leading)
                                     .onChange(of: store.state.sensorGlucoseValues) {
@@ -124,13 +126,13 @@ struct ChartView: View {
                                         )
                                     }
 
-                                    if store.state.markerLanePosition == .bottom, budget.showsChips {
+                                    if store.state.markerLanePosition == .bottom, budget.showsDoses {
                                         EventMarkerLaneView(
                                             markerGroups: markerGroups,
                                             axis: timeAxis,
+                                            isAboveChart: false,
                                             onTapGroup: onTapMarkerGroup
                                         )
-                                        .frame(width: timeAxis.totalWidth, height: ChartLaneBudget.chipLane)
                                         .id("lane-\(store.state.markerLanePosition.rawValue)")
                                     }
                                 } // VStack
