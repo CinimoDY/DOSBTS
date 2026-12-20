@@ -283,9 +283,9 @@ struct CarbBarLayoutTests {
         #expect(result.groups.map(\.carbsLabel) == ["250g", "30g", "20g"])
         #expect(result.groups.map(\.bars.count) == [0, 1, 0])
         #expect(result.groups[1].bars[0].height == 30)
-        #expect(result.groups.group(at: 30)?.markers.count == 2)
+        #expect(result.group(at: 30)?.markers.count == 2)
         // A bar at the very edge still gets its own tap.
-        #expect(result.groups.group(at: 5)?.id == "group-c")
+        #expect(result.group(at: 5)?.id == "group-c")
         for (left, right) in zip(result.groups, result.groups.dropFirst()) {
             #expect(left.labelX + left.labelWidth / 2 <= right.labelX - right.labelWidth / 2 + 0.01)
         }
@@ -294,10 +294,10 @@ struct CarbBarLayoutTests {
     @Test("a tap picks the nearest meal and ignores empty space")
     func taps() {
         let result = layout([meal("a", minute: 50, carbs: 20), meal("b", minute: 300, carbs: 40)])
-        #expect(result.groups.group(at: 60)?.id == "group-a")
-        #expect(result.groups.group(at: 290)?.id == "group-b")
-        #expect(result.groups.group(at: 175) == nil)
-        #expect(layout([]).groups.group(at: 10) == nil)
+        #expect(result.group(at: 60)?.id == "group-a")
+        #expect(result.group(at: 290)?.id == "group-b")
+        #expect(result.group(at: 175) == nil)
+        #expect(layout([]).group(at: 10) == nil)
     }
 
     @Test("a meal just past the last reading keeps its bar at the edge")
@@ -332,22 +332,20 @@ struct CarbBarLayoutTests {
         #expect(range(nil, nil, base).contains(base))
     }
 
-    @Test("when space is short the carb bars go first, then the insulin bars, never the curve")
+    @Test("when space is short the carb bars give way to the curve")
     func laneBudget() {
-        let full = ChartLaneBudget(available: 400)
-        #expect(full.showsDoses && full.showsCarbs && full.chartHeight == 280)
-        let tight = ChartLaneBudget(available: 255)
-        #expect(tight.showsDoses && !tight.showsCarbs && tight.chartHeight == 189)
-        let tiny = ChartLaneBudget(available: 190)
-        #expect(!tiny.showsDoses && !tiny.showsCarbs && tiny.chartHeight == 190)
+        let full = ChartLaneBudget(available: 300)
+        #expect(full.showsCarbs && full.chartHeight == 246)
+        let tight = ChartLaneBudget(available: 190)
+        #expect(!tight.showsCarbs && tight.chartHeight == 190)
+        #expect(ChartLaneBudget(available: 600).chartHeight == ChartLaneBudget.maxChart)
         for available in stride(from: CGFloat(80), through: 600, by: 1) {
             let budget = ChartLaneBudget(available: available)
-            let used = budget.chartHeight + (budget.showsDoses ? 66 : 0) + (budget.showsCarbs ? 54 : 0)
-            #expect(used <= available)
+            #expect(budget.chartHeight + (budget.showsCarbs ? 54 : 0) <= available)
         }
     }
 
-    @Test("markers and bars share one time axis")
+    @Test("the bars and the curve share one time axis")
     func timeAxis() {
         let axis = ChartTimeAxis(totalWidth: 430, timeRange: base...base.addingTimeInterval(3600))
         #expect(axis.x(for: base) == 0)

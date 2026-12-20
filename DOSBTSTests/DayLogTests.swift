@@ -199,6 +199,16 @@ struct ChartScaleTests {
         #expect(moment(at(5), [oats], []).mealLine == nil)
     }
 
+    @Test("The last bolus before the moment, with its units; basal and later doses don't count")
+    func lastBolus() {
+        let doses = [dose(at(6), 4), dose(at(7, 30), 2.5, .correctionBolus), dose(at(8), 20, .basal), dose(at(9), 6)]
+        let shown = moment(at(8, 35), [], doses)
+        #expect(shown.bolusLine == "\(at(7, 30).toLocalTime()) \(InsulinType.correctionBolus.localizedDescription)")
+        #expect(shown.unitsLabel == "\(2.5.asInsulin())U")
+        #expect(moment(at(5), [], doses).bolusLine == nil)
+        #expect(moment(at(8, 35), [], [dose(at(8), 20, .basal)]).unitsLabel == nil)
+    }
+
     @Test("Insulin on board at that moment; unknown is left out")
     func insulin() {
         #expect(moment(at(8), [], []).iobLine(isSplit: false) == nil)

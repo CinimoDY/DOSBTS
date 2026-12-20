@@ -193,19 +193,27 @@ struct ChartSelectionTooltip: View {
         // cgaRed blood chip ~4.0:1). Fully opaque fills keep each chip ≥ 4.5:1.
     }
 
+    /// A long name is cut, the amount never is.
+    private func entryLine(_ entry: String, amount: String) -> some View {
+        HStack(spacing: DOSSpacing.xs) {
+            Text(verbatim: entry)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Text(verbatim: amount)
+                .fixedSize()
+        }
+        .frame(maxWidth: 260, alignment: .leading)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
     /// What was logged before this moment, as plain facts.
     @ViewBuilder
     private var momentLines: some View {
-        if let mealLine = moment?.mealLine, let carbs = moment?.carbsLabel {
-            HStack(spacing: DOSSpacing.xs) {
-                Text(verbatim: mealLine)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Text(verbatim: carbs)
-                    .fixedSize()
-            }
-            .frame(maxWidth: 260, alignment: .leading)
-            .fixedSize(horizontal: true, vertical: false)
+        if let meal = moment?.mealLine, let carbs = moment?.carbsLabel {
+            entryLine(meal, amount: carbs)
+        }
+        if let bolus = moment?.bolusLine, let units = moment?.unitsLabel {
+            entryLine(bolus, amount: units)
         }
         if let iobLine = moment?.iobLine(isSplit: showsSplitIOB) {
             Text(verbatim: iobLine)
