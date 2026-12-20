@@ -27,12 +27,13 @@ enum EventMarkerType: Hashable {
         }
     }
 
+    /// The one colour for this kind of entry, on the chart, in the Log and in the Digest.
+    /// Insulin has the colours of the insulin on board curve.
     var color: Color {
         switch self {
-        case .meal: return AmberTheme.cgaGreen
-        case .bolus: return AmberTheme.amber
-        case .correction: return AmberTheme.amberLight
-        case .basal: return AmberTheme.amberSoft
+        case .meal: return AmberTheme.amber
+        case .bolus, .correction: return AmberTheme.iobBolus
+        case .basal: return AmberTheme.iobBasal
         case .exercise: return AmberTheme.cgaCyan
         }
     }
