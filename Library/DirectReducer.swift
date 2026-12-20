@@ -382,8 +382,6 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.connectionError = nil
         state.connectionErrorTimestamp = nil
         
-    case .setShowAnnotations(showAnnotations: let showAnnotations):
-        state.showAnnotations = showAnnotations
         
     case .setGlucoseStatistics(statistics: let statistics):
         state.glucoseStatistics = statistics

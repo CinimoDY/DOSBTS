@@ -116,7 +116,6 @@ struct AppState: DirectState {
         self.selectedConnectionID = defaults.selectedConnectionID ?? defaultConnectionID
         self.sensor = UserDefaults.shared.sensor
         self.sensorInterval = defaults.sensorInterval
-        self.showAnnotations = defaults.showAnnotations
         self.transmitter = UserDefaults.shared.transmitter
         self.showSmoothedGlucose = defaults.showSmoothedGlucose
         self.showInsulinInput = defaults.showInsulinInput
@@ -280,7 +279,6 @@ struct AppState: DirectState {
     var selectedConnectionID: String? { didSet { defaults.selectedConnectionID = selectedConnectionID } }
     var sensor: Sensor? { didSet { UserDefaults.shared.sensor = sensor } }
     var sensorInterval: Int { didSet { defaults.sensorInterval = sensorInterval } }
-    var showAnnotations: Bool { didSet { defaults.showAnnotations = showAnnotations } }
     var transmitter: Transmitter? { didSet { UserDefaults.shared.transmitter = transmitter } }
     var showSmoothedGlucose: Bool { didSet { defaults.showSmoothedGlucose = showSmoothedGlucose } }
     var showInsulinInput: Bool { didSet { defaults.showInsulinInput = showInsulinInput } }

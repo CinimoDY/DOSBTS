@@ -58,39 +58,7 @@ struct StatisticsView: View {
                             .padding(.vertical, DOSSpacing.xs)
                         }
 
-                        // 2x2 stat grid: GMI · TIR / SD · CV.
-                        VStack(spacing: DOSSpacing.sm) {
-                            HStack(spacing: DOSSpacing.sm) {
-                                StatCard(
-                                    label: "GMI",
-                                    value: glucoseStatistics.gmi.asPercent(0.1),
-                                    help: "≈ A1C"
-                                )
-                                StatCard(
-                                    label: "TIR",
-                                    value: glucoseStatistics.tir.asPercent(),
-                                    valueColor: tirColor(glucoseStatistics.tir),
-                                    help: tirHelp(glucoseStatistics.tir)
-                                )
-                            }
-                            HStack(spacing: DOSSpacing.sm) {
-                                if let stdev = glucoseStatistics.stdev.toInteger() {
-                                    StatCard(
-                                        label: "SD",
-                                        value: stdev.asGlucose(glucoseUnit: store.state.glucoseUnit),
-                                        help: store.state.glucoseUnit.localizedDescription
-                                    )
-                                } else {
-                                    StatCard(label: "SD", value: "—")
-                                }
-                                StatCard(
-                                    label: "CV",
-                                    value: glucoseStatistics.cv.asPercent(),
-                                    valueColor: glucoseStatistics.cv <= 33 ? AmberTheme.cgaGreen : AmberTheme.amber,
-                                    help: glucoseStatistics.cv <= 33 ? "Stable" : "Variable"
-                                )
-                            }
-                        }
+                        GlucoseStatGrid(stats: glucoseStatistics, explained: $explained)
 
                         // Distribution row: stacked TBR/TIR/TAR bar + numeric breakdown.
                         VStack(spacing: DOSSpacing.sm) {
@@ -119,21 +87,10 @@ struct StatisticsView: View {
                     } else {
                         NoStatisticsView()
                     }
-
-                    if store.state.showAnnotations {
-                        annotationLegend(stats: glucoseStatistics)
-                    }
                 }
                 .padding(.vertical, DOSSpacing.xs)
-                .onTapGesture(count: 2) {
-                    store.dispatch(.setShowAnnotations(showAnnotations: !store.state.showAnnotations))
-                }
             } header: {
                 Label("Statistics (\(glucoseStatistics.days.description) days)", systemImage: "lightbulb").dosHeader()
-            } footer: {
-                Text("Double-tap to toggle annotations.")
-                    .font(DOSTypography.caption)
-                    .foregroundStyle(AmberTheme.amberSoft)
             }
 
             if glucoseStatistics.hasReadings {
@@ -143,6 +100,8 @@ struct StatisticsView: View {
     }
 
     // MARK: Private
+
+    @State private var explained: StatTerm?
 
     /// Period chips (3d / 7d / 30d / 90d) — kept above the hero so users can change scope.
     @ViewBuilder
@@ -178,32 +137,6 @@ struct StatisticsView: View {
                 .opacity(level.days > stats.maxDays ? 0.4 : 1)
                 .buttonStyle(.plain)
             }
-        }
-    }
-
-    /// Annotation legend (visible only when `showAnnotations` is on). Plain
-    /// caption text; no separate cards. Mirrors the long-form descriptions
-    /// the previous version put inline against each row.
-    @ViewBuilder
-    private func annotationLegend(stats: GlucoseStatistics) -> some View {
-        VStack(alignment: .leading, spacing: DOSSpacing.sm) {
-            annotation(label: "GMI", text: "Glucose Management Indicator. Replaces \"estimated HbA1c\" for users on continuous glucose monitoring.")
-            annotation(label: "TIR", text: "Time in Range — % of time spent in the target glucose range \(store.state.alarmLow.asGlucose(glucoseUnit: store.state.glucoseUnit))–\(store.state.alarmHigh.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true)).")
-            annotation(label: "SD", text: "Standard Deviation — spread of readings around the average. Lower SD = steadier glucose.")
-            annotation(label: "CV", text: "Coefficient of Variation = SD ÷ mean. Most experts target ≤33% as \"stable\".")
-        }
-        .padding(.top, DOSSpacing.xs)
-    }
-
-    private func annotation(label: String, text: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(DOSTypography.mono(size: 10, weight: .semibold))
-                .tracking(0.6)
-                .foregroundStyle(AmberTheme.amber)
-            Text(text)
-                .font(DOSTypography.caption)
-                .foregroundStyle(AmberTheme.amberSoft)
         }
     }
 
