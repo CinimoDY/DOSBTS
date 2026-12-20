@@ -139,7 +139,7 @@ private struct BuildCard: View {
         // them to VoiceOver as custom actions on the collapsed card.
         .accessibilityActions {
             ForEach(linkedEntries.indices, id: \.self) { index in
-                Button(linkedEntries[index].entry.text) {
+                Button(linkedEntries[index].entry.title ?? linkedEntries[index].entry.text) {
                     onSelectDestination(linkedEntries[index].destination)
                 }
             }
@@ -187,11 +187,20 @@ private struct BuildCard: View {
             // LocalizedStringKey — its Markdown/format-specifier parsing would
             // turn an entry's `[label](url)` into a live link that bypasses the
             // closed-set ChangelogDestination routing.
-            Text(verbatim: entry.text)
-                .font(DOSTypography.bodySmall)
-                .foregroundStyle(AmberTheme.amberLight)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                if let title = entry.title {
+                    Text(verbatim: title)
+                        .font(DOSTypography.mono(size: 15, weight: .bold))
+                        .foregroundStyle(AmberTheme.amber)
+                }
+                if !entry.text.isEmpty {
+                    Text(verbatim: entry.text)
+                        .font(DOSTypography.bodySmall)
+                        .foregroundStyle(AmberTheme.amberLight)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if entry.isToTest {
                 Text(verbatim: "TEST")
@@ -234,7 +243,7 @@ private struct BuildCard: View {
     private var accessibilitySummary: String {
         var parts = ["Build \(build.displayName)" + (build.date.isEmpty ? "" : ", \(build.date)")]
         for section in build.sections {
-            let entries = section.entries.map { $0.isToTest ? "To test: \($0.text)" : $0.text }.joined(separator: ". ")
+            let entries = section.entries.map { $0.isToTest ? "To test: \($0.fullText)" : $0.fullText }.joined(separator: ". ")
             parts.append("\(section.group.rawValue): \(entries)")
         }
         return parts.joined(separator: ". ")

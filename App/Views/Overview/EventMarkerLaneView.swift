@@ -56,12 +56,11 @@ struct EventMarkerLaneView: View {
         isAboveChart ? Self.laneHeight - distanceFromCurve : distanceFromCurve
     }
 
-    /// The colours of the insulin on board under the curve.
     private func color(_ kind: DoseBarLayout.Kind) -> Color {
         switch kind {
-        case .rapid: return AmberTheme.iobBolus
-        case .basal: return AmberTheme.iobBasal
-        case .exercise: return AmberTheme.cgaCyan
+        case .rapid: return EventMarkerType.bolus.color
+        case .basal: return EventMarkerType.basal.color
+        case .exercise: return EventMarkerType.exercise.color
         }
     }
 

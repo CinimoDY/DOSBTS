@@ -261,8 +261,8 @@ struct CombinedEntryEditView: View {
                 HStack {
                     AppleIcon()
                         .frame(width: 16, height: 16)
-                        .foregroundStyle(AmberTheme.cgaGreen)
-                    Text("FOOD").font(DOSTypography.caption).foregroundStyle(AmberTheme.cgaGreen)
+                        .foregroundStyle(EventMarkerType.meal.color)
+                    Text("FOOD").font(DOSTypography.caption).foregroundStyle(EventMarkerType.meal.color)
                     Spacer()
                     Text("\(stagedItems.count) item\(stagedItems.count == 1 ? "" : "s") · \(Int(totalCarbs.rounded()))g")
                         .font(DOSTypography.caption)
@@ -304,8 +304,8 @@ struct CombinedEntryEditView: View {
         if originalInsulinDelivery != nil {
             VStack(alignment: .leading, spacing: DOSSpacing.sm) {
                 HStack {
-                    Image(systemName: "syringe.fill").foregroundStyle(AmberTheme.amberLight)
-                    Text("INSULIN").font(DOSTypography.caption).foregroundStyle(AmberTheme.amberLight)
+                    Image(systemName: insulinType.markerType.icon).foregroundStyle(insulinType.markerType.color)
+                    Text("INSULIN").font(DOSTypography.caption).foregroundStyle(insulinType.markerType.color)
                     Spacer()
                     if let u = units {
                         Text("\(insulinType.shortLabel) · \(String(format: "%.1f", u))U")

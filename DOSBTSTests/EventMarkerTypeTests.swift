@@ -41,59 +41,26 @@ struct EventMarkerTypeTests {
     }
 }
 
-// MARK: - InsulinType marker color mapping (Digest/Overview parity, DMNC-1481)
+// MARK: - One colour per kind of entry (DMNC-1481, DMNC-1855)
 
-@Suite("InsulinType marker color mapping")
-struct InsulinTypeMarkerColorTests {
-
-    @Test("mealBolus resolves to the bolus marker color (amber)")
-    func mealBolusColor() {
-        #expect(InsulinType.mealBolus.markerType.color == AmberTheme.amber)
-    }
-
-    @Test("snackBolus resolves to the bolus marker color (amber)")
-    func snackBolusColor() {
-        #expect(InsulinType.snackBolus.markerType.color == AmberTheme.amber)
-    }
-
-    @Test("correctionBolus resolves to the correction marker color (amberLight)")
-    func correctionBolusColor() {
-        #expect(InsulinType.correctionBolus.markerType.color == AmberTheme.amberLight)
-    }
-
-    @Test("basal resolves to the basal marker color (amberSoft — it colours the `10Ub` chip label)")
-    func basalColor() {
-        #expect(InsulinType.basal.markerType.color == AmberTheme.amberSoft)
-    }
-}
-
-// MARK: - EventMarkerType color distinctness (regression guard for the cyclic-permutation bug, DMNC-1481)
-
-@Suite("EventMarkerType color distinctness")
-struct EventMarkerTypeColorDistinctnessTests {
-
-    @Test("meal color is the canonical cgaGreen")
-    func mealColorIsCanonical() {
-        #expect(EventMarkerType.meal.color == AmberTheme.cgaGreen)
-    }
-
-    @Test("exercise color is the canonical cgaCyan")
-    func exerciseColorIsCanonical() {
+@Suite("Event marker colours")
+struct EventMarkerColorTests {
+    @Test("meals are amber like the carb bars, insulin has the colours of the insulin on board curve")
+    func colours() {
+        #expect(EventMarkerType.meal.color == AmberTheme.amber)
         #expect(EventMarkerType.exercise.color == AmberTheme.cgaCyan)
+        for type in [InsulinType.mealBolus, .snackBolus, .correctionBolus] {
+            #expect(type.markerType.color == AmberTheme.iobBolus)
+        }
+        #expect(InsulinType.basal.markerType.color == AmberTheme.iobBasal)
     }
 
-    @Test("meal, insulin, and exercise colors are pairwise distinct")
-    func crossCategoryColorsAreDistinct() {
-        #expect(EventMarkerType.meal.color != EventMarkerType.exercise.color)
-        #expect(EventMarkerType.meal.color != EventMarkerType.bolus.color)
-        #expect(EventMarkerType.exercise.color != EventMarkerType.bolus.color)
-    }
-
-    @Test("bolus, correction, and basal insulin sub-type colors are pairwise distinct")
-    func insulinSubtypeColorsAreDistinct() {
-        #expect(EventMarkerType.bolus.color != EventMarkerType.correction.color)
-        #expect(EventMarkerType.bolus.color != EventMarkerType.basal.color)
-        #expect(EventMarkerType.correction.color != EventMarkerType.basal.color)
+    @Test("meal, bolus, basal and exercise can be told apart")
+    func distinct() {
+        let colours = [EventMarkerType.meal, .bolus, .basal, .exercise].map(\.color)
+        for (index, colour) in colours.enumerated() {
+            #expect(!colours[(index + 1)...].contains(colour))
+        }
     }
 }
 

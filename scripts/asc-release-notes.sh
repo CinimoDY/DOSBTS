@@ -88,13 +88,14 @@ fi
 # (strip-changelog-metadata.pl — the single source of truth, twinned with
 # Swift ChangelogParser and guarded by check-changelog-parity.sh).
 # Stage 2: presentation only — reformat the build header, uppercase group
-# headers, and bullet entries for the TestFlight field.
+# headers, bullet entries, and drop the ** around titles (the field is plain text).
 NOTES_BODY="$(printf '%s\n' "$BLOCK" \
   | perl "$SCRIPT_DIR/strip-changelog-metadata.pl" \
   | perl -CSD -pe '
   s/^## \[Build ([^\]]+)\][ \t]*\x{2014}[ \t]*(\S+).*$/BUILD $1 \x{2014} $2/;
   s/^###\s+(.*)$/\U$1/;
   s/^- /\x{2022} /;
+  s/\*\*//g;
 ')"
 
 # --- 3. scaffold + review/edit (R14) ---------------------------------------

@@ -118,6 +118,40 @@ struct ChangelogParserTests {
         #expect(firstChangelogEntry("- Siri logging — PR #139")?.isToTest == false)
     }
 
+    // MARK: Titles (DMNC-1849)
+
+    @Test("a leading **Title.** becomes the title, with or without {test}")
+    func extractsTitle() {
+        for line in ["- **Carb bars.** Meals are bars. — PR #1", "- {test} **Carb bars.** Meals are bars. — DMNC-1, PR #1"] {
+            let entry = firstChangelogEntry(line)
+            #expect(entry?.title == "Carb bars.")
+            #expect(entry?.text == "Meals are bars.")
+            #expect(entry?.fullText == "Carb bars. Meals are bars.")
+        }
+    }
+
+    @Test("an entry without a title keeps its whole text, and never shows asterisks")
+    func withoutTitle() {
+        let plain = firstChangelogEntry("- Chart: the scale is fixed. It no longer jumps.")
+        #expect(plain?.title == nil)
+        #expect(plain?.text == "Chart: the scale is fixed. It no longer jumps.")
+        let bold = firstChangelogEntry("- **Usage** section in Statistics. Off by default.")
+        #expect(bold?.title == nil)
+        #expect(bold?.text == "Usage section in Statistics. Off by default.")
+    }
+
+    @Test("from Build 153 on, every entry has a title of at most 45 characters")
+    func everyNewEntryHasATitle() throws {
+        let url = StyleGuardTests.repoRoot.appendingPathComponent("CHANGELOG.md")
+        // Read as a build, so a missing title shows before the deploy.
+        let markdown = try String(contentsOf: url, encoding: .utf8)
+            .replacingOccurrences(of: "## [Unreleased]", with: "## [Build 99999]")
+        let entries = ChangelogParser.parse(markdown).filter { $0.buildNumber >= 153 }.flatMap(\.sections).flatMap(\.entries)
+        for entry in entries {
+            #expect((1...45).contains(entry.title?.count ?? 0), "\(entry.fullText)")
+        }
+    }
+
     // MARK: Exclusions & leniency
 
     @Test("[Unreleased] content is excluded from output")

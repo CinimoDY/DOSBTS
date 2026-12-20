@@ -21,14 +21,23 @@ import Foundation
 
 /// One changelog line: cleaned display text plus an optional deep-link key.
 public struct ChangelogEntry: Equatable {
-    /// User-facing text — developer metadata and the `{tour:}` token removed.
+    /// From a leading `**Title.**`, without the asterisks (DMNC-1849).
+    public let title: String?
+    /// What follows the title, or the whole entry when there is none. Developer
+    /// metadata and the `{tour:}` token are removed.
     public let text: String
     /// Closed-set destination key from a `{tour:<key>}` marker, else nil (R12).
     public let destinationKey: String?
     /// Marked `{test}`: still to be tried on a real phone (DMNC-1804).
     public let isToTest: Bool
 
-    public init(text: String, destinationKey: String?, isToTest: Bool = false) {
+    /// Title and text in one line.
+    public var fullText: String {
+        [title, text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    public init(title: String? = nil, text: String, destinationKey: String?, isToTest: Bool = false) {
+        self.title = title
         self.text = text
         self.destinationKey = destinationKey
         self.isToTest = isToTest
@@ -189,8 +198,17 @@ public enum ChangelogParser {
         // 2. Strip trailing developer-metadata runs (R3, KTD2).
         text = stripTrailingMetadata(text)
 
+        // 3. A leading `**Title.**`. Any other bold only loses its asterisks.
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var title: String?
+        if text.hasPrefix("**"), let end = text.range(of: ".**") {
+            title = String(text[text.index(text.startIndex, offsetBy: 2)..<end.lowerBound]) + "."
+            text = String(text[end.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
         return ChangelogEntry(
-            text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+            title: title?.replacingOccurrences(of: "**", with: ""),
+            text: text.replacingOccurrences(of: "**", with: ""),
             destinationKey: destinationKey,
             isToTest: isToTest
         )
