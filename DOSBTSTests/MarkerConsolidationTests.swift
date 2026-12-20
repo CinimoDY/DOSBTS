@@ -135,28 +135,6 @@ struct MarkerConsolidationTests {
         #expect(result.isEmpty)
     }
 
-    // MARK: 64pt merge-threshold floor (fixed 88pt touch targets)
-
-    @Test("merge threshold floor is pinned at the legacy 64pt")
-    func mergeFloorPinned() {
-        #expect(ConsolidatedMarkerGroup.minMergeDistance == 64)
-    }
-
-    @Test("two narrow 40pt chips at 45pt separation merge — the floor overrides the content-aware threshold")
-    func narrowChipsFloorMerge() {
-        // avg width + gap = (40+40)/2 + 4 = 44 < 45 would keep them separate,
-        // but each chip carries a fixed 88pt centered touch target: unmerged at
-        // 45pt, the later sibling's hit rect would cover the earlier chip's
-        // visible half (tap on "5U" opens the neighbor's sheet). The 64pt floor
-        // (legacy 60 + 4) caps hit-rect overlap at what main already shipped.
-        let groups = [singleGroup("a", minute: 0), singleGroup("b", minute: 45)]
-        let result = ConsolidatedMarkerGroup.consolidateByOverlap(
-            groups, xFor: xFor(scale: 1), estimatedWidth: constantWidth(40), minGap: 4
-        )
-        #expect(result.count == 1)
-        #expect(result[0].markers.count == 2)
-    }
-
     // MARK: equality contract (stale-chip guard)
 
     @Test("groups with the same id but different marker counts are NOT equal (accretion must re-render)")
@@ -189,8 +167,7 @@ struct MarkerConsolidationTests {
 
     @Test("merge threshold is the average of the two chips' widths plus gap")
     func mergeThresholdAveragesWidths() {
-        // wide=100, narrow=40, gap=4 → mergeDistance (100+40)/2 + 4 = 74pt
-        // (above the 64pt floor, so the content-aware threshold governs).
+        // wide=100, narrow=40, gap=4 → mergeDistance (100+40)/2 + 4 = 74pt.
         let wide = singleGroup("wide", minute: 0)
         func widthByContent(_ g: ConsolidatedMarkerGroup) -> CGFloat {
             g.id == "group-wide" ? 100 : 40
@@ -209,78 +186,6 @@ struct MarkerConsolidationTests {
             xFor: xFor(scale: 1), estimatedWidth: widthByContent, minGap: 4
         )
         #expect(separate.count == 2)
-    }
-}
-
-// MARK: - Content-aware chip width estimate
-
-@Suite("Content-aware chip width estimate (DMNC-1415)")
-struct ChipWidthEstimateTests {
-    private let t = Date(timeIntervalSince1970: 1_700_000_000)
-
-    private func mk(_ type: EventMarkerType, _ value: Double) -> EventMarker {
-        let id = UUID()
-        return EventMarker(id: id.uuidString, time: t, type: type, label: "", rawValue: value, sourceID: id)
-    }
-
-    private func group(_ markers: [EventMarker]) -> ConsolidatedMarkerGroup {
-        ConsolidatedMarkerGroup(id: "g", time: t, markers: markers)
-    }
-
-    @Test("layout constants are pinned")
-    func constantsPinned() {
-        #expect(ConsolidatedMarkerGroup.chipMonoCharWidth == 7)
-        #expect(ConsolidatedMarkerGroup.chipIconWidth == 14)
-        #expect(ConsolidatedMarkerGroup.chipIconTextGap == 4)
-        #expect(ConsolidatedMarkerGroup.chipHorizontalPadding == 5)
-    }
-
-    @Test("a single 5U chip estimates narrower than the 60pt default")
-    func singleChipUnderDefault() {
-        let width = group([mk(.bolus, 5)]).estimatedChipWidth(isScored: false)
-        // icon 14 + 1 gap (4) + "5U" 2 chars × 7 (14) + 2 × padding 5 (10) = 42
-        #expect(width == 42)
-        #expect(width < 60)
-    }
-
-    @Test("a triple-stack chip estimates wider than the 60pt default")
-    func tripleStackOverDefault() {
-        let width = group([
-            mk(.bolus, 8), mk(.correction, 2), mk(.basal, 10),
-            mk(.meal, 60), mk(.exercise, 45),
-        ]).estimatedChipWidth(isScored: true)
-        // widest row = insulin "8U"+"2Uc"+"10Ub" = 9 chars, 3 gaps:
-        // 14 + 3×4 (12) + 9×7 (63) + 10 = 99
-        // (scored meal row "★60g" = 5 effective chars → 14 + 4 + 35 + 10 = 63)
-        #expect(width == 99)
-        #expect(width > 60)
-    }
-
-    @Test("triple-stack estimates wider than a single small chip")
-    func tripleWiderThanSingle() {
-        let single = group([mk(.bolus, 5)]).estimatedChipWidth(isScored: false)
-        let triple = group([
-            mk(.bolus, 8), mk(.correction, 2), mk(.basal, 10),
-            mk(.meal, 60), mk(.exercise, 45),
-        ]).estimatedChipWidth(isScored: false)
-        #expect(triple > single)
-    }
-
-    @Test("estimate is monotonic in label length")
-    func monotonicInLabelLength() {
-        // "5g" (2 chars) vs "500g" (4 chars) — longer label ⇒ wider chip.
-        let short = group([mk(.meal, 5)]).estimatedChipWidth(isScored: false)
-        let long = group([mk(.meal, 500)]).estimatedChipWidth(isScored: false)
-        #expect(long > short)
-    }
-
-    @Test("the ★ score prefix widens the meal chip by two mono characters")
-    func scorePrefixWidens() {
-        // ★ renders from a fallback font wider than one mono advance → counts as 2.
-        let g = group([mk(.meal, 60)])
-        let plain = g.estimatedChipWidth(isScored: false)   // "60g"  (3 chars)
-        let scored = g.estimatedChipWidth(isScored: true)   // "★60g" (3 + 2 effective chars)
-        #expect(scored == plain + 2 * ConsolidatedMarkerGroup.chipMonoCharWidth)
     }
 }
 
@@ -378,9 +283,9 @@ struct CarbBarLayoutTests {
         #expect(result.groups.map(\.carbsLabel) == ["250g", "30g", "20g"])
         #expect(result.groups.map(\.bars.count) == [0, 1, 0])
         #expect(result.groups[1].bars[0].height == 30)
-        #expect(result.group(at: 30)?.markers.count == 2)
+        #expect(result.groups.group(at: 30)?.markers.count == 2)
         // A bar at the very edge still gets its own tap.
-        #expect(result.group(at: 5)?.id == "group-c")
+        #expect(result.groups.group(at: 5)?.id == "group-c")
         for (left, right) in zip(result.groups, result.groups.dropFirst()) {
             #expect(left.labelX + left.labelWidth / 2 <= right.labelX - right.labelWidth / 2 + 0.01)
         }
@@ -389,10 +294,10 @@ struct CarbBarLayoutTests {
     @Test("a tap picks the nearest meal and ignores empty space")
     func taps() {
         let result = layout([meal("a", minute: 50, carbs: 20), meal("b", minute: 300, carbs: 40)])
-        #expect(result.group(at: 60)?.id == "group-a")
-        #expect(result.group(at: 290)?.id == "group-b")
-        #expect(result.group(at: 175) == nil)
-        #expect(layout([]).group(at: 10) == nil)
+        #expect(result.groups.group(at: 60)?.id == "group-a")
+        #expect(result.groups.group(at: 290)?.id == "group-b")
+        #expect(result.groups.group(at: 175) == nil)
+        #expect(layout([]).groups.group(at: 10) == nil)
     }
 
     @Test("a meal just past the last reading keeps its bar at the edge")
@@ -411,41 +316,6 @@ struct CarbBarLayoutTests {
         #expect(split.later?.markers.map(\.id) == ["d"])
     }
 
-    @Test("a dose the edge chip would cover joins it, and its label says so")
-    func foldIntoEdge() throws {
-        func dose(_ id: String, minute: Double, units: Double) -> ConsolidatedMarkerGroup {
-            let time = base.addingTimeInterval(minute * 60)
-            return ConsolidatedMarkerGroup(id: "group-\(id)", time: time, markers: [
-                EventMarker(id: id, time: time, type: .bolus, label: "", rawValue: units, sourceID: UUID(), name: "", isUnquantified: false)
-            ])
-        }
-        func fold(_ edge: ChartEdge, _ outside: ConsolidatedMarkerGroup?, _ visible: [ConsolidatedMarkerGroup]) -> (edge: ChartEdgeGroup?, visible: [ConsolidatedMarkerGroup]) {
-            ConsolidatedMarkerGroup.foldIntoEdge(outside, edge, visible: visible, width: 400, xFor: { CGFloat($0.timeIntervalSince(base) / 60) }, minGap: 4)
-        }
-
-        let far = dose("far", minute: 200, units: 3), near = dose("near", minute: 388, units: 5), after = dose("after", minute: 440, units: 2)
-        let later = fold(.later, after, [far, near])
-        #expect(later.visible == [far])
-        #expect(later.edge?.group.markers.map(\.id) == ["near", "after"])
-        #expect(later.edge?.group.chipRows(isScored: false).first?.segments.map(\.label) == ["7U"])
-        #expect(later.edge?.label == "incl. later")
-
-        let earlier = fold(.earlier, dose("before", minute: -40, units: 2), [dose("first", minute: 10, units: 5), far])
-        #expect(earlier.visible == [far])
-        #expect(earlier.edge?.group.markers.map(\.id) == ["before", "first"])
-
-        // Nothing in the way: the label stays plain, and nothing moves without an edge chip.
-        let free = try #require(fold(.later, after, [far]).edge)
-        #expect(free.label == "later")
-        #expect(fold(.later, nil, [far, near]).visible == [far, near])
-
-        // The edge chip is wider once it holds more, so what it then reaches joins as well.
-        let reach = 400 - free.estimatedWidth - 4 - near.estimatedChipWidth(isScored: false) / 2
-        let between = dose("between", minute: Double(reach) - 1, units: 1)
-        #expect(fold(.later, after, [between]).visible == [between])
-        #expect(fold(.later, after, [between, near]).visible.isEmpty)
-    }
-
     @Test("the visible range follows the readings, and falls back to the shown time without any")
     func visibleRange() {
         func range(_ first: Date?, _ last: Date?, _ selected: Date?) -> ClosedRange<Date> {
@@ -462,17 +332,17 @@ struct CarbBarLayoutTests {
         #expect(range(nil, nil, base).contains(base))
     }
 
-    @Test("when space is short the carb bars go first, then the chips, never the curve")
+    @Test("when space is short the carb bars go first, then the insulin bars, never the curve")
     func laneBudget() {
         let full = ChartLaneBudget(available: 400)
-        #expect(full.showsChips && full.showsCarbs && full.chartHeight == 274)
-        let tight = ChartLaneBudget(available: 265)
-        #expect(tight.showsChips && !tight.showsCarbs && tight.chartHeight == 205)
+        #expect(full.showsDoses && full.showsCarbs && full.chartHeight == 280)
+        let tight = ChartLaneBudget(available: 255)
+        #expect(tight.showsDoses && !tight.showsCarbs && tight.chartHeight == 189)
         let tiny = ChartLaneBudget(available: 190)
-        #expect(!tiny.showsChips && !tiny.showsCarbs && tiny.chartHeight == 190)
+        #expect(!tiny.showsDoses && !tiny.showsCarbs && tiny.chartHeight == 190)
         for available in stride(from: CGFloat(80), through: 600, by: 1) {
             let budget = ChartLaneBudget(available: available)
-            let used = budget.chartHeight + (budget.showsChips ? 60 : 0) + (budget.showsCarbs ? 66 : 0)
+            let used = budget.chartHeight + (budget.showsDoses ? 66 : 0) + (budget.showsCarbs ? 54 : 0)
             #expect(used <= available)
         }
     }
