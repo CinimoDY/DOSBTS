@@ -12,11 +12,15 @@ struct SettingsView: View {
     @EnvironmentObject var store: DirectStore
 
     var body: some View {
-        // GlucoseFramedTab owns the NavigationStack; passing the root List
+        // GlucoseFramedTab owns the NavigationStack; passing the root view
         // directly lets the bottom-bar safeAreaInset propagate to pushed
         // category screens as well as this root.
         GlucoseFramedTab {
-            List {
+            // The rows share the height there is, so the hub fills the screen on every
+            // iPhone. Where even that is too little, it scrolls.
+            GeometryReader { geometry in
+            ScrollView {
+            VStack(spacing: 0) {
                 // Destinations route through categoryView(for:) — the single
                 // source of truth shared with the deep-link navigationDestination
                 // below, so the two paths can never drift (DMNC-1147 review).
@@ -81,11 +85,18 @@ struct SettingsView: View {
                         )
                     }
                 }
-                .listRowBackground(AmberTheme.dosBlack)
-                .listRowSeparatorTint(AmberTheme.borderFaint)
+                .buttonStyle(.plain)
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(AmberTheme.borderFaint)
+                        .frame(height: 1)
+                        .padding(.leading, DOSSpacing.md)
+                }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
+            .frame(minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            }
             .background(AmberTheme.dosBlack)
             .dosNavigationTitle("Settings")
             .toolbarBackground(AmberTheme.dosBlack, for: .navigationBar)
