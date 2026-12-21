@@ -70,10 +70,14 @@ class Libre2Connection: SensorBluetoothConnection, IsSensor {
             correctPeripheral = true
         } else if manufacturerData.count == 8 {
             DirectLog.info("Matched peripheral using manufacturer data")
-            var foundUUID = manufacturerData.subdata(in: 2 ..< 8)
-            foundUUID.append(contentsOf: [0x07, 0xe0])
+            let baseUUID = manufacturerData.subdata(in: 2 ..< 8)
 
-            correctPeripheral = foundUUID == sensor.uuid
+            // newer sensors advertise 0x7A 0xE0 instead of 0x07 0xE0 (upstream GlucoseDirect, 2026-04)
+            correctPeripheral = [[UInt8(0x07), 0xe0], [0x7A, 0xe0]].contains { suffix in
+                var candidate = baseUUID
+                candidate.append(contentsOf: suffix)
+                return candidate == sensor.uuid
+            }
         }
 
         guard correctPeripheral else {

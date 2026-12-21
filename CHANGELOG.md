@@ -7,6 +7,10 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Fixed
+
+- {test} **More Libre 2 sensors connect.** The app now also recognises Libre 2 sensors that announce themselves with the newer Bluetooth ID ending, so they no longer fail to connect. Ported from upstream GlucoseDirect.
+
 ## [Build 164] — 2026-12-21
 
 ### Changed
