@@ -12,6 +12,7 @@ struct GlucoseView: View {
 
     @EnvironmentObject var store: DirectStore
     @State private var lowPulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var iobResult = IOBResult(total: 0, mealSnackIOB: 0, correctionBasalIOB: 0)
     @State private var iobTimer: Timer?
     /// Moves with the timer, so a reading grows old on screen while nothing else changes.
@@ -112,6 +113,9 @@ struct GlucoseView: View {
                 .font(DOSTypography.glucoseHero)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                // A new reading rolls the digits; Reduce Motion just swaps them.
+                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(latestGlucose.glucoseValue)))
+                .animation(AnimationTokens.adapted(animation: AnimationTokens.snappy, reduceMotion: reduceMotion), value: latestGlucose.glucoseValue)
                 .foregroundStyle(color)
                 .dosGlowLarge(color: color)
                 .opacity(isDangerouslyLow ? (lowPulse ? 0.4 : 1.0) : 1.0)
