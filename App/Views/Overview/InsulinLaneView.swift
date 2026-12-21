@@ -67,8 +67,7 @@ struct InsulinLaneView: View {
         return HStack(spacing: InsulinBox.amountGap) {
             ForEach(amounts, id: \.type) { amount in
                 HStack(spacing: InsulinBox.iconGap) {
-                    Image(systemName: amount.type.icon)
-                        .font(DOSTypography.mono(size: 10))
+                    EventIcon(amount.type, size: 10)
                         .frame(width: InsulinBox.iconWidth)
                     Text(verbatim: text(amount, in: slot, isFirst: amount == amounts.first, isLast: amount == amounts.last))
                         .font(DOSTypography.mono(size: 11, weight: .semibold))

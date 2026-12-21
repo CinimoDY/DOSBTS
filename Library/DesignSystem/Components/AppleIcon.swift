@@ -89,8 +89,8 @@ public struct CombinedFoodInsulinIcon: View {
                 .offset(x: -size * 0.16, y: size * 0.10)
 
             // Syringe, smaller, anchored top-right.
-            Image(systemName: "syringe.fill")
-                .font(DOSTypography.mono(size: size * 0.55, weight: .semibold))
+            InsulinPenIcon(.filled)
+                .frame(width: size * 0.55, height: size * 0.55)
                 .foregroundStyle(AmberTheme.amberDark)
                 .offset(x: size * 0.20, y: -size * 0.18)
         }
