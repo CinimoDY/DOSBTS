@@ -42,11 +42,7 @@ struct AddJournalNoteView: View {
                         applyDictation(transcript)
                     }
 
-                    DatePicker(
-                        "Time",
-                        selection: $timestamp,
-                        displayedComponents: [.date, .hourAndMinute]
-                    )
+                    DOSDateField(title: "Time", selection: $timestamp)
                 }, footer: {
                     Text("Context the numbers can't show — illness, stress, bad sleep. Backdate with the time picker.")
                         .font(DOSTypography.caption)

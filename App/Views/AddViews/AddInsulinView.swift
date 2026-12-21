@@ -218,10 +218,7 @@ struct AddInsulinView: View {
     private var endsRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             formLabel("ENDS")
-            DatePicker("", selection: $ends, displayedComponents: [.date, .hourAndMinute])
-                .labelsHidden()
-                .datePickerStyle(.compact)
-                .tint(AmberTheme.amber)
+            DOSDateField(title: "", selection: $ends)
         }
     }
 

@@ -20,12 +20,12 @@ struct GlucoseSettingsView: View {
                     Text(GlucoseUnit.mmolL.localizedDescription).tag(GlucoseUnit.mmolL.rawValue)
                 }.pickerStyle(.menu)
 
-                Toggle("Normal glucose notification", isOn: normalGlucoseNotification).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
-                Toggle("Alarm glucose notification", isOn: alarmGlucoseNotification).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                Toggle("Normal glucose notification", isOn: normalGlucoseNotification).toggleStyle(.dos)
+                Toggle("Alarm glucose notification", isOn: alarmGlucoseNotification).toggleStyle(.dos)
 
-                Toggle("Glucose Live Activity", isOn: glucoseLiveActivity).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                Toggle("Glucose Live Activity", isOn: glucoseLiveActivity).toggleStyle(.dos)
 
-                Toggle("Glucose read aloud", isOn: readGlucose).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                Toggle("Glucose read aloud", isOn: readGlucose).toggleStyle(.dos)
             },
             header: {
                 Label("Glucose settings", systemImage: "cross.case").dosHeader()

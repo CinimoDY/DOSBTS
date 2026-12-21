@@ -36,11 +36,7 @@ struct AddBloodGlucoseView: View {
                 Form {
                     Section {
                         HStack {
-                            DatePicker(
-                                "Time",
-                                selection: $time,
-                                displayedComponents: [.date, .hourAndMinute]
-                            )
+                            DOSDateField(title: "Time", selection: $time)
                         }
 
                         StepperField(

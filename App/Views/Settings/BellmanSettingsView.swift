@@ -16,7 +16,7 @@ struct BellmanSettingsView: View {
         Section(
             content: {
                 Toggle("Bellman alarm", isOn: bellmanAlarm)
-                    .toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    .toggleStyle(.dos)
 
                 if store.state.bellmanAlarm {
                     HStack {

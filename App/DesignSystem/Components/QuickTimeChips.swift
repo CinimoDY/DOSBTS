@@ -26,6 +26,7 @@ struct QuickTimeChips: View {
     @State private var anchorDate: Date = Date()
 
     var body: some View {
+        VStack(spacing: DOSSpacing.xs) {
         HStack(spacing: 4) {
             ForEach(presets, id: \.self) { preset in
                 AmberChip(
@@ -43,10 +44,12 @@ struct QuickTimeChips: View {
                 isSelected: showCustomPicker,
                 action: { showCustomPicker.toggle() }
             )
-            .popover(isPresented: $showCustomPicker) {
+        }
+            // In place: a popover on iPhone is a sheet inside the entry sheet.
+            if showCustomPicker {
                 DatePicker(title, selection: $date, displayedComponents: [.date, .hourAndMinute])
-                    .datePickerStyle(.graphical)
-                    .padding()
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
             }
         }
         .onAppear { anchorDate = Date() }

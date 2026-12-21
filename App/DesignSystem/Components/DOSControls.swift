@@ -1,0 +1,193 @@
+//
+//  DOSControls.swift
+//  DOSBTS
+//
+//  The switch, date field and slider in DOS terms: square, amber, monospaced.
+//  Apple's own controls stay underneath where they do the work (the date
+//  wheel), so VoiceOver and large text keep working.
+//
+
+import SwiftUI
+
+// MARK: - Switch
+
+/// A square switch: the block sits right and lights when on.
+struct DOSToggleStyle: ToggleStyle {
+    var tint: Color = AmberTheme.amber
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            withAnimation(AnimationTokens.snappy) { configuration.isOn.toggle() }
+        } label: {
+            HStack(spacing: DOSSpacing.sm) {
+                configuration.label
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                track(isOn: configuration.isOn)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+        }
+    }
+
+    private func track(isOn: Bool) -> some View {
+        let color = isEnabled ? (isOn ? tint : AmberTheme.amberDark) : AmberTheme.borderStrong
+        return Rectangle()
+            .fill(isOn ? color.opacity(0.15) : Color.clear)
+            .frame(width: 44, height: 24)
+            .overlay(alignment: isOn ? .trailing : .leading) {
+                Rectangle()
+                    .fill(color)
+                    .frame(width: 18, height: 18)
+                    .padding(3)
+            }
+            .overlay(Rectangle().stroke(color, lineWidth: 1))
+    }
+}
+
+extension ToggleStyle where Self == DOSToggleStyle {
+    static var dos: DOSToggleStyle { DOSToggleStyle() }
+}
+
+// MARK: - Date field
+
+/// The value in a box; tapping it opens the wheel below, in place, never in a
+/// popover (which on iPhone would be a sheet inside a sheet).
+struct DOSDateField: View {
+    let title: String
+    @Binding var selection: Date
+    var range: ClosedRange<Date>? = nil
+    var components: DatePickerComponents = [.date, .hourAndMinute]
+
+    @State private var isOpen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DOSSpacing.xs) {
+            Button {
+                withAnimation(AnimationTokens.snappy) { isOpen.toggle() }
+            } label: {
+                HStack(spacing: DOSSpacing.sm) {
+                    if !title.isEmpty {
+                        Text(title)
+                            .font(DOSTypography.body)
+                            .foregroundStyle(AmberTheme.amber)
+                    }
+                    Spacer(minLength: DOSSpacing.sm)
+                    Text(verbatim: Self.valueText(selection, components: components))
+                        .font(DOSTypography.mono(size: 15, weight: .semibold))
+                        .foregroundStyle(isOpen ? AmberTheme.inkOnAmber : AmberTheme.amber)
+                        .padding(.horizontal, DOSSpacing.sm)
+                        .padding(.vertical, DOSSpacing.xxs)
+                        .background(isOpen ? AmberTheme.amber : Color.clear)
+                        .overlay(Rectangle().stroke(AmberTheme.amberDark, lineWidth: 1))
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title.isEmpty ? "Time" : title)
+            .accessibilityValue(Self.valueText(selection, components: components))
+            .accessibilityHint(isOpen ? "Closes the picker" : "Opens a picker")
+
+            if isOpen {
+                wheel
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var wheel: some View {
+        if let range {
+            DatePicker(title, selection: $selection, in: range, displayedComponents: components)
+        } else {
+            DatePicker(title, selection: $selection, displayedComponents: components)
+        }
+    }
+
+    /// "01:28", "TODAY 01:28", "YESTERDAY 23:10" or "19 DEC 08:00".
+    static func valueText(_ date: Date, components: DatePickerComponents, calendar: Calendar = .current) -> String {
+        let time = date.toLocalTime()
+        guard components.contains(.date) else { return time }
+        let day: String
+        if calendar.isDateInToday(date) {
+            day = "TODAY"
+        } else if calendar.isDateInYesterday(date) {
+            day = "YESTERDAY"
+        } else {
+            day = date.formatted(.dateTime.day().month(.abbreviated)).uppercased()
+        }
+        return components.contains(.hourAndMinute) ? "\(day) \(time)" : day
+    }
+}
+
+// MARK: - Slider
+
+/// A bar of blocks: drag or tap along it. VoiceOver swipes up and down by one step.
+struct DOSSlider: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double> = 0 ... 1
+    var step: Double = 0.05
+    var label: String = ""
+    var valueText: String? = nil
+
+    private let blocks = 20
+
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: 2) {
+                ForEach(0 ..< blocks, id: \.self) { index in
+                    Rectangle()
+                        .fill(Double(index) < fraction * Double(blocks) - 0.001 ? AmberTheme.amber : AmberTheme.borderSubtle)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        set(fraction: drag.location.x / max(geometry.size.width, 1))
+                    }
+            )
+        }
+        .frame(height: 20)
+        .padding(.vertical, DOSSpacing.xs)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue(valueText ?? "\(Int((fraction * 100).rounded())) percent")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: value = min(value + step, range.upperBound)
+            case .decrement: value = max(value - step, range.lowerBound)
+            @unknown default: break
+            }
+        }
+    }
+
+    private var fraction: Double {
+        let span = range.upperBound - range.lowerBound
+        guard span > 0 else { return 0 }
+        return (value - range.lowerBound) / span
+    }
+
+    private func set(fraction: Double) {
+        let clamped = min(max(fraction, 0), 1)
+        let raw = range.lowerBound + clamped * (range.upperBound - range.lowerBound)
+        let stepped = (raw / step).rounded() * step
+        let newValue = min(max(stepped, range.lowerBound), range.upperBound)
+        if newValue != value { value = newValue }
+    }
+}
+
+extension Binding where Value == Float {
+    /// For the alarm volumes, which are stored as Float.
+    var asDouble: Binding<Double> {
+        Binding<Double>(get: { Double(wrappedValue) }, set: { wrappedValue = Float($0) })
+    }
+}

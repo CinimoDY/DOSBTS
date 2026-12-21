@@ -64,7 +64,7 @@ struct NumberSelectorView: View {
                 .foregroundStyle(AmberTheme.amber)
                 .buttonStyle(.borderless)
 
-                Slider(value: doubleProxy, in: min ... max, step: Double(step)).onChange(of: value) { _, newValue in
+                DOSSlider(value: doubleProxy, range: min ... max, step: Double(step), label: key, valueText: displayValue).onChange(of: value) { _, newValue in
                     if let completionHandler = completionHandler {
                         completionHandler(newValue)
                     }

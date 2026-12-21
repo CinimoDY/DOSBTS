@@ -38,7 +38,7 @@ private struct InsulinEntrySection: View {
         if DirectConfig.showInsulinInput {
             Section(
                 content: {
-                    Toggle("Show insulin input", isOn: showInsulinInput).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    Toggle("Show insulin input", isOn: showInsulinInput).toggleStyle(.dos)
                 },
                 header: {
                     Label("Logging", systemImage: "square.and.pencil").dosHeader()
