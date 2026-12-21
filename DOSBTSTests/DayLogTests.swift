@@ -182,6 +182,21 @@ struct ChartScaleTests {
         #expect(ChartScale.top(for: [18.1], glucoseUnit: .mmolL) == 21)
     }
 
+    @Test("The insulin curve has one height, whatever the alarm limits")
+    func iobTop() {
+        #expect(ChartScale.iobTop(.mgdL) == 80)
+        #expect(abs(ChartScale.iobTop(.mmolL) - 4.44) < 0.01)
+    }
+
+    @Test("A slider moves from its value, not to the finger")
+    func sliderMovesFromValue() {
+        let range = 40.0 ... 180.0
+        #expect(DOSSlider.value(from: 80, movedBy: 0, range: range, step: 5) == 80)
+        #expect(DOSSlider.value(from: 80, movedBy: 0.1, range: range, step: 5) == 95)
+        #expect(DOSSlider.value(from: 80, movedBy: -1, range: range, step: 5) == 40)
+        #expect(DOSSlider.value(from: 80, movedBy: 2, range: range, step: 5) == 180)
+    }
+
     private func moment(_ time: Date, _ meals: [MealEntry], _ doses: [InsulinDelivery]) -> ChartMoment {
         ChartMoment.at(
             time, meals: meals, deliveries: doses,

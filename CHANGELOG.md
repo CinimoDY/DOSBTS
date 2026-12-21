@@ -7,6 +7,13 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 166] — 2026-12-22
+
+### Fixed
+
+- {test} **Scrolling can't change alarm limits.** A touch on a slider in Settings used to move it at once, so scrolling past could set a night low limit of 180. Sliders now move only when you drag sideways, starting from their current value. Please check your day and night limits once.
+- {test} **Steady insulin curve height.** The insulin on board curve in the chart no longer grows with the low alarm limit.
+
 ## [Build 165] — 2026-12-21
 
 ### Changed

@@ -280,6 +280,7 @@ struct ChartView: View {
             if !iobSeries.isEmpty {
                 let maxIOB = iobSeries.map(\.total).max() ?? 1.0
                 let iobCeiling = max(maxIOB, 1.0)
+                let iobTop = ChartScale.iobTop(store.state.glucoseUnit)
 
                 if store.state.showSplitIOB {
                     // Bottom layer: basal + correction IOB — sky blue. Basal
@@ -292,7 +293,7 @@ struct ChartView: View {
                         AreaMark(
                             x: .value("Time", point.date),
                             yStart: .value("Bottom", 0),
-                            yEnd: .value("IOB", point.corrBasal.map(from: 0...iobCeiling, to: 0...Double(alarmLow))),
+                            yEnd: .value("IOB", point.corrBasal.map(from: 0...iobCeiling, to: 0...iobTop)),
                             series: .value("IOB Layer", "Basal")
                         )
                         .foregroundStyle(AmberTheme.iobBasal.opacity(0.85))
@@ -303,8 +304,8 @@ struct ChartView: View {
                     ForEach(Array(iobSeries.enumerated()), id: \.offset) { _, point in
                         AreaMark(
                             x: .value("Time", point.date),
-                            yStart: .value("Bottom", point.corrBasal.map(from: 0...iobCeiling, to: 0...Double(alarmLow))),
-                            yEnd: .value("IOB", point.total.map(from: 0...iobCeiling, to: 0...Double(alarmLow))),
+                            yStart: .value("Bottom", point.corrBasal.map(from: 0...iobCeiling, to: 0...iobTop)),
+                            yEnd: .value("IOB", point.total.map(from: 0...iobCeiling, to: 0...iobTop)),
                             series: .value("IOB Layer", "Bolus")
                         )
                         .foregroundStyle(AmberTheme.iobBolus.opacity(0.7))
@@ -314,7 +315,7 @@ struct ChartView: View {
                     ForEach(Array(iobSeries.enumerated()), id: \.offset) { _, point in
                         AreaMark(
                             x: .value("Time", point.date),
-                            y: .value("IOB", point.total.map(from: 0...iobCeiling, to: 0...Double(alarmLow)))
+                            y: .value("IOB", point.total.map(from: 0...iobCeiling, to: 0...iobTop))
                         )
                         .foregroundStyle(AmberTheme.iobBolus.opacity(0.4))
                         .interpolationMethod(.monotone)

@@ -130,7 +130,9 @@ struct DOSDateField: View {
 
 // MARK: - Slider
 
-/// A bar of blocks: drag or tap along it. VoiceOver swipes up and down by one step.
+/// A bar of blocks: drag sideways to move the value from where it is. A tap or an
+/// up-and-down swipe changes nothing: this sets alarm limits, and it sits in lists
+/// that scroll. VoiceOver swipes up and down by one step.
 struct DOSSlider: View {
     @Binding var value: Double
     var range: ClosedRange<Double> = 0 ... 1
@@ -139,6 +141,11 @@ struct DOSSlider: View {
     var valueText: String? = nil
 
     private let blocks = 20
+
+    /// The value and direction a drag began with; nil between drags.
+    @State private var drag: (startValue: Double, isSideways: Bool)?
+    /// Resets when the list takes over the touch too, where `onEnded` is never called.
+    @GestureState private var isDragging = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -150,11 +157,25 @@ struct DOSSlider: View {
             }
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        set(fraction: drag.location.x / max(geometry.size.width, 1))
+                DragGesture(minimumDistance: 10)
+                    .updating($isDragging) { _, isDragging, _ in isDragging = true }
+                    .onChanged { gesture in
+                        let current = drag ?? (value, abs(gesture.translation.width) > abs(gesture.translation.height))
+                        drag = current
+                        guard current.isSideways else { return }
+
+                        let newValue = Self.value(
+                            from: current.startValue,
+                            movedBy: gesture.translation.width / max(geometry.size.width, 1),
+                            range: range,
+                            step: step
+                        )
+                        if newValue != value { value = newValue }
                     }
             )
+            .onChange(of: isDragging) { _, isDragging in
+                if !isDragging { drag = nil }
+            }
         }
         .frame(height: 20)
         .padding(.vertical, DOSSpacing.xs)
@@ -176,12 +197,11 @@ struct DOSSlider: View {
         return (value - range.lowerBound) / span
     }
 
-    private func set(fraction: Double) {
-        let clamped = min(max(fraction, 0), 1)
-        let raw = range.lowerBound + clamped * (range.upperBound - range.lowerBound)
+    /// `fraction`: how far the finger moved, as a part of the bar's width.
+    static func value(from start: Double, movedBy fraction: Double, range: ClosedRange<Double>, step: Double) -> Double {
+        let raw = start + fraction * (range.upperBound - range.lowerBound)
         let stepped = (raw / step).rounded() * step
-        let newValue = min(max(stepped, range.lowerBound), range.upperBound)
-        if newValue != value { value = newValue }
+        return min(max(stepped, range.lowerBound), range.upperBound)
     }
 }
 

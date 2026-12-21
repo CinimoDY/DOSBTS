@@ -22,4 +22,9 @@ enum ChartScale {
     static func full(_ glucoseUnit: GlucoseUnit) -> Double {
         glucoseUnit == .mmolL ? 18 : 300
     }
+
+    /// How high the insulin on board curve reaches. Fixed, so an alarm limit can't stretch it.
+    static func iobTop(_ glucoseUnit: GlucoseUnit) -> Double {
+        glucoseUnit == .mmolL ? 80.0.toMmolL() : 80
+    }
 }
