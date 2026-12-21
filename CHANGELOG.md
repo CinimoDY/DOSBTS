@@ -7,6 +7,12 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 165] — 2026-12-21
+
+### Changed
+
+- {test} **Bigger confirmation toasts.** The pop-up after you log or delete something now has a large check or trash icon, bigger text that can wrap to two lines, a bolder UNDO button and a brighter border, so it is easier to read at a glance.
+
 ### Fixed
 
 - {test} **More Libre 2 sensors connect.** The app now also recognises Libre 2 sensors that announce themselves with the newer Bluetooth ID ending, so they no longer fail to connect. Ported from upstream GlucoseDirect.

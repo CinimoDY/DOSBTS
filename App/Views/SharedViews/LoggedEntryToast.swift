@@ -30,6 +30,14 @@ enum LoggedEntry: Equatable {
     case deletedInsulin(InsulinDelivery)
     case deletedSensorGlucose(SensorGlucose)
 
+    /// Swipe-delete entries: the toast shows a delete icon and UNDO restores.
+    var isDeletion: Bool {
+        switch self {
+        case .deletedBloodGlucose, .deletedInsulin, .deletedSensorGlucose: return true
+        case .meal, .insulin, .insulinBatch, .bloodGlucose: return false
+        }
+    }
+
     func label(glucoseUnit: GlucoseUnit) -> String {
         switch self {
         case .meal(let m):
@@ -50,29 +58,57 @@ enum LoggedEntry: Equatable {
     }
 }
 
-// MARK: - LoggedEntryToastView
+// MARK: - LoggedToastRow
 
-struct LoggedEntryToastView: View {
+/// The one look for every confirmation toast: a large status icon, a label that
+/// may wrap to two lines, and a UNDO button with a full-height tap target.
+/// Shared by `LoggedEntryToastView` and `LoggedMealToast` so they never diverge.
+struct LoggedToastRow: View {
+    let icon: String
+    let iconTint: Color
     let label: String
     let onUndo: () -> Void
 
     var body: some View {
-        HStack {
-            Text(label)
-                .font(DOSTypography.caption)
-                .foregroundStyle(AmberTheme.amber)
-                .lineLimit(1)
+        HStack(spacing: DOSSpacing.sm) {
+            Image(systemName: icon)
+                .font(DOSTypography.displayMedium)
+                .foregroundStyle(iconTint)
+                .accessibilityHidden(true)
 
-            Spacer()
+            Text(label)
+                .font(DOSTypography.bodyLarge)
+                .foregroundStyle(AmberTheme.amber)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             Button("UNDO", action: onUndo)
-                .font(DOSTypography.caption)
+                .font(DOSTypography.button)
                 .foregroundStyle(AmberTheme.cgaGreen)
+                .frame(minHeight: 44)
         }
-        .dosCard(.toast, stroke: AmberTheme.amberDark, padding: DOSSpacing.sm)
+        .dosCard(.toast, stroke: AmberTheme.amber, padding: DOSSpacing.md)
         .padding(.horizontal, DOSSpacing.md)
         .padding(.bottom, DOSSpacing.md)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+}
+
+// MARK: - LoggedEntryToastView
+
+struct LoggedEntryToastView: View {
+    let entry: LoggedEntry
+    let label: String
+    let onUndo: () -> Void
+
+    var body: some View {
+        LoggedToastRow(
+            icon: entry.isDeletion ? "trash.circle.fill" : "checkmark.circle.fill",
+            iconTint: entry.isDeletion ? AmberTheme.cgaRed : AmberTheme.cgaGreen,
+            label: label,
+            onUndo: onUndo
+        )
     }
 }
 

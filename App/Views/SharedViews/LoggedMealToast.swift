@@ -18,24 +18,12 @@ struct LoggedMealToast: View {
     let onUndo: () -> Void
 
     var body: some View {
-        HStack {
-            Text("Logged: \(meal.mealDescription)")
-                .font(DOSTypography.caption)
-                .foregroundStyle(AmberTheme.amber)
-                .lineLimit(1)
-
-            Spacer()
-
-            Button("UNDO", action: onUndo)
-                .font(DOSTypography.caption)
-                .foregroundStyle(AmberTheme.cgaGreen)
-        }
-        // Keep the original dim border (amberDark) rather than the .toast
-        // default amber — this confirmation toast is deliberately quiet.
-        .dosCard(.toast, stroke: AmberTheme.amberDark, padding: DOSSpacing.sm)
-        .padding(.horizontal, DOSSpacing.md)
-        .padding(.bottom, DOSSpacing.md)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        LoggedToastRow(
+            icon: "checkmark.circle.fill",
+            iconTint: AmberTheme.cgaGreen,
+            label: "Logged: \(meal.mealDescription)",
+            onUndo: onUndo
+        )
     }
 }
 

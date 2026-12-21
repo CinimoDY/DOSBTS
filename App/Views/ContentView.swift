@@ -94,6 +94,7 @@ struct ContentView: View {
             .overlay(alignment: .bottom) {
                 if let entry = loggedEntryToast.active {
                     LoggedEntryToastView(
+                        entry: entry,
                         label: entry.label(glucoseUnit: store.state.glucoseUnit),
                         onUndo: {
                             switch entry {
