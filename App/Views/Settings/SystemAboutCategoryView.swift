@@ -38,13 +38,9 @@ private struct DigestReminderSection: View {
         Section(
             content: {
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
-                    Toggle("Daily digest reminder", isOn: dailyDigestReminderEnabled).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    Toggle("Daily digest reminder", isOn: dailyDigestReminderEnabled).toggleStyle(.dos)
 
-                    DatePicker(
-                        "Time",
-                        selection: dailyDigestReminderTime,
-                        displayedComponents: .hourAndMinute
-                    )
+                    DOSDateField(title: "Time", selection: dailyDigestReminderTime, components: .hourAndMinute)
                     .disabled(!isDigestReminderEnabled)
                     .opacity(isDigestReminderEnabled ? 1 : 0.4)
 

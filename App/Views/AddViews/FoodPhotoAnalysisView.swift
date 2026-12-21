@@ -495,7 +495,7 @@ struct FoodPhotoAnalysisView: View {
                     }
 
                     HStack {
-                        DatePicker("Time", selection: $editTimestamp, displayedComponents: [.date, .hourAndMinute])
+                        DOSDateField(title: "Time", selection: $editTimestamp)
                     }
                 },
                 header: {

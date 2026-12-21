@@ -49,7 +49,7 @@ struct InsulinSettingsView: View {
         Section(
             content: {
                 Toggle("Split bolus and basal IOB", isOn: selectedShowSplitIOB)
-                    .toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    .toggleStyle(.dos)
             },
             header: {
                 Label("Display", systemImage: "eye").dosHeader()

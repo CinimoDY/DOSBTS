@@ -16,7 +16,7 @@ struct NightscoutSettingsView: View {
         Section(
             content: {
                 Toggle("Nightscout upload enabled", isOn: nightscoutUpload)
-                    .toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    .toggleStyle(.dos)
 
                 Group {
                     VStack(alignment: .leading) {

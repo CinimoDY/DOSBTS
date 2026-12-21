@@ -50,11 +50,7 @@ struct AddMealView: View {
                     }
 
                     HStack {
-                        DatePicker(
-                            "Time",
-                            selection: $timestamp,
-                            displayedComponents: [.date, .hourAndMinute]
-                        )
+                        DOSDateField(title: "Time", selection: $timestamp)
                     }
             }, footer: {
                 Text("Log meals to see them as markers on your glucose chart.")

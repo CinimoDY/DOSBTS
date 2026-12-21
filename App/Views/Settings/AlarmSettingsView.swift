@@ -53,7 +53,7 @@ struct AlarmSettingsView: View {
                         Spacer()
                         Text((store.state.dayAlarmVolume * 100).asPercent())
                     }
-                    Slider(value: dayAlarmVolume, in: 0...1, step: 0.05)
+                    DOSSlider(value: dayAlarmVolume.asDouble, label: "Day volume")
                 }
             },
             header: { Label("Day profile", systemImage: "sun.max").dosHeader() }
@@ -114,7 +114,7 @@ struct AlarmSettingsView: View {
                         Spacer()
                         Text((store.state.nightAlarmVolume * 100).asPercent())
                     }
-                    Slider(value: nightAlarmVolume, in: 0...1, step: 0.05)
+                    DOSSlider(value: nightAlarmVolume.asDouble, label: "Night volume")
                 }
             },
             header: { Label("Night profile", systemImage: "moon.fill").dosHeader() }
@@ -125,8 +125,8 @@ struct AlarmSettingsView: View {
     private var sleepScheduleSection: some View {
         Section(
             content: {
-                DatePicker("Start", selection: nightStart, displayedComponents: .hourAndMinute)
-                DatePicker("End", selection: nightEnd, displayedComponents: .hourAndMinute)
+                DOSDateField(title: "Start", selection: nightStart, components: .hourAndMinute)
+                DOSDateField(title: "End", selection: nightEnd, components: .hourAndMinute)
 
                 if store.state.nightStartHour == store.state.nightEndHour
                     && store.state.nightStartMinute == store.state.nightEndMinute {
@@ -171,7 +171,7 @@ struct AlarmSettingsView: View {
                     .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.amber)
 
-                Toggle("Ignore mute", isOn: ignoreMute).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                Toggle("Ignore mute", isOn: ignoreMute).toggleStyle(.dos)
 
                 Picker("Treatment recheck", selection: selectedHypoTreatmentWaitMinutes) {
                     ForEach([10, 15, 20, 25, 30], id: \.self) { minutes in
@@ -180,13 +180,13 @@ struct AlarmSettingsView: View {
                 }.pickerStyle(.menu)
 
                 Toggle("Predictive low alarm", isOn: showPredictiveLowAlarm)
-                    .toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    .toggleStyle(.dos)
 
                 Toggle("Missed bolus nudge", isOn: showMissedBolusNudge)
-                    .toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    .toggleStyle(.dos)
 
                 Toggle("Celebrations", isOn: celebrationsEnabled)
-                    .toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    .toggleStyle(.dos)
             },
             header: { Label("Alarm settings", systemImage: "alarm").dosHeader() },
             footer: {

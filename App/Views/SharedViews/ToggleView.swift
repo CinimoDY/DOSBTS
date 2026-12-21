@@ -65,7 +65,7 @@ struct ToggleView: View {
                     completionHandler(newValue)
                 }
             }
-            .toggleStyle(SwitchToggleStyle(tint: tintColor))
+            .toggleStyle(DOSToggleStyle(tint: tintColor))
             .if(trueValue == nil && falseValue == nil) { $0.labelsHidden() }
         }
     }

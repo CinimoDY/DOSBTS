@@ -27,7 +27,7 @@ struct HealthImportSourcesView: View {
                     content: {
                         ForEach(availableSources, id: \.self) { source in
                             Toggle(source, isOn: sourceBinding(for: source))
-                                .toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                                .toggleStyle(.dos)
                         }
                     },
                     header: {

@@ -349,16 +349,14 @@ struct CombinedEntryEditView: View {
                     .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.amber)
                 Spacer()
-                DatePicker("", selection: movingTime, displayedComponents: [.date, .hourAndMinute])
-                    .labelsHidden()
+                DOSDateField(title: "", selection: movingTime)
             }
             if originalInsulinDelivery != nil, insulinType == .basal {
                 HStack {
                     Image(systemName: "clock.badge.checkmark").foregroundStyle(AmberTheme.amberDark)
                     Text("ENDS").font(DOSTypography.caption).foregroundStyle(AmberTheme.amber)
                     Spacer()
-                    DatePicker("", selection: $endsTime, in: time..., displayedComponents: [.date, .hourAndMinute])
-                        .labelsHidden()
+                    DOSDateField(title: "", selection: $endsTime, range: time ... Date.distantFuture)
                 }
             }
         }

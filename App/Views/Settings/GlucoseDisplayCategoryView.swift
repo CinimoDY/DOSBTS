@@ -65,11 +65,11 @@ private struct DisplaySettingsSection: View {
         Section(
             content: {
                 if DirectConfig.showSmoothedGlucose {
-                    Toggle("Show smoothed glucose", isOn: showSmoothedGlucose).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    Toggle("Show smoothed glucose", isOn: showSmoothedGlucose).toggleStyle(.dos)
                 }
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
-                    Toggle("CRT monitor effect", isOn: showScanlines).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    Toggle("CRT monitor effect", isOn: showScanlines).toggleStyle(.dos)
                     Text("Scanlines and a soft edge vignette, tuned for long reading.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
@@ -77,7 +77,7 @@ private struct DisplaySettingsSection: View {
                 .padding(.vertical, 4)
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
-                    Toggle("Keep screen awake", isOn: preventScreenLock).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    Toggle("Keep screen awake", isOn: preventScreenLock).toggleStyle(.dos)
                     Text("Prevents the device from auto-locking while monitoring. Resets automatically when the app is backgrounded.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
@@ -86,12 +86,18 @@ private struct DisplaySettingsSection: View {
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
                     Text("Insulin markers")
-                    Picker("Insulin markers", selection: markerLanePosition) {
+                    HStack(spacing: DOSSpacing.xxs) {
                         ForEach(MarkerLanePosition.allCases) { position in
-                            Text(position.displayLabel).tag(position)
+                            AmberChip(
+                                label: position.displayLabel.uppercased(),
+                                variant: .type,
+                                isSelected: markerLanePosition.wrappedValue == position,
+                                action: { markerLanePosition.wrappedValue = position }
+                            )
+                            .accessibilityAddTraits(markerLanePosition.wrappedValue == position ? .isSelected : [])
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .buttonStyle(.plain)
                     Text("Where the insulin boxes sit. Meals are always under the chart.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
@@ -99,7 +105,7 @@ private struct DisplaySettingsSection: View {
                 .padding(.vertical, 4)
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
-                    Toggle("Show usual range", isOn: showUsualRange).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    Toggle("Show usual range", isOn: showUsualRange).toggleStyle(.dos)
                     Text("Shades where your glucose usually sits at that time of day on the Overview chart: the middle half of your readings from the last \(UsualRangeEvidence.lookbackDays) days. Hours with fewer than \(UsualRangeEvidence.minDays) days of readings stay unshaded. It looks back. It is not a forecast or dosing advice.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
@@ -112,7 +118,7 @@ private struct DisplaySettingsSection: View {
                 .padding(.vertical, 4)
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
-                    Toggle("Chart Lab", isOn: showChartLab).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    Toggle("Chart Lab", isOn: showChartLab).toggleStyle(.dos)
                     Text("Adds a LAB: NIGHT tab on the Overview: one night from 20:00 to 10:00, with sleep, heart rate and insulin. Experimental. Not dosing advice.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)

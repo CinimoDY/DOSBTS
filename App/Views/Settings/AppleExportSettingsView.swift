@@ -17,8 +17,8 @@ struct AppleExportSettingsView: View {
     var body: some View {
         Section(
             content: {
-                Toggle("Export to Apple Health", isOn: appleHealthExport).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
-                Toggle("Export to Apple Calendar", isOn: appleCalendarExport).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                Toggle("Export to Apple Health", isOn: appleHealthExport).toggleStyle(.dos)
+                Toggle("Export to Apple Calendar", isOn: appleCalendarExport).toggleStyle(.dos)
 
                 Picker("Selected calendar", selection: selectedCalendar) {
                     if store.state.selectedCalendarTarget == nil {
@@ -40,7 +40,7 @@ struct AppleExportSettingsView: View {
 
         Section(
             content: {
-                Toggle("Import from Apple Health", isOn: appleHealthImport).toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                Toggle("Import from Apple Health", isOn: appleHealthImport).toggleStyle(.dos)
 
                 Group {
                     NavigationLink("Source apps") {
@@ -57,7 +57,7 @@ struct AppleExportSettingsView: View {
                                 .foregroundStyle(AmberTheme.amber)
                         }
                     }
-                    .toggleStyle(SwitchToggleStyle(tint: AmberTheme.amber))
+                    .toggleStyle(.dos)
                 }
                 .disabled(!store.state.appleHealthImport)
                 .opacity(store.state.appleHealthImport ? 1 : 0.4)
