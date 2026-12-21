@@ -87,21 +87,15 @@ struct AddMealView: View {
         .navigationBarBackButtonHidden(true)
         .interactiveDismissDisabled()
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button("Add") {
-                    let trimmed = mealDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !trimmed.isEmpty else { return }
-                    let clampedDescription = String(trimmed.prefix(200))
-                    let clampedCarbs = carbsGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
-                    addCallback(timestamp, clampedDescription, clampedCarbs)
-                    dismiss()
-                }
-            }
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button("Cancel", role: .cancel) {
-                    dismiss()
-                }
-            }
+            SheetCloseItem { dismiss() }
+        }
+        .sheetActionBar("LOG MEAL", missing: mealDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "NAME THE MEAL" : nil) {
+            let trimmed = mealDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            let clampedDescription = String(trimmed.prefix(200))
+            let clampedCarbs = carbsGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
+            addCallback(timestamp, clampedDescription, clampedCarbs)
+            dismiss()
         }
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now()) {

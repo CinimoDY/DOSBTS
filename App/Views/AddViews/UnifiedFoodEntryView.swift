@@ -289,11 +289,7 @@ struct UnifiedFoodEntryView: View {
             }
             .dosNavigationTitle(filterToHypoTreatments ? "Hypo Treatment" : "Log Meal")
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                }
+                SheetCloseItem(label: "CLOSE") { dismiss() }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         showingFavoriteManagement = true
@@ -302,6 +298,7 @@ struct UnifiedFoodEntryView: View {
                             .foregroundStyle(AmberTheme.amberDark)
                     }
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .overlay(alignment: .bottom) {
                 Group {
@@ -1228,11 +1225,7 @@ struct FavoriteManagementView: View {
             .background(AmberTheme.dosBlack)
             .dosNavigationTitle("Favorites")
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                }
+                SheetCloseItem(label: "CLOSE") { dismiss() }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     EditButton()
                 }
@@ -1336,39 +1329,33 @@ struct EditFavoriteView: View {
             }
             .dosNavigationTitle("Edit Favorite")
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Save") {
-                        let trimmed = mealDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return }
-                        let clampedDescription = String(trimmed.prefix(200))
-                        let clampedCarbs = carbsGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
-                        let clampedProtein = proteinGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
-                        let clampedFat = fatGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
-                        let clampedCalories = calories.flatMap { $0 >= 0 && $0 <= 10000 ? $0 : nil }
-                        let clampedFiber = fiberGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
+                SheetCloseItem { dismiss() }
+            }
+            .sheetActionBar("SAVE") {
+                let trimmed = mealDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return }
+                let clampedDescription = String(trimmed.prefix(200))
+                let clampedCarbs = carbsGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
+                let clampedProtein = proteinGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
+                let clampedFat = fatGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
+                let clampedCalories = calories.flatMap { $0 >= 0 && $0 <= 10000 ? $0 : nil }
+                let clampedFiber = fiberGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
 
-                        let updated = FavoriteFood(
-                            id: favorite.id,
-                            mealDescription: clampedDescription,
-                            carbsGrams: clampedCarbs,
-                            proteinGrams: clampedProtein,
-                            fatGrams: clampedFat,
-                            calories: clampedCalories,
-                            fiberGrams: clampedFiber,
-                            sortOrder: favorite.sortOrder,
-                            isHypoTreatment: isHypoTreatment,
-                            lastUsed: favorite.lastUsed,
-                            shortLabel: shortLabel
-                        )
-                        store.dispatch(.updateFavoriteFood(favoriteFood: updated))
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel", role: .cancel) {
-                        dismiss()
-                    }
-                }
+                let updated = FavoriteFood(
+                    id: favorite.id,
+                    mealDescription: clampedDescription,
+                    carbsGrams: clampedCarbs,
+                    proteinGrams: clampedProtein,
+                    fatGrams: clampedFat,
+                    calories: clampedCalories,
+                    fiberGrams: clampedFiber,
+                    sortOrder: favorite.sortOrder,
+                    isHypoTreatment: isHypoTreatment,
+                    lastUsed: favorite.lastUsed,
+                    shortLabel: shortLabel
+                )
+                store.dispatch(.updateFavoriteFood(favoriteFood: updated))
+                dismiss()
             }
             .onAppear {
                 mealDescription = favorite.mealDescription

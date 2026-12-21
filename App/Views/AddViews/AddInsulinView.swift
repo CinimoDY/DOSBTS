@@ -127,11 +127,9 @@ struct AddInsulinView: View {
             // Prevent swipe-dismiss so half-entered data isn't silently discarded.
             .interactiveDismissDisabled()
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel", role: .cancel) { cancel() }
-                }
+                SheetCloseItem { cancel() }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { logButton }
+            .sheetActionBar(InsulinBatchBuilder.logLabel(commitSet), missing: commitSet.isEmpty ? "ENTER UNITS" : nil) { confirm() }
             // Auto-set ENDS to 24 hours after STARTS for basal entries — once-daily
             // injections (Tresiba/Lantus/Levemir) are the dominant case and saving
             // the manual date+time picker click on every entry is a meaningful win.
@@ -230,21 +228,6 @@ struct AddInsulinView: View {
     /// Basal is left out here, as in the warning, so the line says which insulin it counts.
     private var iobLine: String {
         "Already on board \(String(format: "%.1f", currentIOB))U bolus" + (staged.isEmpty ? "" : ", with staged")
-    }
-
-    /// Says exactly what gets logged, within reach of the thumb.
-    private var logButton: some View {
-        Button { confirm() } label: {
-            Text(verbatim: InsulinBatchBuilder.logLabel(commitSet))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, minHeight: 44)
-        }
-        .buttonStyle(.dosPrimary)
-        .disabled(commitSet.isEmpty)
-        .padding(.horizontal, DOSSpacing.md)
-        .padding(.vertical, DOSSpacing.sm)
-        .background(AmberTheme.dosBlack)
     }
 
     private var iobWarning: some View {

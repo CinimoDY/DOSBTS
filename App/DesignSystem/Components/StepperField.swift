@@ -40,7 +40,9 @@ struct StepperField: View {
                         // only commits on submit/focus-loss, and the decimal
                         // pad has no submit — a caller reading the binding
                         // from a toolbar button would get the stale value.
-                        TextField(title, text: $editorText, prompt: Text(verbatim: "—").foregroundStyle(AmberTheme.amberSoft))
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        TextField(title, text: $editorText, prompt: Text(verbatim: "0").foregroundStyle(AmberTheme.amberSoft))
+                            .fixedSize()
                             .multilineTextAlignment(.center)
                             .keyboardType(.decimalPad)
                             .focused($isFocused)
@@ -60,6 +62,12 @@ struct StepperField: View {
                                 guard isFocused, Self.parseEditorValue(editorText) != newValue else { return }
                                 editorText = newValue.map(Self.editorText(for:)) ?? ""
                             }
+                            if !unit.isEmpty {
+                                Text(unit)
+                                    .font(DOSTypography.mono(size: 14))
+                                    .foregroundStyle(AmberTheme.amberSoft)
+                            }
+                        }
                     } else if let v = value {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             // Drop the trailing ".0" for whole numbers so the
@@ -103,7 +111,7 @@ struct StepperField: View {
 
             if let helpText {
                 Text(helpText)
-                    .font(DOSTypography.mono(size: 10))
+                    .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.amberSoft)
             }
         }

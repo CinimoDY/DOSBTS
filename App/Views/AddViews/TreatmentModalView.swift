@@ -84,15 +84,12 @@ struct TreatmentModalView: View {
             .background(AmberTheme.dosBlack)
             .dosNavigationTitle(isRecheckMode ? "RECHECK" : "LOW GLUCOSE")
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Dismiss") {
-                        if isRecheckMode {
-                            store.dispatch(.endTreatmentCycle)
-                        }
-                        dismiss()
+                // Dim on purpose: eating is the action this sheet asks for.
+                SheetCloseItem(label: "DISMISS", tint: AmberTheme.amberSoft) {
+                    if isRecheckMode {
+                        store.dispatch(.endTreatmentCycle)
                     }
-                    .font(DOSTypography.caption)
-                    .foregroundStyle(AmberTheme.amberSoft)
+                    dismiss()
                 }
             }
         }

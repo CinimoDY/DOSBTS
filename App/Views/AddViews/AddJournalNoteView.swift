@@ -89,20 +89,13 @@ struct AddJournalNoteView: View {
             .navigationBarBackButtonHidden(true)
             .interactiveDismissDisabled()
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Add") {
-                        let clamped = JournalNote.clamp(text)
-                        guard !clamped.isEmpty else { return }
-                        addCallback(timestamp, clamped, tag)
-                        dismiss()
-                    }
-                    .disabled(trimmedText.isEmpty)
-                }
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel", role: .cancel) {
-                        dismiss()
-                    }
-                }
+                SheetCloseItem { dismiss() }
+            }
+            .sheetActionBar("ADD NOTE", missing: trimmedText.isEmpty ? "TYPE A NOTE" : nil) {
+                let clamped = JournalNote.clamp(text)
+                guard !clamped.isEmpty else { return }
+                addCallback(timestamp, clamped, tag)
+                dismiss()
             }
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now()) {

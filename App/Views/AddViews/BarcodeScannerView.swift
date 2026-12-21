@@ -52,13 +52,10 @@ struct BarcodeScannerView: View {
         .navigationBarBackButtonHidden(true)
         .interactiveDismissDisabled(store.state.foodAnalysisResult == nil)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button("Cancel", role: .cancel) {
-                    store.dispatch(.setFoodAnalysisResult(result: nil))
-                    store.dispatch(.setFoodAnalysisLoading(isLoading: false))
-                    dismiss()
-                }
-                .foregroundStyle(AmberTheme.amber)
+            SheetCloseItem {
+                store.dispatch(.setFoodAnalysisResult(result: nil))
+                store.dispatch(.setFoodAnalysisLoading(isLoading: false))
+                dismiss()
             }
         }
         .onDisappear {

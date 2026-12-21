@@ -58,12 +58,9 @@ struct ItemBarcodeScannerView: View {
         .navigationBarBackButtonHidden(true)
         .interactiveDismissDisabled()
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button("Cancel", role: .cancel) {
-                    lookup?.cancel()
-                    dismiss()
-                }
-                .foregroundStyle(AmberTheme.amber)
+            SheetCloseItem {
+                lookup?.cancel()
+                dismiss()
             }
         }
         .onDisappear { lookup?.cancel() }

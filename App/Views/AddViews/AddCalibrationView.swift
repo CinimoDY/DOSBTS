@@ -42,17 +42,11 @@ struct AddCalibrationView: View {
             .navigationBarBackButtonHidden(true)
             .interactiveDismissDisabled()
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Add") {
-                        addCallback(value)
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel", role: .cancel) {
-                        dismiss()
-                    }
-                }
+                SheetCloseItem { dismiss() }
+            }
+            .sheetActionBar("ADD CALIBRATION") {
+                addCallback(value)
+                dismiss()
             }
         }
     }
@@ -90,18 +84,12 @@ struct AddCalibrationView2: View {
             .dosNavigationTitle("Calibration")
             .navigationBarBackButtonHidden(true)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Add") {
-                        if let glucose = glucose {
-                            addCallback(glucose)
-                            dismiss()
-                        }
-                    }
-                }
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel", role: .cancel) {
-                        dismiss()
-                    }
+                SheetCloseItem { dismiss() }
+            }
+            .sheetActionBar("ADD CALIBRATION", missing: glucose == nil ? "ENTER A VALUE" : nil) {
+                if let glucose = glucose {
+                    addCallback(glucose)
+                    dismiss()
                 }
             }
         }.onAppear {
