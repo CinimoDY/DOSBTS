@@ -332,5 +332,6 @@ struct DOSStepper: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .buttonRepeatBehavior(.enabled)
     }
 }

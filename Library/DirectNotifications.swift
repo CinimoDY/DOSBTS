@@ -57,15 +57,26 @@ class DirectNotifications {
     }
 
     func testSound(sound: NotificationSound, volume: Float) {
-        playSound(sound: sound, volume: volume, ignoreMute: true)
+        let id = UUID()
+        testSoundID = id
+        playSound(sound: sound, volume: volume, ignoreMute: true) { self.testSoundID == id }
     }
 
-    func playSound(sound: NotificationSound, volume: Float, ignoreMute: Bool = false) {
+    /// Also stops a test sound that hasn't started yet. A real alarm that is about to
+    /// start still plays, which is why `stopSound` doesn't do this.
+    func stopTestSound() {
+        testSoundID = nil
+        stopSound()
+    }
+
+    func playSound(sound: NotificationSound, volume: Float, ignoreMute: Bool = false, isWanted: @escaping () -> Bool = { true }) {
         guard sound != .none else {
             return
         }
 
         checkMute { isMuted in
+            guard isWanted() else { return }
+
             if isMuted, !ignoreMute {
                 self.playVibration(times: 1)
             } else if sound == .vibration {
@@ -137,6 +148,7 @@ class DirectNotifications {
     private var muteSoundID: SystemSoundID = 0
 
     private var isMuted = false
+    private var testSoundID: UUID?
     private var player: AVAudioPlayer?
 
     private func checkMute(_ completion: @escaping (_ isMuted: Bool) -> Void) {

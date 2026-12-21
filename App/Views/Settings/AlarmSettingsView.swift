@@ -23,28 +23,65 @@ struct AlarmSettingsView: View {
 
     // MARK: Private
 
+    /// The profile whose alarm sound plays as a preview.
+    @State private var previewing: AlarmProfile?
+
+    /// Buttons only: a bar here is too easy to move by accident while scrolling.
+    private func limitStepper(_ title: String, value: Int, range: ClosedRange<Int>, onChange: @escaping (Int) -> Void) -> some View {
+        DOSStepper(
+            title: LocalizedString(title),
+            valueText: value.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true),
+            onDecrement: { if value > range.lowerBound { onChange(max(value - 5, range.lowerBound)) } },
+            onIncrement: { if value < range.upperBound { onChange(min(value + 5, range.upperBound)) } }
+        )
+    }
+
+    private func previewButton(_ profile: AlarmProfile, volume: Float) -> some View {
+        Button {
+            if previewing == profile {
+                stopPreview()
+            } else {
+                previewing = profile
+                DirectNotifications.shared.testSound(sound: .alarm, volume: volume)
+            }
+        } label: {
+            Label(previewing == profile ? "STOP" : "PLAY ALARM", systemImage: previewing == profile ? "stop.fill" : "play.fill")
+                .font(DOSTypography.button)
+                .foregroundStyle(AmberTheme.amber)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .overlay(Rectangle().stroke(AmberTheme.amberDark, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .task(id: previewing) {
+            guard previewing == profile else { return }
+            // The sound starts a moment after the tap, once the mute check is done.
+            try? await Task.sleep(for: .seconds(1))
+            while !Task.isCancelled, DirectNotifications.shared.isPlaying() {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            if !Task.isCancelled { previewing = nil }
+        }
+        .onDisappear {
+            if previewing == profile { stopPreview() }
+        }
+    }
+
+    private func stopPreview() {
+        DirectNotifications.shared.stopTestSound()
+        previewing = nil
+    }
+
     @ViewBuilder
     private var daySection: some View {
         Section(
             content: {
-                NumberSelectorView(
-                    key: LocalizedString("Lower limit"),
-                    value: store.state.dayAlarmLow,
-                    step: 5,
-                    max: store.state.dayAlarmHigh,
-                    displayValue: store.state.dayAlarmLow.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true)
-                ) { value in
-                    store.dispatch(.setDayAlarmLow(value: value))
+                limitStepper("Lower limit", value: store.state.dayAlarmLow, range: 40 ... max(40, store.state.dayAlarmHigh)) {
+                    store.dispatch(.setDayAlarmLow(value: $0))
                 }
 
-                NumberSelectorView(
-                    key: LocalizedString("Upper limit"),
-                    value: store.state.dayAlarmHigh,
-                    step: 5,
-                    min: store.state.dayAlarmLow,
-                    displayValue: store.state.dayAlarmHigh.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true)
-                ) { value in
-                    store.dispatch(.setDayAlarmHigh(value: value))
+                limitStepper("Upper limit", value: store.state.dayAlarmHigh, range: min(store.state.dayAlarmLow, 500) ... 500) {
+                    store.dispatch(.setDayAlarmHigh(value: $0))
                 }
 
                 VStack(alignment: .leading) {
@@ -54,6 +91,7 @@ struct AlarmSettingsView: View {
                         Text((store.state.dayAlarmVolume * 100).asPercent())
                     }
                     DOSSlider(value: dayAlarmVolume.asDouble, label: "Day volume")
+                    previewButton(.day, volume: store.state.dayAlarmVolume)
                 }
             },
             header: { Label("Day profile", systemImage: "sun.max").dosHeader() }
@@ -64,14 +102,8 @@ struct AlarmSettingsView: View {
     private var nightSection: some View {
         Section(
             content: {
-                NumberSelectorView(
-                    key: LocalizedString("Lower limit"),
-                    value: store.state.nightAlarmLow,
-                    step: 5,
-                    max: store.state.nightAlarmHigh,
-                    displayValue: store.state.nightAlarmLow.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true)
-                ) { value in
-                    store.dispatch(.setNightAlarmLow(value: value))
+                limitStepper("Lower limit", value: store.state.nightAlarmLow, range: 40 ... max(40, store.state.nightAlarmHigh)) {
+                    store.dispatch(.setNightAlarmLow(value: $0))
                 }
 
                 if store.state.nightAlarmLow < store.state.dayAlarmLow {
@@ -81,14 +113,8 @@ struct AlarmSettingsView: View {
                         .foregroundStyle(AmberTheme.amber)
                 }
 
-                NumberSelectorView(
-                    key: LocalizedString("Upper limit"),
-                    value: store.state.nightAlarmHigh,
-                    step: 5,
-                    min: store.state.nightAlarmLow,
-                    displayValue: store.state.nightAlarmHigh.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true)
-                ) { value in
-                    store.dispatch(.setNightAlarmHigh(value: value))
+                limitStepper("Upper limit", value: store.state.nightAlarmHigh, range: min(store.state.nightAlarmLow, 500) ... 500) {
+                    store.dispatch(.setNightAlarmHigh(value: $0))
                 }
 
                 if store.state.nightAlarmHigh > store.state.dayAlarmHigh {
@@ -115,6 +141,7 @@ struct AlarmSettingsView: View {
                         Text((store.state.nightAlarmVolume * 100).asPercent())
                     }
                     DOSSlider(value: nightAlarmVolume.asDouble, label: "Night volume")
+                    previewButton(.night, volume: store.state.nightAlarmVolume)
                 }
             },
             header: { Label("Night profile", systemImage: "moon.fill").dosHeader() }
@@ -220,12 +247,7 @@ struct AlarmSettingsView: View {
             get: { store.state.dayAlarmVolume },
             set: {
                 store.dispatch(.setDayAlarmVolume(value: $0))
-
-                if DirectNotifications.shared.isPlaying() {
-                    DirectNotifications.shared.setVolume(volume: $0)
-                } else {
-                    DirectNotifications.shared.testSound(sound: .alarm, volume: $0)
-                }
+                if previewing == .day { DirectNotifications.shared.setVolume(volume: $0) }
             }
         )
     }
@@ -235,12 +257,7 @@ struct AlarmSettingsView: View {
             get: { store.state.nightAlarmVolume },
             set: {
                 store.dispatch(.setNightAlarmVolume(value: $0))
-
-                if DirectNotifications.shared.isPlaying() {
-                    DirectNotifications.shared.setVolume(volume: $0)
-                } else {
-                    DirectNotifications.shared.testSound(sound: .alarm, volume: $0)
-                }
+                if previewing == .night { DirectNotifications.shared.setVolume(volume: $0) }
             }
         )
     }

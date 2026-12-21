@@ -7,6 +7,16 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 167] — 2026-12-22
+
+### Changed
+
+- {test} **Alarm limits use plus and minus.** The bars are gone from the day and night limits. Each tap moves a limit by 5 mg/dL, holding the button repeats, and one limit no longer shifts the other's control.
+
+### Fixed
+
+- {test} **Alarm volume is silent until you ask.** Changing the volume no longer sounds the alarm. PLAY ALARM plays it, STOP ends it, and leaving the screen stops it too.
+
 ## [Build 166] — 2026-12-22
 
 ### Fixed
