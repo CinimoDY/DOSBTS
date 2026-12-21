@@ -19,7 +19,7 @@ enum EventMarkerType: Hashable {
 
     var icon: String {
         switch self {
-        case .meal: return "apple.logo"
+        case .meal: return "fork.knife" // only where a symbol name is required; views draw AppleIcon via EventIcon
         case .bolus: return "syringe.fill"
         case .correction: return "syringe.fill"
         case .basal: return "syringe"  // outline variant signals long-acting / steady-state

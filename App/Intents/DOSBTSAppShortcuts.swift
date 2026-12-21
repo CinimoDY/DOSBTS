@@ -114,7 +114,7 @@ struct DOSBTSAppShortcuts: AppShortcutsProvider {
                 "Add a meal to \(.applicationName)"
             ],
             shortTitle: "Log meal",
-            systemImageName: "apple.logo"
+            systemImageName: "fork.knife"
         )
     }
 }

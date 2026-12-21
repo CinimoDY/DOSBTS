@@ -100,8 +100,7 @@ struct GlucoseStatusBar: View {
             HStack(spacing: DOSSpacing.sm) {
                 if DirectConfig.showInsulinInput, store.state.showInsulinInput {
                     barAction(title: "INSULIN", action: { sheets.present(.insulin) }) {
-                        Image(systemName: "syringe")
-                            .font(DOSTypography.body)
+                        InsulinPenIcon(.outline).frame(width: 18, height: 18)
                     }
                 }
 

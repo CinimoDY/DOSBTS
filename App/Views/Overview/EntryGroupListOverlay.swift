@@ -332,13 +332,7 @@ struct EntryGroupListOverlay: View {
 
     @ViewBuilder
     private func rowIcon(for marker: EventMarker) -> some View {
-        switch marker.type {
-        case .meal:
-            AppleIcon().frame(width: 20, height: 20)
-        case .bolus, .correction, .basal, .exercise:
-            Image(systemName: marker.type.icon)
-                .font(DOSTypography.bodyLarge)
-        }
+        EventIcon(marker.type, size: 20)
     }
 
     private func voiceOverLabel(for stub: MarkerEntryStub?, marker: EventMarker, time: String) -> String {

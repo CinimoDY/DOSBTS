@@ -300,7 +300,7 @@ struct CombinedEntryEditView: View {
         if originalInsulinDelivery != nil {
             VStack(alignment: .leading, spacing: DOSSpacing.sm) {
                 HStack {
-                    Image(systemName: insulinType.markerType.icon).foregroundStyle(insulinType.markerType.color)
+                    EventIcon(insulinType.markerType, size: 16).foregroundStyle(insulinType.markerType.color)
                     Text("INSULIN").font(DOSTypography.caption).foregroundStyle(insulinType.markerType.color)
                     Spacer()
                     if let u = units {

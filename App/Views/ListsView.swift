@@ -213,10 +213,10 @@ struct ListsView: View {
                     time: delivery.starts,
                     title: delivery.type.localizedDescription,
                     detail: delivery.type == .basal ? "until \(delivery.ends.toLocalDateTime())" : nil,
-                    value: "\(delivery.units.asInsulin())U",
-                    symbol: type.icon,
-                    symbolColor: type.color
-                )
+                    value: "\(delivery.units.asInsulin())U"
+                ) {
+                    EventIcon(type, size: 13).foregroundStyle(type.color)
+                }
             }
             .buttonStyle(.plain)
             .accessibilityHint("Edit")
