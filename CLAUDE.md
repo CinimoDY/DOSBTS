@@ -275,6 +275,10 @@ Key constraints from `docs/development-rules.md`:
 - **Offline-first** — core functionality works without network
 - **No secrets in Redux actions** — never put API keys or tokens in action associated values; use Keychain as a side channel
 - Conventional commits: `type(scope): subject` (feat, fix, docs, style, refactor, test, chore)
+- `CODING_STANDARDS.md` lists the defect classes code here must avoid (GRDB, Combine, middleware, widgets). Read it before writing or reviewing code, and update it when a change establishes or retires a rule.
+- `REVIEW.md` holds how review behaves in this repository. Read it before reviewing code, and update it when review policy changes.
+- After a solved, verified problem, offer once to invoke the `ce-compound` skill at the completion checkpoint when the work corrected a wrong belief about how something behaves: an approach that failed, a review finding that exposed a real defect, or an assumption, document, or first diagnosis that turned out wrong. A naming, style, or preference change does not count. Work that went as first planned does not need the offer. Do not judge whether the lesson deserves a document: `ce-compound` decides whether it qualifies and what holds it (a test, a lint rule, a coding standard, or a learning), and writes nothing when nothing qualifies. Offer at the checkpoint so what it writes can ship in the PR that produced it, and only where the repository treats captured learnings as tracked, committed knowledge.
+- Write every report, summary, or handoff to the user through the `ce-noslop` skill. This applies when you are the top-level agent writing to the user, not when you are a subagent reporting to its caller. Do not apply it to code, config, verbatim quotes, or text the user asked to post as written.
 
 ## CHANGELOG
 
