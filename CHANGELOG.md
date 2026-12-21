@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 164] — 2026-12-21
+
 ### Changed
 
 - {test} **Settings say what they do.** Alarm options, insulin type, treatment recheck, retrieval interval and the display options each have one line under the name explaining what they do. — DMNC-1855, PR #161
