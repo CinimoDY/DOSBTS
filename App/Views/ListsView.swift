@@ -18,6 +18,7 @@ struct ListsView: View {
     @State private var filter: DayLogFilter = .all
     /// Swiped away, but still in the store until the next load.
     @State private var deletedIDs: Set<UUID> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // GlucoseFramedTab owns the NavigationStack; passing the root List
@@ -40,6 +41,11 @@ struct ListsView: View {
                 reportsSection
             }
             .dosLogList()
+            // A newly logged entry slides into its place instead of popping in.
+            .animation(
+                AnimationTokens.adapted(animation: AnimationTokens.easeReveal, reduceMotion: reduceMotion),
+                value: days.flatMap { $0.entries.map(\.id) }
+            )
             .dosNavigationTitle("Log")
             .toolbar {
                 if DirectConfig.bloodGlucoseInput {
