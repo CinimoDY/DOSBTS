@@ -28,8 +28,9 @@ struct SettingsConnectionsView: View {
                     .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.amber)
             }
+            .dosSettingsRows()
         }
-        .listStyle(.grouped)
+        .dosSettingsList()
         .dosNavigationTitle("Integrations")
     }
 
@@ -44,8 +45,8 @@ struct SettingsConnectionsView: View {
                 description: "Share glucose, insulin, and meals with your Nightscout server.",
                 status: nightscoutStatus,
                 destination: AnyView(
-                    List { NightscoutSettingsView() }
-                        .listStyle(.grouped)
+                    List { Group { NightscoutSettingsView() }.dosSettingsRows() }
+                        .dosSettingsList()
                         .dosNavigationTitle("Nightscout")
                 )
             ),
@@ -56,8 +57,8 @@ struct SettingsConnectionsView: View {
                 description: "Export glucose to Apple Health and, optionally, to a selected calendar.",
                 status: appleStatus,
                 destination: AnyView(
-                    List { AppleExportSettingsView() }
-                        .listStyle(.grouped)
+                    List { Group { AppleExportSettingsView() }.dosSettingsRows() }
+                        .dosSettingsList()
                         .dosNavigationTitle("Apple Health & Calendar")
                 )
             ),
@@ -68,8 +69,8 @@ struct SettingsConnectionsView: View {
                 description: "Food photo / text analysis and Daily Digest insight via Claude.",
                 status: aiStatus,
                 destination: AnyView(
-                    List { AISettingsView() }
-                        .listStyle(.grouped)
+                    List { Group { AISettingsView() }.dosSettingsRows() }
+                        .dosSettingsList()
                         .dosNavigationTitle("AI Features")
                 )
             ),
@@ -80,8 +81,8 @@ struct SettingsConnectionsView: View {
                 description: "Import exercise, heart rate, and nutrition from Apple Health.",
                 status: healthImportStatus,
                 destination: AnyView(
-                    List { HealthImportSourcesView() }
-                        .listStyle(.grouped)
+                    List { Group { HealthImportSourcesView() }.dosSettingsRows() }
+                        .dosSettingsList()
                         .dosNavigationTitle("Health Import Sources")
                 )
             ),
@@ -178,5 +179,19 @@ enum ConnectionStatus {
         case .inactive: return "inactive"
         case .error: return "needs configuration"
         }
+    }
+}
+
+extension View {
+    /// Black, like every other Settings page: no grey system panels.
+    func dosSettingsList() -> some View {
+        listStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(AmberTheme.dosBlack)
+    }
+
+    func dosSettingsRows() -> some View {
+        listRowBackground(AmberTheme.dosBlack)
+            .listRowSeparatorTint(AmberTheme.borderFaint)
     }
 }

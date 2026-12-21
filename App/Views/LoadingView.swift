@@ -27,6 +27,8 @@ struct LoadingOverlay: View {
                         .padding(.top, 48)
 
                     BlinkingCursor()
+                        .font(DOSTypography.body)
+                        .foregroundStyle(AmberTheme.amber)
                         .padding(.top, 24)
                         .padding(.bottom, 32)
                 }
@@ -42,21 +44,5 @@ struct LoadingOverlay: View {
                 isActive = false
             }
         }
-    }
-}
-
-private struct BlinkingCursor: View {
-    @State private var visible = true
-
-    var body: some View {
-        Text("_")
-            .font(DOSTypography.body)
-            .foregroundStyle(AmberTheme.amber)
-            .opacity(visible ? 1 : 0)
-            .onAppear {
-                withAnimation(AnimationTokens.blink) {
-                    visible.toggle()
-                }
-            }
     }
 }

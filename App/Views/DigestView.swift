@@ -302,7 +302,7 @@ struct DigestView: View {
                 foodSection("FOOD DAY") { foodMessage("COULD NOT LOAD MEALS") }
             }
         } else {
-            foodSection("FOOD DAY") { foodMessage("LOADING...") }
+            foodSection("FOOD DAY") { DOSLoadingLine() }
         }
     }
 
@@ -350,9 +350,7 @@ struct DigestView: View {
                     }
                 }
             } else {
-                Text("LOADING...")
-                    .font(DOSTypography.caption)
-                    .foregroundStyle(AmberTheme.amber)
+                DOSLoadingLine()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -363,10 +361,7 @@ struct DigestView: View {
     private var loadingView: some View {
         VStack(spacing: DOSSpacing.md) {
             Spacer()
-            FiguresLoadingView(dotSize: DOSSpacing.xs, spacing: DOSSpacing.xxs)
-            Text("LOADING...")
-                .font(DOSTypography.bodyLarge)
-                .foregroundStyle(AmberTheme.amber)
+            DOSLoadingLine(label: "READING THE DAY", font: DOSTypography.body)
             Spacer()
         }
         .frame(minHeight: 200)
@@ -375,7 +370,7 @@ struct DigestView: View {
     private var noDataView: some View {
         VStack {
             Spacer()
-            DOSEmptyState(title: "NO DATA FOR THIS DAY")
+            DOSEmptyState(title: "NO DATA FOR THIS DAY", symbol: "calendar", detail: "No readings or entries were saved on this day.")
             Spacer()
         }
         .frame(minHeight: 200)

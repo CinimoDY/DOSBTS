@@ -12,11 +12,20 @@ import SwiftUI
 /// optional action renders as a ghost DOS button.
 struct DOSEmptyState: View {
     let title: String
+    /// An SF Symbol above the title: what the empty page would hold.
+    var symbol: String? = nil
     var detail: String? = nil
     var action: (label: String, handler: () -> Void)? = nil
 
     var body: some View {
         VStack(spacing: DOSSpacing.md) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(DOSTypography.mono(size: 28))
+                    .foregroundStyle(AmberTheme.amberSoft)
+                    .frame(height: 32)
+                    .accessibilityHidden(true)
+            }
             Text(title)
                 .font(DOSTypography.bodyLarge)
                 .foregroundStyle(AmberTheme.amber)
@@ -59,5 +68,42 @@ struct DOSErrorState: View {
         }
         .frame(maxWidth: .infinity)
         .padding(DOSSpacing.md)
+    }
+}
+
+/// "LOADING_" with a blinking cursor: how the app says it is still reading.
+struct DOSLoadingLine: View {
+    var label: String = "LOADING"
+    var font: Font = DOSTypography.caption
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(verbatim: label)
+            BlinkingCursor()
+        }
+        .font(font)
+        .foregroundStyle(AmberTheme.amber)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
+    }
+}
+
+/// The DOS cursor. Reduce Motion keeps it steady: it still marks the place.
+struct BlinkingCursor: View {
+    var glyph: String = "_"
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = true
+
+    var body: some View {
+        Text(verbatim: glyph)
+            .opacity(visible ? 1 : 0)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(AnimationTokens.blink) {
+                    visible = false
+                }
+            }
+            .accessibilityHidden(true)
     }
 }

@@ -31,6 +31,7 @@ struct FoodImpactView: View {
             if scoredFoods.isEmpty {
                 DOSEmptyState(
                     title: "NO SCORED FOODS YET",
+                    symbol: "chart.bar",
                     detail: "Scores accumulate automatically from clean meals — no other food or correction bolus within 2 h before or after, and no exercise in the 2 h after."
                 )
                 .listRowSeparator(.hidden)
