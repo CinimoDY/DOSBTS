@@ -43,6 +43,7 @@ struct DOSBTSApp: App {
                 .tint(AmberTheme.amber)
                 .foregroundStyle(AmberTheme.amber)
                 .fontDesign(.monospaced)
+                .dynamicTypeSize(...DOSTypography.largestTextSize)
                 .toggleStyle(.dos)
         }
     }

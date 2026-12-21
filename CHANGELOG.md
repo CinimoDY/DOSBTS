@@ -8,6 +8,7 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 ## [Unreleased]
 
 ### Changed
+- {test} **Text follows your phone's text size.** Words, captions and buttons grow with Settings → Display → Text Size, up to the first larger accessibility size. The glucose number, chart and stat figures keep their size so the layout holds — DMNC-1855
 - {test} **Choices and steppers look DOS too.** Settings menus (unit, sounds, insulin type) show their value in our type, and the − + steppers for basal duration and snooze are square boxes — DMNC-1855
 
 ## [Build 162] — 2026-12-21

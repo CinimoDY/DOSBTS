@@ -303,7 +303,7 @@ struct DesignTokenPinTests {
 
     @Test("label font pins to 11pt medium monospaced")
     func labelFontPin() {
-        #expect(DOSTypography.label == Font.system(size: 11, weight: .medium, design: .monospaced))
+        #expect(DOSTypography.label == Font.system(.caption2, design: .monospaced, weight: .medium))
     }
 
     @Test("numeral font pins to 24pt semibold monospaced")
@@ -315,7 +315,7 @@ struct DesignTokenPinTests {
 
     @Test("displayMedium font pins to 28pt bold monospaced")
     func displayMediumFontPin() {
-        #expect(DOSTypography.displayMedium == Font.system(size: 28, weight: .bold, design: .monospaced))
+        #expect(DOSTypography.displayMedium == Font.system(.title, design: .monospaced, weight: .bold))
     }
 
     @Test("glucoseHero font pins to 60pt bold monospaced with monospacedDigit")
@@ -325,27 +325,27 @@ struct DesignTokenPinTests {
 
     @Test("bodyLarge font pins to 20pt regular monospaced")
     func bodyLargeFontPin() {
-        #expect(DOSTypography.bodyLarge == Font.system(size: 20, weight: .regular, design: .monospaced))
+        #expect(DOSTypography.bodyLarge == Font.system(.title3, design: .monospaced, weight: .regular))
     }
 
     @Test("body font pins to 17pt regular monospaced")
     func bodyFontPin() {
-        #expect(DOSTypography.body == Font.system(size: 17, weight: .regular, design: .monospaced))
+        #expect(DOSTypography.body == Font.system(.body, design: .monospaced, weight: .regular))
     }
 
     @Test("bodySmall font pins to 15pt regular monospaced")
     func bodySmallFontPin() {
-        #expect(DOSTypography.bodySmall == Font.system(size: 15, weight: .regular, design: .monospaced))
+        #expect(DOSTypography.bodySmall == Font.system(.subheadline, design: .monospaced, weight: .regular))
     }
 
     @Test("caption font pins to 12pt regular monospaced")
     func captionFontPin() {
-        #expect(DOSTypography.caption == Font.system(size: 12, weight: .regular, design: .monospaced))
+        #expect(DOSTypography.caption == Font.system(.caption, design: .monospaced, weight: .regular))
     }
 
     @Test("button font pins to 17pt semibold monospaced")
     func buttonFontPin() {
-        #expect(DOSTypography.button == Font.system(size: 17, weight: .semibold, design: .monospaced))
+        #expect(DOSTypography.button == Font.system(.body, design: .monospaced, weight: .semibold))
     }
 
     @Test("tabBar font pins to 10pt medium monospaced")

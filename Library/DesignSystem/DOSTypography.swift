@@ -9,23 +9,32 @@
 import SwiftUI
 
 /// DOS-inspired typography system using monospace fonts for retro terminal aesthetic
+///
+/// Text roles (display, body, caption, label, button) follow the phone's text
+/// size: they are Apple's text styles in SF Mono, the same sizes at the default
+/// setting. Numbers that hold a layout together (glucose hero, stat numerals,
+/// micro labels, tab bar, `mono(size:)`) stay fixed. The app caps growth at
+/// `DOSTypography.largestTextSize`.
 public enum DOSTypography {
+
+    /// The largest text size the app follows; past it, layouts stop fitting.
+    public static let largestTextSize = DynamicTypeSize.accessibility1
 
     // MARK: - Display Sizes (Headers)
 
     /// Medium display (28pt) - Section headers
-    public static let displayMedium = Font.system(size: 28, weight: .bold, design: .monospaced)
+    public static let displayMedium = Font.system(.title, design: .monospaced, weight: .bold)
 
     // MARK: - Body Text
 
     /// Large body (20pt) - Emphasized content
-    public static let bodyLarge = Font.system(size: 20, weight: .regular, design: .monospaced)
+    public static let bodyLarge = Font.system(.title3, design: .monospaced, weight: .regular)
 
     /// Regular body (17pt) - Standard text
-    public static let body = Font.system(size: 17, weight: .regular, design: .monospaced)
+    public static let body = Font.system(.body, design: .monospaced, weight: .regular)
 
     /// Small body (15pt) - Secondary text, timestamps, metadata
-    public static let bodySmall = Font.system(size: 15, weight: .regular, design: .monospaced)
+    public static let bodySmall = Font.system(.subheadline, design: .monospaced, weight: .regular)
 
     // MARK: - Data Display (Tabular Numbers)
 
@@ -45,17 +54,17 @@ public enum DOSTypography {
     public static let microLabel = Font.system(size: 10, weight: .medium, design: .monospaced)
 
     /// 11pt medium — chip labels, hero-stat captions, IOB sublabels
-    public static let label = Font.system(size: 11, weight: .medium, design: .monospaced)
+    public static let label = Font.system(.caption2, design: .monospaced, weight: .medium)
 
     // MARK: - Labels & Captions
 
     /// Caption (12pt) - Small descriptive text, chart axes
-    public static let caption = Font.system(size: 12, weight: .regular, design: .monospaced)
+    public static let caption = Font.system(.caption, design: .monospaced, weight: .regular)
 
     // MARK: - UI Elements
 
     /// Button text (17pt) - Interactive elements
-    public static let button = Font.system(size: 17, weight: .semibold, design: .monospaced)
+    public static let button = Font.system(.body, design: .monospaced, weight: .semibold)
 
     /// Tab bar (10pt) - Navigation labels
     public static let tabBar = Font.system(size: 10, weight: .medium, design: .monospaced)

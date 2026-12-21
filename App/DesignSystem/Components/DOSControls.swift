@@ -210,6 +210,7 @@ struct DOSMenuRow<Selection: Hashable, Content: View>: View {
             HStack(spacing: DOSSpacing.sm) {
                 Text(verbatim: title)
                     .font(DOSTypography.body)
+                    .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(verbatim: valueText)
                     .font(DOSTypography.mono(size: 15, weight: .semibold))
