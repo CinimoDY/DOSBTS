@@ -7,11 +7,13 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 163] — 2026-12-21
+
 ### Changed
-- {test} **An insulin pen, drawn in the app.** Bolus and correction show a filled pen, basal an outlined one: in the lane, the Log, the entry sheets and the INSULIN button. It stays sharp at any size. Meals use our own apple everywhere, and the Siri meal shortcut a knife and fork instead of Apple's logo — DMNC-1855
-- {test} **A little motion.** A new reading rolls the glucose digits, report types slide in, and a newly logged entry slides into the Log. All of it is off with Reduce Motion — DMNC-1855
-- {test} **Text follows your phone's text size.** Words, captions and buttons grow with Settings → Display → Text Size, up to the first larger accessibility size. The glucose number, chart and stat figures keep their size so the layout holds — DMNC-1855
-- {test} **Choices and steppers look DOS too.** Settings menus (unit, sounds, insulin type) show their value in our type, and the − + steppers for basal duration and snooze are square boxes — DMNC-1855
+- {test} **An insulin pen, drawn in the app.** Bolus and correction show a filled pen, basal an outlined one: in the lane, the Log, the entry sheets and the INSULIN button. It stays sharp at any size. Meals use our own apple everywhere, and the Siri meal shortcut a knife and fork instead of Apple's logo — DMNC-1855, PR #160
+- {test} **A little motion.** A new reading rolls the glucose digits, report types slide in, and a newly logged entry slides into the Log. All of it is off with Reduce Motion — DMNC-1855, PR #159
+- {test} **Text follows your phone's text size.** Words, captions and buttons grow with Settings → Display → Text Size, up to the first larger accessibility size. The glucose number, chart and stat figures keep their size so the layout holds — DMNC-1855, PR #158
+- {test} **Choices and steppers look DOS too.** Settings menus (unit, sounds, insulin type) show their value in our type, and the − + steppers for basal duration and snooze are square boxes — DMNC-1855, PR #157
 
 ## [Build 162] — 2026-12-21
 
