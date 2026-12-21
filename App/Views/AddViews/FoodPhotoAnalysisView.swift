@@ -656,14 +656,14 @@ struct FoodPhotoAnalysisView: View {
                 },
                 header: {
                     Label("Confidence", systemImage: "gauge").dosHeader()
+                },
+                footer: {
+                    // One quiet line beside the estimate, not a section of its own.
+                    Text("AI estimates can be wrong. Check them before you dose.")
+                        .font(DOSTypography.caption)
+                        .foregroundStyle(AmberTheme.amberSoft)
                 }
             )
-
-            Section {
-                Text("AI estimates are informational only. Consult your healthcare provider for medical decisions.")
-                    .font(DOSTypography.caption)
-                    .foregroundStyle(AmberTheme.amber)
-            }
 
             Section {
                 Button(action: saveAnalysis) {

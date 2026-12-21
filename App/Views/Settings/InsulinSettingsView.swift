@@ -12,10 +12,16 @@ struct InsulinSettingsView: View {
 
     @EnvironmentObject var store: DirectStore
 
+    /// When the chosen insulin works hardest and how long it lasts, as the IOB model counts it.
+    private func peakSummary(_ preset: InsulinPreset) -> String {
+        let peak = Int(preset.model.peakActivityTime / 60)
+        return "Works hardest after \(peak) min, gone after \(preset.diaMinutes / 60) h."
+    }
+
     var body: some View {
         Section(
             content: {
-                DOSMenuRow(title: "Insulin type", selection: selectedBolusInsulinPreset, valueText: store.state.bolusInsulinPreset.description) {
+                DOSMenuRow(title: "Insulin type", selection: selectedBolusInsulinPreset, valueText: store.state.bolusInsulinPreset.description, detail: peakSummary(store.state.bolusInsulinPreset)) {
                     ForEach(InsulinPreset.allCases, id: \.rawValue) { preset in
                         Text(preset.description)
                     }

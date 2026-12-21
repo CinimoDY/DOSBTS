@@ -68,20 +68,15 @@ private struct DisplaySettingsSection: View {
                     Toggle("Show smoothed glucose", isOn: showSmoothedGlucose).toggleStyle(.dos)
                 }
 
-                VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
-                    Toggle("CRT monitor effect", isOn: showScanlines).toggleStyle(.dos)
-                    Text("Scanlines and a soft edge vignette, tuned for long reading.")
-                        .font(DOSTypography.caption)
-                        .foregroundStyle(AmberTheme.amber)
+                Toggle(isOn: showScanlines) {
+                    DOSSettingLabel(title: "CRT monitor effect", detail: "Scanlines and a soft edge vignette, tuned for long reading.")
                 }
-                .padding(.vertical, 4)
+                .toggleStyle(.dos)
 
-                VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
-                    Toggle("Keep screen awake", isOn: preventScreenLock).toggleStyle(.dos)
-                    Text("Prevents the device from auto-locking while monitoring. Resets automatically when the app is backgrounded.")
-                        .font(DOSTypography.caption)
-                        .foregroundStyle(AmberTheme.amber)
+                Toggle(isOn: preventScreenLock) {
+                    DOSSettingLabel(title: "Keep screen awake", detail: "Your iPhone doesn't lock while the app is open.")
                 }
+                .toggleStyle(.dos)
                 .padding(.vertical, 4)
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {

@@ -23,7 +23,7 @@ struct SensorConnectorSettingsView: View {
                         }
                     }
 
-                    DOSMenuRow(title: "Retrieval interval", selection: selectedSensorInterval, valueText: store.state.sensorInterval == 1 ? "every minute" : "every \(store.state.sensorInterval) min") {
+                    DOSMenuRow(title: "Retrieval interval", selection: selectedSensorInterval, valueText: store.state.sensorInterval == 1 ? "every minute" : "every \(store.state.sensorInterval) min", detail: "How often a new reading is kept. Alarms check each one.") {
                         ForEach(intervals, id: \.self) { interval in
                             if interval == 1 {
                                 Text("every minute")

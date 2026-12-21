@@ -201,23 +201,34 @@ struct DOSMenuRow<Selection: Hashable, Content: View>: View {
     let title: String
     @Binding var selection: Selection
     let valueText: String
+    /// One line under the title on what the chosen value does.
+    var detail: String? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         Menu {
             Picker(title, selection: $selection, content: content)
         } label: {
-            HStack(spacing: DOSSpacing.sm) {
-                Text(verbatim: title)
-                    .font(DOSTypography.body)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(verbatim: valueText)
-                    .font(DOSTypography.mono(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(DOSTypography.caption)
-                    .foregroundStyle(AmberTheme.amberSoft)
+            // The detail runs under the whole row, so a long value can't squeeze it.
+            VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
+                HStack(spacing: DOSSpacing.sm) {
+                    Text(verbatim: title)
+                        .font(DOSTypography.body)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(verbatim: valueText)
+                        .font(DOSTypography.mono(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(DOSTypography.caption)
+                        .foregroundStyle(AmberTheme.amberSoft)
+                }
+                if let detail {
+                    Text(verbatim: detail)
+                        .font(DOSTypography.caption)
+                        .foregroundStyle(AmberTheme.amberSoft)
+                        .multilineTextAlignment(.leading)
+                }
             }
             .foregroundStyle(AmberTheme.amber)
             .frame(minHeight: 44)
@@ -225,6 +236,29 @@ struct DOSMenuRow<Selection: Hashable, Content: View>: View {
         }
         .accessibilityLabel(title)
         .accessibilityValue(valueText)
+        .accessibilityHint(detail ?? "")
+    }
+}
+
+// MARK: - Setting label
+
+/// A setting's name with one line under it saying what it does, as a
+/// toggle's label.
+struct DOSSettingLabel: View {
+    let title: String
+    var detail: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
+            Text(verbatim: title)
+                .font(DOSTypography.body)
+            if let detail {
+                Text(verbatim: detail)
+                    .font(DOSTypography.caption)
+                    .foregroundStyle(AmberTheme.amberSoft)
+            }
+        }
+        .multilineTextAlignment(.leading)
     }
 }
 

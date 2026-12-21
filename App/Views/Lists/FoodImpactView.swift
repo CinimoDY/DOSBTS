@@ -9,6 +9,7 @@ import SwiftUI
 
 struct FoodImpactView: View {
     @EnvironmentObject var store: DirectStore
+    @EnvironmentObject var sheets: SheetCoordinator
 
     var body: some View {
         List {
@@ -32,7 +33,8 @@ struct FoodImpactView: View {
                 DOSEmptyState(
                     title: "NO SCORED FOODS YET",
                     symbol: "chart.bar",
-                    detail: "Scores accumulate automatically from clean meals — no other food or correction bolus within 2 h before or after, and no exercise in the 2 h after."
+                    detail: "Scores accumulate automatically from clean meals — no other food or correction bolus within 2 h before or after, and no exercise in the 2 h after.",
+                    action: (label: "LOG A MEAL", handler: { sheets.present(.meal) })
                 )
                 .listRowSeparator(.hidden)
             } else {

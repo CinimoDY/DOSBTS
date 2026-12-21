@@ -370,7 +370,16 @@ struct DigestView: View {
     private var noDataView: some View {
         VStack {
             Spacer()
-            DOSEmptyState(title: "NO DATA FOR THIS DAY", symbol: "calendar", detail: "No readings or entries were saved on this day.")
+            DOSEmptyState(
+                title: "NO DATA FOR THIS DAY",
+                symbol: "calendar",
+                detail: isToday
+                    ? "Nothing saved yet today. Readings come in by themselves; meals you log appear here."
+                    : "No readings or entries were saved on this day.",
+                action: isToday
+                    ? (label: "LOG A MEAL", handler: { sheets.present(.meal) })
+                    : (label: "BACK TO TODAY", handler: showToday)
+            )
             Spacer()
         }
         .frame(minHeight: 200)
