@@ -103,12 +103,10 @@ struct FoodPhotoAnalysisView: View {
         // entry states (consent / photo picker) stay swipe-dismissible.
         .interactiveDismissDisabled(store.state.foodAnalysisResult != nil || !stagedItems.isEmpty)
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button("Cancel", role: .cancel) {
-                    store.dispatch(.setFoodAnalysisResult(result: nil))
-                    store.dispatch(.setFoodAnalysisLoading(isLoading: false))
-                    dismiss()
-                }
+            SheetCloseItem {
+                store.dispatch(.setFoodAnalysisResult(result: nil))
+                store.dispatch(.setFoodAnalysisLoading(isLoading: false))
+                dismiss()
             }
         }
         .onChange(of: store.state.foodAnalysisLoading) { _, isLoading in

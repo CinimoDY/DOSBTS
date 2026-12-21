@@ -61,19 +61,12 @@ struct AddBloodGlucoseView: View {
             .navigationBarBackButtonHidden(true)
             .interactiveDismissDisabled()
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Add") {
-                        guard let mgdL = enteredMgdL else { return }
-                        addCallback(time, mgdL)
-                        dismiss()
-                    }
-                    .disabled(enteredMgdL == nil)
-                }
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel", role: .cancel) {
-                        dismiss()
-                    }
-                }
+                SheetCloseItem { dismiss() }
+            }
+            .sheetActionBar(logLabel, missing: enteredMgdL == nil ? "ENTER \(rangeLabel)" : nil) {
+                guard let mgdL = enteredMgdL else { return }
+                addCallback(time, mgdL)
+                dismiss()
             }
             .onAppear {
                 if displayValue == nil {
@@ -91,6 +84,17 @@ struct AddBloodGlucoseView: View {
 
     private var input: BloodGlucoseDraft {
         BloodGlucoseDraft(time: time, displayValue: displayValue)
+    }
+
+    private var logLabel: String {
+        guard let displayValue else { return "LOG" }
+        return "LOG \(StepperField.editorText(for: displayValue)) \(glucoseUnit.localizedDescription.uppercased())"
+    }
+
+    private var rangeLabel: String {
+        let range = Self.displayRange(for: glucoseUnit)
+        let format = glucoseUnit == .mmolL ? "%.1f" : "%.0f"
+        return "\(String(format: format, range.lowerBound))–\(String(format: format, range.upperBound)) \(glucoseUnit.localizedDescription.uppercased())"
     }
 
     // MARK: - Conversion (unit-tested)

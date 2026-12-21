@@ -31,6 +31,7 @@ struct ListsView: View {
                 }
                 .listRowBackground(AmberTheme.dosBlack)
                 .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.md, bottom: 0, trailing: DOSSpacing.md))
 
                 ForEach(days) { day in
                     section(day)
@@ -53,6 +54,7 @@ struct ListsView: View {
                                 .accessibilityLabel("Add blood glucose")
                         }
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
 
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -63,6 +65,7 @@ struct ListsView: View {
                             .accessibilityLabel("Add note")
                     }
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .alert("Blood glucose moved", isPresented: $showingMigrationHint) {
                 Button("Got it") {
@@ -114,11 +117,26 @@ struct ListsView: View {
     }
 
     private var filterRow: some View {
-        HStack(spacing: DOSSpacing.xxs) {
+        // Text only, like the chart's labels: the list starts higher.
+        HStack(spacing: DOSSpacing.md) {
             ForEach(DayLogFilter.allCases.filter { $0 != .insulin || showsInsulin }, id: \.self) { option in
-                AmberChip(label: option.label, isSelected: filter == option) { filter = option }
-                    .accessibilityAddTraits(filter == option ? .isSelected : [])
+                let isSelected = filter == option
+                Button { filter = option } label: {
+                    Text(verbatim: option.label)
+                        .font(DOSTypography.mono(size: 13, weight: isSelected ? .bold : .medium))
+                        .foregroundStyle(isSelected ? AmberTheme.amber : AmberTheme.amberSoft)
+                        .padding(.bottom, 3)
+                        .overlay(alignment: .bottom) {
+                            Rectangle()
+                                .fill(isSelected ? AmberTheme.amber : .clear)
+                                .frame(height: 2)
+                        }
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
+            Spacer(minLength: 0)
         }
         .buttonStyle(.plain)
     }
@@ -321,7 +339,7 @@ struct LogDayPager: View {
                     }
                 }
                 .font(DOSTypography.caption)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 36)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

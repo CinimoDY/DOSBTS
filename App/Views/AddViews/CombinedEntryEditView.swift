@@ -46,13 +46,9 @@ struct CombinedEntryEditView: View {
             }
             .dosNavigationTitle(navTitle)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { cancel() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(!isSaveEnabled)
-                }
+                SheetCloseItem { cancel() }
             }
+            .sheetActionBar("SAVE", missing: isSaveEnabled ? nil : "NOTHING TO SAVE") { save() }
         }
         .onAppear {
             hydrateFromGroup()
