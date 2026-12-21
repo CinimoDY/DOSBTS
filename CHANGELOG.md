@@ -7,10 +7,12 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 161] — 2026-12-21
+
 ### Changed
-- {test} **Every sheet closes and saves the same way.** CANCEL at the top left, and one wide button at the bottom that says what it saves, such as LOG 100 MG/DL or ADD NOTE. While it can't save yet, it says what is missing — DMNC-1855
-- {test} **The empty insulin amount reads 0 U.** It no longer shows a bar, and the hint under it is easier to read — DMNC-1855
-- {test} **The Log list starts higher.** The filters are text now, not boxes, and the header icons lost their grey circles — DMNC-1855
+- {test} **Every sheet closes and saves the same way.** CANCEL at the top left, and one wide button at the bottom that says what it saves, such as LOG 100 MG/DL or ADD NOTE. While it can't save yet, it says what is missing — DMNC-1855, PR #154
+- {test} **The empty insulin amount reads 0 U.** It no longer shows a bar, and the hint under it is easier to read — DMNC-1855, PR #154
+- {test} **The Log list starts higher.** The filters are text now, not boxes, and the header icons lost their grey circles — DMNC-1855, PR #154
 
 ## [Build 160] — 2026-12-20
 
