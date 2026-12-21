@@ -27,29 +27,17 @@ struct DateSelectorView: View {
     let completionHandler: DateSelectorCompletionHandler?
 
     var body: some View {
-        HStack(alignment: .center) {
-            Text(key)
+        DOSStepper(
+            title: key,
+            valueText: displayValue ?? "—",
+            onDecrement: { step(by: -30) },
+            onIncrement: { step(by: 30) }
+        )
+    }
 
-            Stepper(onIncrement: {
-                let date = (value ?? Date()).toRounded(on: 15, .minute).addingTimeInterval(30 * 60)
-
-                if let completionHandler = completionHandler {
-                    completionHandler(date)
-                }
-            }, onDecrement: {
-                let date = (value ?? Date()).toRounded(on: 15, .minute).addingTimeInterval(-30 * 60)
-
-                if let completionHandler = completionHandler {
-                    completionHandler(date)
-                }
-            }) {
-                if let displayValue = displayValue {
-                    Text(displayValue)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.trailing, 5)
-                }
-            }
-        }
+    private func step(by minutes: Double) {
+        let date = (value ?? Date()).toRounded(on: 15, .minute).addingTimeInterval(minutes * 60)
+        completionHandler?(date)
     }
 }
 

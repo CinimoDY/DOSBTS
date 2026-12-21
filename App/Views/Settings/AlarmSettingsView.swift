@@ -143,29 +143,29 @@ struct AlarmSettingsView: View {
     private var globalSection: some View {
         Section(
             content: {
-                Picker("Low glucose alarm", selection: selectedLowGlucoseAlarmSound) {
+                DOSMenuRow(title: "Low glucose alarm", selection: selectedLowGlucoseAlarmSound, valueText: store.state.lowGlucoseAlarmSound.localizedDescription) {
                     ForEach(NotificationSound.allCases, id: \.rawValue) { info in
                         Text(info.localizedDescription)
                     }
-                }.pickerStyle(.menu)
+                }
 
-                Picker("High glucose alarm", selection: selectedHighGlucoseAlarmSound) {
+                DOSMenuRow(title: "High glucose alarm", selection: selectedHighGlucoseAlarmSound, valueText: store.state.highGlucoseAlarmSound.localizedDescription) {
                     ForEach(NotificationSound.allCases, id: \.rawValue) { info in
                         Text(info.localizedDescription)
                     }
-                }.pickerStyle(.menu)
+                }
 
-                Picker("Connection alarm", selection: selectedConnectionAlarmSound) {
+                DOSMenuRow(title: "Connection alarm", selection: selectedConnectionAlarmSound, valueText: store.state.connectionAlarmSound.localizedDescription) {
                     ForEach(NotificationSound.allCases, id: \.rawValue) { info in
                         Text(info.localizedDescription)
                     }
-                }.pickerStyle(.menu)
+                }
 
-                Picker("Wearing time alarm", selection: selectedExpiringAlarmSound) {
+                DOSMenuRow(title: "Wearing time alarm", selection: selectedExpiringAlarmSound, valueText: store.state.expiringAlarmSound.localizedDescription) {
                     ForEach(NotificationSound.allCases, id: \.rawValue) { info in
                         Text(info.localizedDescription)
                     }
-                }.pickerStyle(.menu)
+                }
 
                 Text("Previews play at day volume.")
                     .font(DOSTypography.caption)
@@ -173,11 +173,11 @@ struct AlarmSettingsView: View {
 
                 Toggle("Ignore mute", isOn: ignoreMute).toggleStyle(.dos)
 
-                Picker("Treatment recheck", selection: selectedHypoTreatmentWaitMinutes) {
+                DOSMenuRow(title: "Treatment recheck", selection: selectedHypoTreatmentWaitMinutes, valueText: "\(store.state.hypoTreatmentWaitMinutes) min") {
                     ForEach([10, 15, 20, 25, 30], id: \.self) { minutes in
                         Text("\(minutes) min")
                     }
-                }.pickerStyle(.menu)
+                }
 
                 Toggle("Predictive low alarm", isOn: showPredictiveLowAlarm)
                     .toggleStyle(.dos)

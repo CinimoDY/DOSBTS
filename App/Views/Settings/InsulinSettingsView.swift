@@ -15,11 +15,11 @@ struct InsulinSettingsView: View {
     var body: some View {
         Section(
             content: {
-                Picker("Insulin type", selection: selectedBolusInsulinPreset) {
+                DOSMenuRow(title: "Insulin type", selection: selectedBolusInsulinPreset, valueText: store.state.bolusInsulinPreset.description) {
                     ForEach(InsulinPreset.allCases, id: \.rawValue) { preset in
                         Text(preset.description)
                     }
-                }.pickerStyle(.menu)
+                }
             },
             header: {
                 Label("Bolus insulin", systemImage: "syringe").dosHeader()
@@ -32,10 +32,12 @@ struct InsulinSettingsView: View {
 
         Section(
             content: {
-                Stepper(value: selectedBasalDIAMinutes, in: 120...1440, step: 30) {
-                    Text(formatDuration(store.state.basalDIAMinutes))
-                        .font(DOSTypography.bodySmall)
-                }
+                DOSStepper(
+                    title: "Lasts",
+                    valueText: formatDuration(store.state.basalDIAMinutes),
+                    onDecrement: { selectedBasalDIAMinutes.wrappedValue = max(120, store.state.basalDIAMinutes - 30) },
+                    onIncrement: { selectedBasalDIAMinutes.wrappedValue = min(1440, store.state.basalDIAMinutes + 30) }
+                )
             },
             header: {
                 Label("Basal duration", systemImage: "clock").dosHeader()

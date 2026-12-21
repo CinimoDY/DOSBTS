@@ -15,10 +15,10 @@ struct GlucoseSettingsView: View {
     var body: some View {
         Section(
             content: {
-                Picker("Glucose unit", selection: selectedGlucoseUnit) {
+                DOSMenuRow(title: "Glucose unit", selection: selectedGlucoseUnit, valueText: store.state.glucoseUnit.localizedDescription) {
                     Text(GlucoseUnit.mgdL.localizedDescription).tag(GlucoseUnit.mgdL.rawValue)
                     Text(GlucoseUnit.mmolL.localizedDescription).tag(GlucoseUnit.mmolL.rawValue)
-                }.pickerStyle(.menu)
+                }
 
                 Toggle("Normal glucose notification", isOn: normalGlucoseNotification).toggleStyle(.dos)
                 Toggle("Alarm glucose notification", isOn: alarmGlucoseNotification).toggleStyle(.dos)
