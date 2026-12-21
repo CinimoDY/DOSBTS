@@ -20,7 +20,7 @@ struct AppleExportSettingsView: View {
                 Toggle("Export to Apple Health", isOn: appleHealthExport).toggleStyle(.dos)
                 Toggle("Export to Apple Calendar", isOn: appleCalendarExport).toggleStyle(.dos)
 
-                Picker("Selected calendar", selection: selectedCalendar) {
+                DOSMenuRow(title: "Selected calendar", selection: selectedCalendar, valueText: store.state.selectedCalendarTarget ?? LocalizedString("Please select")) {
                     if store.state.selectedCalendarTarget == nil {
                         Text("Please select")
                     }
@@ -29,7 +29,6 @@ struct AppleExportSettingsView: View {
                         Text(cal)
                     }
                 }
-                .pickerStyle(.menu)
                 .disabled(!store.state.appleCalendarExport)
                 .opacity(store.state.appleCalendarExport ? 1 : 0.4)
             },

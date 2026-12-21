@@ -27,6 +27,6 @@ struct SnoozeView: View {
             return localSnoozeTime
         }
 
-        return ""
+        return "OFF"
     }
 }

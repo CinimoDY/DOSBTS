@@ -7,6 +7,9 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+- {test} **Choices and steppers look DOS too.** Settings menus (unit, sounds, insulin type) show their value in our type, and the − + steppers for basal duration and snooze are square boxes — DMNC-1855
+
 ## [Build 162] — 2026-12-21
 
 ### Changed

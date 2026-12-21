@@ -191,3 +191,91 @@ extension Binding where Value == Float {
         Binding<Double>(get: { Double(wrappedValue) }, set: { wrappedValue = Float($0) })
     }
 }
+
+// MARK: - Menu row
+
+/// A settings row whose value opens Apple's menu of choices, with the title and
+/// the value in our type. The menu itself stays Apple's: it does the ticks and
+/// VoiceOver.
+struct DOSMenuRow<Selection: Hashable, Content: View>: View {
+    let title: String
+    @Binding var selection: Selection
+    let valueText: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Menu {
+            Picker(title, selection: $selection, content: content)
+        } label: {
+            HStack(spacing: DOSSpacing.sm) {
+                Text(verbatim: title)
+                    .font(DOSTypography.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: valueText)
+                    .font(DOSTypography.mono(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(DOSTypography.caption)
+                    .foregroundStyle(AmberTheme.amberSoft)
+            }
+            .foregroundStyle(AmberTheme.amber)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(valueText)
+    }
+}
+
+// MARK: - Stepper
+
+/// − value + in square boxes, for values that move in fixed steps. VoiceOver
+/// swipes up and down to change it.
+struct DOSStepper: View {
+    let title: String
+    let valueText: String
+    let onDecrement: () -> Void
+    let onIncrement: () -> Void
+
+    var body: some View {
+        HStack(spacing: DOSSpacing.sm) {
+            Text(verbatim: title)
+                .font(DOSTypography.body)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                box("minus", action: onDecrement)
+                Text(verbatim: valueText)
+                    .font(DOSTypography.mono(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, DOSSpacing.sm)
+                    .frame(minHeight: 36)
+                    .overlay(Rectangle().stroke(AmberTheme.amberDark, lineWidth: 1))
+                box("plus", action: onIncrement)
+            }
+        }
+        .foregroundStyle(AmberTheme.amber)
+        .frame(minHeight: 44)
+        .accessibilityElement()
+        .accessibilityLabel(title)
+        .accessibilityValue(valueText)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: onIncrement()
+            case .decrement: onDecrement()
+            @unknown default: break
+            }
+        }
+    }
+
+    private func box(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(DOSTypography.bodySmall)
+                .frame(width: 44, height: 36)
+                .overlay(Rectangle().stroke(AmberTheme.amberDark, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}

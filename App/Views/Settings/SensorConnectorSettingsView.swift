@@ -16,24 +16,24 @@ struct SensorConnectorSettingsView: View {
         if store.state.connectionInfos.count > 1 {
             Section(
                 content: {
-                    Picker("Transmitter", selection: selectedConnectionID) {
+                    DOSMenuRow(title: "Transmitter", selection: selectedConnectionID, valueText: store.state.connectionInfos.first { $0.id == store.state.selectedConnectionID }?.name ?? "") {
                         ForEach(store.state.connectionInfos, id: \.id) { info in
                             Text(info.name)
                                 .lineLimit(1)
                         }
-                    }.pickerStyle(.menu)
+                    }
 
-                    Picker("Retrieval interval", selection: selectedSensorInterval) {
+                    DOSMenuRow(title: "Retrieval interval", selection: selectedSensorInterval, valueText: store.state.sensorInterval == 1 ? "every minute" : "every \(store.state.sensorInterval) min") {
                         ForEach(intervals, id: \.self) { interval in
                             if interval == 1 {
-                                Text("Retrieval interval, every minute")
+                                Text("every minute")
                                     .lineLimit(1)
                             } else {
-                                Text("Retrieval interval, every \(interval.description) minutes")
+                                Text("every \(interval.description) minutes")
                                     .lineLimit(1)
                             }
                         }
-                    }.pickerStyle(.menu)
+                    }
                 },
                 header: {
                     Label("Sensor connection", systemImage: "rectangle.connected.to.line.below").dosHeader()
