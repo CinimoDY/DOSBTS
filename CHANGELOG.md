@@ -7,6 +7,11 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+- {test} **Waiting reads LOADING_.** One blinking DOS cursor wherever the app is still reading, instead of dots in some places and LOADING... in others — DMNC-1855
+- {test} **Empty pages show what would be there.** An icon, a short title and one line on what fills them — DMNC-1855
+- **Integrations is black.** Its pages had grey panels; now they match the rest of Settings — DMNC-1855
+
 ## [Build 161] — 2026-12-21
 
 ### Changed

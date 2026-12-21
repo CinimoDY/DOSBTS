@@ -239,6 +239,7 @@ struct UnifiedFoodEntryView: View {
                         Section {
                             DOSEmptyState(
                                 title: "NO HYPO TREATMENTS CONFIGURED",
+                                symbol: "star",
                                 detail: "Tap any favourite or recent food below to log it as your treatment"
                             )
                         }

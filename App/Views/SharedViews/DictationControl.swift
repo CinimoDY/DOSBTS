@@ -341,7 +341,7 @@ struct DictationControl: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if showsCursor, style == .provisional {
-                DictationBlockCursor()
+                BlinkingCursor(glyph: "█").font(DOSTypography.bodySmall).foregroundStyle(AmberTheme.amber)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -573,32 +573,6 @@ struct DictationControl: View {
         case .interrupted: return "Dictation interrupted"
         case .unavailable: return "Dictation unavailable"
         }
-    }
-}
-
-// MARK: - Block cursor
-
-/// The blinking block cursor that marks provisional text. `AnimationTokens.blink`
-/// exists for exactly this.
-private struct DictationBlockCursor: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    @State private var visible = true
-
-    var body: some View {
-        Text("█")
-            .font(DOSTypography.bodySmall)
-            .foregroundStyle(AmberTheme.amber)
-            .opacity(visible ? 1 : 0)
-            .onAppear {
-                // Reduce Motion keeps a steady cursor rather than a still-but-
-                // invisible one: the caret still marks the insertion point.
-                guard !reduceMotion else { return }
-                withAnimation(AnimationTokens.blink) {
-                    visible = false
-                }
-            }
-            .accessibilityHidden(true)
     }
 }
 

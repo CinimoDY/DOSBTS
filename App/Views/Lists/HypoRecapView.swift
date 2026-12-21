@@ -35,6 +35,7 @@ struct HypoRecapView: View {
                     if recap.lowCount == 0 {
                         DOSEmptyState(
                             title: "NO TREATED LOWS",
+                            symbol: "arrow.down.to.line",
                             detail: "Lows you treat from the low glucose prompt show up here. None in the last \(period.rawValue) days."
                         )
                         notes(recap)
