@@ -21,6 +21,9 @@ private struct ChartTabButton: View {
             Text(label)
                 .font(isSelected ? DOSTypography.bodySmall.weight(.bold) : DOSTypography.bodySmall)
                 .foregroundStyle(isSelected ? AmberTheme.amber : AmberTheme.amberSoft)
+                // One line at every text size: a tab label that wraps splits words.
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .padding(.vertical, DOSSpacing.sm)
                 .padding(.horizontal, DOSSpacing.xs)
                 .overlay(alignment: .bottom) {
