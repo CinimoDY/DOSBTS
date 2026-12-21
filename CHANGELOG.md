@@ -7,6 +7,12 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+
+- {test} **Settings say what they do.** Alarm options, insulin type, treatment recheck, retrieval interval and the display options each have one line under the name explaining what they do. — DMNC-1855
+- {test} **Empty pages offer the next step.** A day without data in the Digest has LOG A MEAL or BACK TO TODAY, and Food Impact has LOG A MEAL. — DMNC-1855
+- {test} **A quieter AI note.** Under a food estimate, one short line now says AI estimates can be wrong, instead of a box of its own. — DMNC-1855
+
 ## [Build 163] — 2026-12-21
 
 ### Changed

@@ -171,28 +171,37 @@ struct AlarmSettingsView: View {
                     .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.amber)
 
-                Toggle("Ignore mute", isOn: ignoreMute).toggleStyle(.dos)
+                Toggle(isOn: ignoreMute) {
+                    DOSSettingLabel(title: "Ignore mute", detail: "Alarms sound even when your iPhone is set to silent.")
+                }
+                .toggleStyle(.dos)
 
-                DOSMenuRow(title: "Treatment recheck", selection: selectedHypoTreatmentWaitMinutes, valueText: "\(store.state.hypoTreatmentWaitMinutes) min") {
+                DOSMenuRow(title: "Treatment recheck", selection: selectedHypoTreatmentWaitMinutes, valueText: "\(store.state.hypoTreatmentWaitMinutes) min", detail: "How long after you eat for a low the app checks again.") {
                     ForEach([10, 15, 20, 25, 30], id: \.self) { minutes in
                         Text("\(minutes) min")
                     }
                 }
 
-                Toggle("Predictive low alarm", isOn: showPredictiveLowAlarm)
-                    .toggleStyle(.dos)
+                Toggle(isOn: showPredictiveLowAlarm) {
+                    DOSSettingLabel(title: "Predictive low alarm", detail: "Warns before glucose is predicted to drop below your low threshold.")
+                }
+                .toggleStyle(.dos)
 
-                Toggle("Missed bolus nudge", isOn: showMissedBolusNudge)
-                    .toggleStyle(.dos)
+                Toggle(isOn: showMissedBolusNudge) {
+                    DOSSettingLabel(title: "Missed bolus nudge", detail: "Reminds you to log a bolus when a meal with carbs has none.")
+                }
+                .toggleStyle(.dos)
 
-                Toggle("Celebrations", isOn: celebrationsEnabled)
-                    .toggleStyle(.dos)
+                Toggle(isOn: celebrationsEnabled) {
+                    DOSSettingLabel(title: "Celebrations", detail: "A toast and a sound after 2 hours with every reading in \(TightControlConfig.default.bandDescription(glucoseUnit: store.state.glucoseUnit)). Silent at night.")
+                }
+                .toggleStyle(.dos)
             },
             header: { Label("Alarm settings", systemImage: "alarm").dosHeader() },
             footer: {
                 let margin = criticalLowBreakthroughMargin.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true)
-                let band = TightControlConfig.default.bandDescription(glucoseUnit: store.state.glucoseUnit)
-                Text("Snooze: a reading more than \(margin) below your low threshold still alarms, every 5 minutes.\nPredictive low alarm: warns before glucose is predicted to drop below your low threshold.\nMissed bolus nudge: reminds you to log a bolus if a carb-containing meal was recorded without one.\nCelebrations: a toast, sound, and lifetime count for tight-control streaks (2 continuous hours with every reading in \(band), no gaps). Silent during night hours.")
+                Text("Snooze: a reading more than \(margin) below your low threshold still alarms, every 5 minutes.")
+                    .font(DOSTypography.caption)
             }
         )
     }
