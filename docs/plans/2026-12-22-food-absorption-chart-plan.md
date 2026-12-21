@@ -1,0 +1,52 @@
+# Food absorption on the chart, correct times, sleep and Siri insulin
+
+Tracking: DMNC-1888 (idea and decisions, verbatim). Related: DMNC-1502 (absorption model).
+Status: draft for Dom's review. No sub-issues yet.
+
+## Decided by Dom (2026-12-22)
+
+- Carbs still being absorbed hang from the top of the plot, a mirror of the insulin curve. The labels stay at the top.
+- Logging a meal plays a short animation: a block drops in and settles into its shape.
+- Every meal uses the same 3 hours to start with. Absorption by type of food comes later, but the data for it is collected now.
+- Only the user corrects times, one entry at a time.
+- Entries can be corrected for 48 hours, then they are locked. They can still be deleted.
+- Insulin is logged by asking Siri.
+
+## Proposed, not yet confirmed
+
+- Insulin is not read from Apple Health. Siri logs into DOSBTS directly, which avoids counting a dose twice.
+- The 48 hours count from the entry's own time, not from when it was logged. A new time must also lie within the last 48 hours.
+- The lock covers every field (amount, type, time, name), for meals and insulin.
+
+## Phase 1: correct data
+
+1. `CombinedEntryEditView`: meal and insulin each get their own time. Today they share one, so correcting one moves both.
+2. 48-hour lock as a pure rule in `Library/Content/`, with tests on both sides of the limit. The editor is read-only past it and says why; delete stays. UNDO right after a delete must still work for old entries. Check that no other path changes an old entry: `.updateMealEntry` is also used by the count stepper.
+3. Sugar: new optional column by `DatabaseMigrator`, filled from Open Food Facts and the AI estimate, exported to Health as `dietarySugar`. That is a new Health permission: `requestAuthorization` will prompt once, and the export must keep working if sugar alone is refused. Unknown stays nil, never 0.
+4. Siri `AddInsulinIntent`:
+   - Ask for the type when it isn't said. Today it silently logs a snack bolus, so a 20 U basal dose would count as 20 U of rapid insulin on board.
+   - Read units and type back and ask before saving, as `LogMealWithInsulinIntent` does.
+   - Optional time ("when did you take it?"), so a dose can be logged late. Same 48-hour limit, never in the future.
+
+## Phase 2: chart
+
+1. Pure absorption model in `Library/Content/`, tested like `IOBCalculator`: 3 hours, remaining grams at a time, summed over meals. Meals without carbs give no shape and keep their `?g` label.
+2. The shape hangs from the top of the plot on its own fixed scale and must never change the glucose axis (`ChartScale`). It is drawn under the glucose line. Check a day with glucose near 300, where the two meet.
+3. Carb labels move to the top and keep the merging and tap behaviour of `MealLaneView`; the bars under the chart go.
+4. Exercise moves from the top of the plot to a context strip under the chart, with sleep (a line with small Zs) and, if its overlay is on, heart rate. The strip takes the meal lane's height in `ChartLaneBudget`.
+5. Sleep is read from Health for the visible range. `LabHealthKitService.fetchSleep` exists for the NIGHT tab. Missing data draws nothing: "no data" is not "awake".
+6. Drop animation only for a meal just logged, using `AnimationTokens`; none with Reduce Motion.
+7. The shape is labelled as an estimate. No dosing language.
+
+## Phase 3: more from Health
+
+1. Import protein, fat, fibre, sugar and calories with the carbs of a meal from another app.
+2. Follow corrections and deletions made in Health within the 48 hours. A corrected sample arrives with a new UUID, so it must replace the old meal, not add a second one.
+
+## Phase 4: type of food
+
+Vary the duration by fat, protein, fibre and sugar, and compare it with the glucose curves of clean meals (`detectMealConfounders`). Keep the 3 hours wherever the data doesn't show a better fit.
+
+## Needs a real phone
+
+Siri wording and the read-back, the Health permission prompt, sleep data, legibility of the hanging shape at 3 h and 24 h.
