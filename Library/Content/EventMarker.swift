@@ -100,11 +100,11 @@ struct ChartTimeAxis {
 
 /// Shares out the height the Overview has for the chart. On a small phone with
 /// the treatment banner open there isn't room for everything. The curve matters
-/// most: sleep, exercise and heart rate go first, then the carb labels, then the insulin.
+/// most: sleep and exercise go first, then the carb labels, then the insulin.
 struct ChartLaneBudget: Equatable {
     static let insulinLane: CGFloat = 40
     static let mealLane: CGFloat = 24
-    static let contextStrip: CGFloat = 26
+    static let contextStrip: CGFloat = 18
     static let maxChart: CGFloat = 400
     /// Below this the lanes give way.
     static let comfortableChart: CGFloat = 140
@@ -115,7 +115,7 @@ struct ChartLaneBudget: Equatable {
     let showsContext: Bool
     let chartHeight: CGFloat
 
-    /// `hasContext`: there is sleep, exercise or heart rate to show.
+    /// `hasContext`: there is sleep or exercise to show.
     init(available: CGFloat, hasContext: Bool) {
         showsInsulin = available >= Self.comfortableChart + Self.insulinLane
         showsMeals = available >= Self.comfortableChart + Self.insulinLane + Self.mealLane

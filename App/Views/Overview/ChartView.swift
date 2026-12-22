@@ -62,11 +62,13 @@ struct ChartView: View {
 
                     // The unit is in the header, next to the reading.
                     let showsFood = hasFoodInRange
-                    if showsFood || !usualRangeBand.isEmpty {
+                    let showsHeartRate = store.state.showHeartRateOverlay && !store.state.heartRateSeries.isEmpty
+                    if showsFood || showsHeartRate || !usualRangeBand.isEmpty {
                         HStack(spacing: DOSSpacing.sm) {
                             usualRangeLegend
                             Spacer()
                             if showsFood { foodLegend }
+                            if showsHeartRate { heartRateLegend }
                         }
                         .padding(.horizontal, DOSSpacing.sm)
                     }
@@ -125,7 +127,6 @@ struct ChartView: View {
                                         ContextStripView(
                                             sleep: store.state.sleepSpans,
                                             exercise: store.state.exerciseEntryValues,
-                                            heartRate: heartRate,
                                             axis: timeAxis
                                         )
                                     }
@@ -175,6 +176,24 @@ struct ChartView: View {
             .font(DOSTypography.mono(size: 9, weight: .medium))
             .foregroundStyle(AmberTheme.amberSoft)
             .accessibilityLabel("The shape at the top is food still being absorbed. An estimate of 3 hours for every meal.")
+    }
+
+    private var heartRateLegend: some View {
+        HStack(spacing: 3) {
+            Canvas { context, size in
+                var path = Path()
+                path.move(to: CGPoint(x: 0, y: size.height / 2))
+                path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                context.stroke(path, with: .color(AmberTheme.cgaMagenta.opacity(0.4)),
+                               style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+            }
+            .frame(width: 16, height: 8)
+            Text("HR")
+                .font(DOSTypography.mono(size: 9, weight: .medium))
+                .foregroundStyle(AmberTheme.cgaMagenta.opacity(0.5))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Heart rate, in beats per minute on the glucose scale")
     }
 
     var glucoseChart: some View {
@@ -323,6 +342,36 @@ struct ChartView: View {
                         )
                         .foregroundStyle(AmberTheme.iobBolus.opacity(0.4))
                         .interpolationMethod(.monotone)
+                    }
+                }
+            }
+
+            if store.state.showHeartRateOverlay {
+                let heartRateSeries = store.state.heartRateSeries.filter { timeRange.contains($0.0) }
+                ForEach(heartRateSeries.indices, id: \.self) { index in
+                    let point = heartRateSeries[index]
+                    LineMark(
+                        x: .value("Time", point.0),
+                        y: .value("HR", scaledHR(point.1)),
+                        series: .value("Series", "HeartRate")
+                    )
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(AmberTheme.cgaMagenta.opacity(0.3))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
+
+                if let last = heartRateSeries.last,
+                   Date().timeIntervalSince(last.0) < 10 * 60 {
+                    PointMark(
+                        x: .value("Time", last.0),
+                        y: .value("HR", scaledHR(last.1))
+                    )
+                    .foregroundStyle(AmberTheme.cgaMagenta.opacity(0.7))
+                    .symbolSize(30)
+                    .annotation(position: .trailing, alignment: .leading, spacing: 4) {
+                        Text("\(Int(last.1))")
+                            .font(DOSTypography.caption)
+                            .foregroundStyle(AmberTheme.cgaMagenta.opacity(0.7))
                     }
                 }
             }
@@ -676,6 +725,7 @@ struct ChartView: View {
         var values = smoothSensorGlucoseSeries.map(\.value) + bloodGlucoseSeries.map(\.value) + usualRangeBand.map(\.high)
         values.append(alarmHigh)
         if showUnsmoothedValues { values += rawSensorGlucoseSeries.map(\.value) }
+        if store.state.showHeartRateOverlay { values += store.state.heartRateSeries.map { scaledHR($0.1) } }
         if let latest = store.state.latestSensorGlucose, let smoothedMinuteChange, store.state.selectedDate == nil {
             values.append(predictedGlucose(from: latest, minuteChange: smoothedMinuteChange))
         }
@@ -746,14 +796,9 @@ struct ChartView: View {
         }
     }
 
-    private var heartRate: [(Date, Double)] {
-        store.state.showHeartRateOverlay ? store.state.heartRateSeries.filter { timeAxis.timeRange.contains($0.0) } : []
-    }
-
     private var hasContext: Bool {
         let range = timeAxis.timeRange
-        return !heartRate.isEmpty
-            || store.state.sleepSpans.contains { $0.start < range.upperBound && $0.end > range.lowerBound }
+        return store.state.sleepSpans.contains { $0.start < range.upperBound && $0.end > range.lowerBound }
             || store.state.exerciseEntryValues.contains { $0.startTime < range.upperBound && $0.endTime > range.lowerBound }
     }
 
@@ -763,6 +808,14 @@ struct ChartView: View {
 
     private var alarmHigh: Double {
         convertToRequired(mgdLValue: store.state.alarmHigh)
+    }
+
+    private func scaledHR(_ bpm: Double) -> Double {
+        // Plot the actual BPM on the same Y axis the glucose line uses, so
+        // an HR of 80 lands at the same height as a glucose of 80 mg/dL.
+        // For mmol/L users, convert through the same path the glucose values
+        // take (80 mg/dL → 4.4 mmol/L) so the line stays on the visible axis.
+        convertToRequired(mgdLValue: Int(bpm.rounded()))
     }
 
     private var shouldRefresh: Bool {

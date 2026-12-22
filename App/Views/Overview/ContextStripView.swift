@@ -2,7 +2,7 @@
 //  ContextStripView.swift
 //  DOSBTS
 //
-//  Sleep, exercise and heart rate under the glucose curve, on the same time axis (DMNC-1888).
+//  Sleep and exercise under the glucose curve, on the same time axis (DMNC-1888).
 //
 
 import SwiftUI
@@ -10,8 +10,6 @@ import SwiftUI
 struct ContextStripView: View {
     let sleep: [DateInterval]
     let exercise: [ExerciseEntry]
-    /// Hourly averages. Empty when the overlay is off.
-    let heartRate: [(Date, Double)]
     let axis: ChartTimeAxis
 
     var body: some View {
@@ -22,7 +20,6 @@ struct ContextStripView: View {
             ForEach(exercise) { entry in
                 if let x = xRange(entry.startTime, entry.endTime) { exerciseBlock(entry, x) }
             }
-            if !heartRate.isEmpty { heartRateLine }
         }
         .frame(width: axis.totalWidth, height: ChartLaneBudget.contextStrip, alignment: .topLeading)
     }
@@ -31,12 +28,6 @@ struct ContextStripView: View {
 
     private static let lineY: CGFloat = 13
     private static let zWidth: CGFloat = 24
-    private static let heartTop: CGFloat = 16
-    private static let heartHeight: CGFloat = 9
-    /// Fixed, so two days compare. Beyond it the line stays at the edge.
-    private static let heartScale: ClosedRange<Double> = 40...160
-    /// The averages are hourly: a longer step is missing data, not a line.
-    private static let maxHeartGap: TimeInterval = 90 * 60
 
     /// nil outside the visible time. Short entries stay visible.
     private func xRange(_ start: Date, _ end: Date) -> ClosedRange<CGFloat>? {
@@ -81,34 +72,5 @@ struct ContextStripView: View {
             .offset(x: x.lowerBound, y: Self.lineY + 2 - 10)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(entry.activityType), \(Int(entry.durationMinutes)) minutes, \(entry.startTime.toLocalTime())")
-    }
-
-    private var heartRateLine: some View {
-        ZStack(alignment: .topLeading) {
-            Path { path in
-                var previous: Date?
-                for (time, bpm) in heartRate where axis.timeRange.contains(time) {
-                    let clamped = min(max(bpm, Self.heartScale.lowerBound), Self.heartScale.upperBound)
-                    let share = (clamped - Self.heartScale.lowerBound) / (Self.heartScale.upperBound - Self.heartScale.lowerBound)
-                    let point = CGPoint(x: axis.x(for: time), y: Self.heartTop + Self.heartHeight * (1 - share))
-                    if let previous, time.timeIntervalSince(previous) <= Self.maxHeartGap {
-                        path.addLine(to: point)
-                    } else {
-                        // A dot, so an hour without neighbours is there too.
-                        path.move(to: CGPoint(x: point.x - 1.5, y: point.y))
-                        path.addLine(to: point)
-                    }
-                    previous = time
-                }
-            }
-            .stroke(AmberTheme.cgaMagenta, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-
-            Text(verbatim: "HR")
-                .font(DOSTypography.mono(size: 9, weight: .medium))
-                .foregroundStyle(AmberTheme.cgaMagenta)
-                .offset(x: axis.plotWidth + 6, y: Self.heartTop - 1)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Heart rate, hourly averages")
     }
 }

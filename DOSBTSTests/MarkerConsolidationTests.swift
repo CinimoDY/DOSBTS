@@ -355,7 +355,7 @@ struct ChartLaneTests {
     @Test("when space is short the context gives way first, then the meals, then the insulin, never the curve")
     func laneBudget() {
         let full = ChartLaneBudget(available: 300, hasContext: true)
-        #expect(full.showsContext && full.showsMeals && full.showsInsulin && full.chartHeight == 210)
+        #expect(full.showsContext && full.showsMeals && full.showsInsulin && full.chartHeight == 218)
         #expect(ChartLaneBudget(available: 300, hasContext: false).chartHeight == 236)
         let tight = ChartLaneBudget(available: 210, hasContext: true)
         #expect(!tight.showsContext && tight.showsMeals && tight.showsInsulin && tight.chartHeight == 146)
