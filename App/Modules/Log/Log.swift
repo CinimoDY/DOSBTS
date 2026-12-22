@@ -68,7 +68,7 @@ private func logMiddleware(service: SendService) -> Middleware<DirectState, Dire
             break
 
         // Privacy: meals and insulin doses, and health data in bulk.
-        case .updateMealEntry, .deleteMealEntry, .setMealEntryValues, .setRecentMealEntries, .setFoodEntryRequest,
+        case .updateMealEntry, .deleteMealEntry, .setMealEntryValues, .setMealLeadIn, .setSleepSpans, .setRecentMealEntries, .setFoodEntryRequest,
              .addFavoriteFoodValues, .updateFavoriteFood, .deleteFavoriteFood, .setFavoriteFoodValues, .logFavoriteFood, .reorderFavoriteFoods,
              .setScoredPersonalFoods,
              .logHypoTreatment, .addTreatmentEvent,

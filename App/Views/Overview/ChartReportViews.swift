@@ -213,6 +213,9 @@ struct ChartSelectionTooltip: View {
         if let bolus = moment?.bolusLine, let units = moment?.unitsLabel {
             entryLine(bolus, amount: units)
         }
+        if let foodLeft = moment?.foodLeftLine {
+            Text(verbatim: foodLeft)
+        }
         if let iobLine = moment?.iobLine(isSplit: showsSplitIOB) {
             Text(verbatim: iobLine)
         }

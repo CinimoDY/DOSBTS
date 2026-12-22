@@ -2,72 +2,55 @@
 //  MealLaneView.swift
 //  DOSBTS
 //
-//  Carbs under the glucose curve, on the same time axis (DMNC-1783).
+//  Carb labels above the food that hangs from the top of the chart (DMNC-1888).
 //
 
 import SwiftUI
 
 /// Amounts only. What was eaten is in the sheet that a tap opens.
 struct MealLaneView: View {
-    static let laneHeight = ChartLaneBudget.mealLane
+    /// The lane reaches down over the chart's top padding, so the labels sit right on the
+    /// plot and a finger has more to hit.
+    static let overlap = DOSSpacing.sm
 
     let meals: [ConsolidatedMarkerGroup]
     let axis: ChartTimeAxis
     let onTapGroup: (ConsolidatedMarkerGroup) -> Void
 
     var body: some View {
-        let layout = MealBarLayout.make(
-            meals: meals,
+        let slots = LaneSlot.make(
+            ConsolidatedMarkerGroup.splitByRange(meals, width: axis.plotWidth, xFor: axis.x(for:)),
             laneWidth: axis.plotWidth,
-            maxBarHeight: Self.maxBarHeight,
+            width: { LaneSlot.textWidth($0.carbsLabel) },
             xFor: axis.x(for:)
         )
 
         ZStack(alignment: .topLeading) {
-            Rectangle()
-                .fill(AmberTheme.amberDark)
-                .frame(width: axis.plotWidth, height: 1)
-                .accessibilityHidden(true)
-
-            ForEach(layout.bars) { bar in
-                barShape(bar)
-                    .frame(width: MealBarLayout.barWidth, height: bar.height)
-                    .position(x: bar.x, y: bar.height / 2)
-                    .accessibilityHidden(true)
-            }
-            ForEach(layout.slots) { slot in
+            ForEach(slots) { slot in
                 label(for: slot)
             }
         }
-        .frame(width: axis.totalWidth, height: Self.laneHeight, alignment: .topLeading)
+        .frame(width: axis.totalWidth, height: Self.height, alignment: .topLeading)
         .contentShape(Rectangle())
-        // One gesture for the lane: the nearest meal wins, so a thin bar is as
-        // easy to hit as its label.
+        // One gesture for the lane: the nearest meal wins.
         .onTapGesture { location in
-            if let group = layout.slots.group(at: location.x) { onTapGroup(group) }
+            if let group = slots.group(at: location.x) { onTapGroup(group) }
         }
+        .padding(.bottom, -Self.overlap)
+        .zIndex(1)
     }
 
     // MARK: Private
 
-    private static let maxBarHeight: CGFloat = 24
+    private static let height = ChartLaneBudget.mealLane + overlap
     private static let labelHeight: CGFloat = 13
-
-    @ViewBuilder
-    private func barShape(_ bar: MealBarLayout.Bar) -> some View {
-        if bar.isUnquantified {
-            Rectangle().stroke(AmberTheme.amberSoft, lineWidth: 1)
-        } else {
-            Rectangle().fill(EventMarkerType.meal.color)
-        }
-    }
 
     private func label(for slot: LaneSlot) -> some View {
         Text(verbatim: slot.text(slot.markers.carbsLabel))
             .font(DOSTypography.mono(size: 11, weight: .semibold))
             .foregroundStyle(EventMarkerType.meal.color)
             .fixedSize()
-            .position(x: slot.x, y: Self.maxBarHeight + 2 + Self.labelHeight / 2)
+            .position(x: slot.x, y: Self.height - 2 - Self.labelHeight / 2)
             .accessibilityLabel(accessibilityLabel(for: slot))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onTapGroup(slot.markers) }

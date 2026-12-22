@@ -165,6 +165,12 @@ protocol DirectState {
     /// threshold). Carries its own query so a late-landing older result can be
     /// rejected — see `MealHistoryResults`.
     var mealHistoryResults: MealHistoryResults? { get set }
+    /// Meals from before the shown time whose food is still being absorbed in it.
+    var mealLeadIn: [MealEntry] { get set }
+    /// Time asleep in the shown time. Empty also means unknown.
+    var sleepSpans: [DateInterval] { get set }
+    /// A meal that was just logged and has not dropped into the chart yet.
+    var droppingMealID: UUID? { get set }
 
     // MARK: Staging plate item replace (DMNC-1561)
     /// Transient — the REPLACE panel's DB hits, keyed by the query they answer

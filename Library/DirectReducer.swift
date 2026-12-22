@@ -41,6 +41,11 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .addMealEntry(mealEntryValues: let mealEntryValues):
         // Optimistic append — same rationale as .addInsulinDelivery above.
         state.mealEntryValues.append(contentsOf: mealEntryValues)
+        // Not for imports, nor for an old meal that UNDO brings back.
+        if let meal = mealEntryValues.last, !meal.isImported,
+           CarbAbsorption.remaining(of: [meal].carbPortions, at: Date()) > 0 {
+            state.droppingMealID = meal.id
+        }
 
     case .addSensorGlucose(glucoseValues: let glucoseValues):
         state.latestSensorGlucose = glucoseValues.last
@@ -199,6 +204,8 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         
     case .setAppState(appState: let appState):
         state.appState = appState
+        // Hours later it would look like a new meal.
+        if appState != .active { state.droppingMealID = nil }
         
     case .setBellmanConnectionState(connectionState: let connectionState):
         state.bellmanConnectionState = connectionState
@@ -601,6 +608,9 @@ func directReducer(state: inout DirectState, action: DirectAction) {
 
     // MARK: View State Persistence (DMNC-1293)
     case .setSelectedReportType(reportType: let reportType):
+        // Seen again later, a meal logged on another report would drop in as if it were new.
+        state.droppingMealID = nil
+
         // The Chart Lab gate is the single authority: a lab tab can never be
         // selected while the lab is off, whichever surface dispatches it
         // (P1-P5 add dispatch sites).
@@ -650,6 +660,17 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     // MARK: Food History Search (DMNC-1484)
     case .setMealHistoryResults(results: let results):
         state.mealHistoryResults = results
+
+    // MARK: Food and sleep on the chart (DMNC-1888)
+    case .setMealLeadIn(meals: let meals):
+        state.mealLeadIn = meals
+
+    case .setSleepSpans(spans: let spans, selectedDate: let selectedDate):
+        guard selectedDate == state.selectedDate else { break }
+        state.sleepSpans = spans
+
+    case .mealDropPlayed:
+        state.droppingMealID = nil
 
     // MARK: Staging plate item replace (DMNC-1561)
     case .setPlateItemSearchResults(results: let results):

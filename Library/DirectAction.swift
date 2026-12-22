@@ -253,6 +253,10 @@ enum DirectAction {
     /// treat "results don't answer my query yet" as the loading state.
     case searchMealHistory(query: String)
     case setMealHistoryResults(results: MealHistoryResults?)
+    case setMealLeadIn(meals: [MealEntry])
+    /// `selectedDate` is the day that was asked for: a slow answer for another day is dropped.
+    case setSleepSpans(spans: [DateInterval], selectedDate: Date?)
+    case mealDropPlayed
 
     // MARK: Staging plate item replace (DMNC-1561)
     /// Debounced DB search for the REPLACE panel (PersonalFood + single-name

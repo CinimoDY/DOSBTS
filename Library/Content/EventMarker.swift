@@ -74,6 +74,12 @@ struct ChartTimeAxis {
         return time.timeIntervalSince(timeRange.lowerBound) / duration * plotWidth
     }
 
+    func date(at x: CGFloat) -> Date {
+        guard plotWidth > 0 else { return timeRange.lowerBound }
+        let duration = timeRange.upperBound.timeIntervalSince(timeRange.lowerBound)
+        return timeRange.lowerBound.addingTimeInterval(x / plotWidth * duration)
+    }
+
     /// The visible range: first to last reading. Today it runs 20 minutes on, for
     /// the prediction line. Without readings it is the shown day, or the last
     /// `visibleHours`, so entries still land on their real time. Never empty.
@@ -94,10 +100,11 @@ struct ChartTimeAxis {
 
 /// Shares out the height the Overview has for the chart. On a small phone with
 /// the treatment banner open there isn't room for everything. The curve matters
-/// most: the meals go first, then the insulin.
+/// most: sleep, exercise and heart rate go first, then the carb labels, then the insulin.
 struct ChartLaneBudget: Equatable {
     static let insulinLane: CGFloat = 40
-    static let mealLane: CGFloat = 40
+    static let mealLane: CGFloat = 24
+    static let contextStrip: CGFloat = 26
     static let maxChart: CGFloat = 400
     /// Below this the lanes give way.
     static let comfortableChart: CGFloat = 140
@@ -105,12 +112,17 @@ struct ChartLaneBudget: Equatable {
 
     let showsInsulin: Bool
     let showsMeals: Bool
+    let showsContext: Bool
     let chartHeight: CGFloat
 
-    init(available: CGFloat) {
+    /// `hasContext`: there is sleep, exercise or heart rate to show.
+    init(available: CGFloat, hasContext: Bool) {
         showsInsulin = available >= Self.comfortableChart + Self.insulinLane
         showsMeals = available >= Self.comfortableChart + Self.insulinLane + Self.mealLane
+        showsContext = hasContext
+            && available >= Self.comfortableChart + Self.insulinLane + Self.mealLane + Self.contextStrip
         let lanes = (showsInsulin ? Self.insulinLane : 0) + (showsMeals ? Self.mealLane : 0)
+            + (showsContext ? Self.contextStrip : 0)
         chartHeight = max(Self.minChart, min(Self.maxChart, available - lanes))
     }
 }

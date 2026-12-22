@@ -207,12 +207,6 @@ struct ChartLaneTests {
         entry(id, .meal, carbs, minute: minute)
     }
 
-    private func layout(_ meals: [ConsolidatedMarkerGroup], scale: CGFloat = 1, width: CGFloat = 400) -> MealBarLayout {
-        MealBarLayout.make(meals: meals, laneWidth: width, maxBarHeight: 60) {
-            CGFloat($0.timeIntervalSince(base) / 60) * scale
-        }
-    }
-
     private func boxes(_ doses: [ConsolidatedMarkerGroup], scale: CGFloat = 1, width: CGFloat = 400) -> [LaneSlot] {
         let xFor: (Date) -> CGFloat = { CGFloat($0.timeIntervalSince(base) / 60) * scale }
         return LaneSlot.make(
@@ -221,71 +215,57 @@ struct ChartLaneTests {
         )
     }
 
-    private func labels(_ layout: MealBarLayout) -> [String] { layout.slots.map { $0.text($0.markers.carbsLabel) } }
+    private func mealSlots(_ meals: [ConsolidatedMarkerGroup], scale: CGFloat = 1, width: CGFloat = 400) -> [LaneSlot] {
+        let xFor: (Date) -> CGFloat = { CGFloat($0.timeIntervalSince(base) / 60) * scale }
+        return LaneSlot.make(
+            ConsolidatedMarkerGroup.splitByRange(meals, width: width, xFor: xFor),
+            laneWidth: width, width: { LaneSlot.textWidth($0.carbsLabel) }, xFor: xFor
+        )
+    }
+
+    private func labels(_ slots: [LaneSlot]) -> [String] { slots.map { $0.text($0.markers.carbsLabel) } }
 
     // MARK: Meals
 
-    @Test("bar height is proportional to carbs, with 60g as the smallest full scale")
-    func heights() {
-        let small = layout([meal("a", minute: 100, carbs: 30), meal("b", minute: 300, carbs: 15)])
-        #expect(small.bars.map(\.height) == [30, 15])
-
-        let big = layout([meal("a", minute: 100, carbs: 120), meal("b", minute: 300, carbs: 30)])
-        #expect(big.bars.map(\.height) == [60, 15])
-    }
-
-    @Test("close meals keep their own bars but share one label, midway between them")
+    @Test("close meals share one label, midway between them")
     func sharedLabel() {
-        let result = layout([meal("a", minute: 100, carbs: 20), meal("b", minute: 120, carbs: 40)])
-        #expect(result.bars.map(\.x) == [100, 120])
-        #expect(result.slots.map(\.x) == [110])
+        let result = mealSlots([meal("a", minute: 100, carbs: 20), meal("b", minute: 120, carbs: 40)])
+        #expect(result.map(\.x) == [110])
         #expect(labels(result) == ["60g"])
-    }
-
-    @Test("bars that would touch merge into one summed bar")
-    func touchingBarsMerge() {
-        let result = layout([meal("a", minute: 100, carbs: 20), meal("b", minute: 105, carbs: 40)])
-        #expect(result.bars.map(\.height) == [60])
     }
 
     @Test("zooming in splits a shared label")
     func zoomSplits() {
         let meals = [meal("a", minute: 30, carbs: 20), meal("b", minute: 50, carbs: 40)]
-        #expect(labels(layout(meals, scale: 1)) == ["60g"])
-        #expect(labels(layout(meals, scale: 4)) == ["20g", "40g"])
+        #expect(labels(mealSlots(meals, scale: 1)) == ["60g"])
+        #expect(labels(mealSlots(meals, scale: 4)) == ["20g", "40g"])
     }
 
     @Test("a meal without carbs is marked unknown, not 0g")
     func unknownCarbs() {
-        let result = layout([meal("a", minute: 100, carbs: nil), meal("b", minute: 300, carbs: 0)])
-        #expect(labels(result) == ["?g", "0g"])
-        #expect(result.bars.map(\.isUnquantified) == [true, false])
-        #expect(result.bars.allSatisfy { $0.height == MealBarLayout.minBarHeight })
+        #expect(labels(mealSlots([meal("a", minute: 100, carbs: nil), meal("b", minute: 300, carbs: 0)])) == ["?g", "0g"])
     }
 
     @Test("a shared label says when some of its meals have no carbs")
     func mixedUnknownCarbs() {
-        #expect(labels(layout([meal("a", minute: 100, carbs: 40), meal("b", minute: 120, carbs: nil)])) == ["40g+?"])
+        #expect(labels(mealSlots([meal("a", minute: 100, carbs: 40), meal("b", minute: 120, carbs: nil)])) == ["40g+?"])
     }
 
-    @Test("meals outside the visible range sit at the edge, without a bar or a say in the scale")
+    @Test("meals outside the visible range sit at the edge")
     func outsideRange() {
-        let result = layout([
+        let result = mealSlots([
             meal("a", minute: -200, carbs: 200), meal("b", minute: -90, carbs: 40),
             meal("c", minute: 5, carbs: 30), meal("d", minute: 500, carbs: 20),
         ])
         #expect(labels(result) == ["‹240g", "30g", "20g›"])
-        #expect(result.bars.map(\.height) == [30])
-        #expect(result.slots.group(at: 25)?.markers.count == 2)
-        // A bar at the very edge still gets its own tap.
-        #expect(result.slots.group(at: 5)?.id == "group-c")
+        #expect(result.group(at: 25)?.markers.count == 2)
+        // A meal at the very edge still gets its own tap.
+        #expect(result.group(at: 5)?.id == "group-c")
     }
 
-    @Test("a meal just past the last reading keeps its bar at the edge")
+    @Test("a meal just past the last reading keeps its label at the edge")
     func mealJustOutside() {
-        let result = layout([meal("a", minute: 405, carbs: 30)])
-        #expect(result.slots.map(\.edge) == [nil])
-        #expect(result.bars.map(\.x) == [400 - MealBarLayout.barWidth / 2])
+        #expect(mealSlots([meal("a", minute: 405, carbs: 30)]).map(\.edge) == [nil])
     }
 
     // MARK: Insulin
@@ -327,7 +307,7 @@ struct ChartLaneTests {
         for scale in stride(from: 0.48, through: 3, by: 0.08) {
             let width = CGFloat(720 * scale)
             let lanes = [
-                layout(minutes.map { meal("m\($0)", minute: $0, carbs: 20) }, scale: scale, width: width).slots,
+                mealSlots(minutes.map { meal("m\($0)", minute: $0, carbs: 20) }, scale: scale, width: width),
                 boxes(minutes.map { entry("i\($0)", $0 == 40 ? .basal : .bolus, 4, minute: $0) }, scale: scale, width: width),
             ]
             for slots in lanes {
@@ -340,7 +320,7 @@ struct ChartLaneTests {
 
     @Test("a tap picks the nearest entry, also a little beside it, and ignores empty space")
     func taps() {
-        let result = layout([meal("a", minute: 50, carbs: 20), meal("b", minute: 300, carbs: 4)]).slots
+        let result = mealSlots([meal("a", minute: 50, carbs: 20), meal("b", minute: 300, carbs: 4)])
         #expect(result.group(at: 60)?.id == "group-a")
         #expect(result.group(at: 270)?.id == "group-b")
         #expect(result.group(at: 175) == nil)
@@ -372,27 +352,146 @@ struct ChartLaneTests {
         #expect(range(nil, nil, base).contains(base))
     }
 
-    @Test("when space is short the meals give way first, then the insulin, never the curve")
+    @Test("when space is short the context gives way first, then the meals, then the insulin, never the curve")
     func laneBudget() {
-        let full = ChartLaneBudget(available: 300)
-        #expect(full.showsMeals && full.showsInsulin && full.chartHeight == 220)
-        let tight = ChartLaneBudget(available: 200)
-        #expect(!tight.showsMeals && tight.showsInsulin && tight.chartHeight == 160)
-        let tiny = ChartLaneBudget(available: 170)
+        let full = ChartLaneBudget(available: 300, hasContext: true)
+        #expect(full.showsContext && full.showsMeals && full.showsInsulin && full.chartHeight == 210)
+        #expect(ChartLaneBudget(available: 300, hasContext: false).chartHeight == 236)
+        let tight = ChartLaneBudget(available: 210, hasContext: true)
+        #expect(!tight.showsContext && tight.showsMeals && tight.showsInsulin && tight.chartHeight == 146)
+        let tighter = ChartLaneBudget(available: 200, hasContext: true)
+        #expect(!tighter.showsMeals && tighter.showsInsulin && tighter.chartHeight == 160)
+        let tiny = ChartLaneBudget(available: 170, hasContext: true)
         #expect(!tiny.showsMeals && !tiny.showsInsulin && tiny.chartHeight == 170)
-        #expect(ChartLaneBudget(available: 600).chartHeight == ChartLaneBudget.maxChart)
+        #expect(ChartLaneBudget(available: 600, hasContext: true).chartHeight == ChartLaneBudget.maxChart)
         for available in stride(from: CGFloat(80), through: 600, by: 1) {
-            let budget = ChartLaneBudget(available: available)
+            let budget = ChartLaneBudget(available: available, hasContext: true)
             let lanes = (budget.showsMeals ? ChartLaneBudget.mealLane : 0) + (budget.showsInsulin ? ChartLaneBudget.insulinLane : 0)
+                + (budget.showsContext ? ChartLaneBudget.contextStrip : 0)
             #expect(budget.chartHeight + lanes <= available)
         }
     }
 
-    @Test("the bars and the curve share one time axis")
+    @Test("the lanes and the curve share one time axis")
     func timeAxis() {
         let axis = ChartTimeAxis(totalWidth: 430, timeRange: base...base.addingTimeInterval(3600))
         #expect(axis.x(for: base) == 0)
         #expect(axis.x(for: base.addingTimeInterval(1800)) == 200)
+        #expect(axis.date(at: 200) == base.addingTimeInterval(1800))
         #expect(ChartTimeAxis(totalWidth: 430, timeRange: base...base).x(for: base) == 0)
+    }
+}
+
+// MARK: - Food on the chart (DMNC-1888)
+
+@Suite("Food absorption (DMNC-1888)")
+struct FoodAbsorptionTests {
+    private let base = Date(timeIntervalSince1970: 1_700_000_000)
+    private func at(_ minutes: Double) -> Date { base.addingTimeInterval(minutes * 60) }
+    private func portion(_ minutes: Double, _ grams: Double) -> CarbPortion { CarbPortion(time: at(minutes), grams: grams) }
+    private func meal(_ minutes: Double, _ grams: Double?) -> MealEntry {
+        MealEntry(id: UUID(), timestamp: at(minutes), mealDescription: "x", carbsGrams: grams)
+    }
+
+    /// Four hours on 400 pt.
+    private var axis: ChartTimeAxis { ChartTimeAxis(totalWidth: 430, timeRange: base...at(240)) }
+
+    @Test("all is left when eaten, half after 90 minutes, nothing after 3 hours, and it only falls")
+    func curve() {
+        #expect(CarbAbsorption.remainingFraction(after: 0) == 1)
+        #expect(CarbAbsorption.remainingFraction(after: 90 * 60) == 0.5)
+        #expect(CarbAbsorption.remainingFraction(after: 180 * 60) == 0)
+        let steps = stride(from: 0.0, through: 200, by: 1).map { CarbAbsorption.remainingFraction(after: $0 * 60) }
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { $0 >= $1 })
+    }
+
+    @Test("meals add up, and food not eaten yet doesn't count")
+    func sum() {
+        let portions = [portion(0, 40), portion(90, 30), portion(200, 50)]
+        #expect(CarbAbsorption.remaining(of: portions, at: at(90)) == 50)
+        #expect(CarbAbsorption.remaining(of: portions, at: at(-1)) == 0)
+    }
+
+    @Test("the label says about, never 0 for unknown carbs, and nothing when nothing is left")
+    func label() {
+        #expect([meal(0, 40)].foodLeftLabel(at: at(90)) == "~20g")
+        #expect([meal(0, 40), meal(60, nil)].foodLeftLabel(at: at(90)) == "~20g+?")
+        #expect([meal(60, nil)].foodLeftLabel(at: at(90)) == "?g")
+        #expect([meal(0, 40), meal(0, nil)].foodLeftLabel(at: at(181)) == nil)
+        #expect([meal(100, 40)].foodLeftLabel(at: at(90)) == nil)
+    }
+
+    @Test("bars hang from the top on a fixed scale that only a lot of food stretches")
+    func bars() {
+        let layout = FoodShapeLayout(portions: [portion(60, 50)], axis: axis, plotHeight: 200)
+        let bars = layout.bars([portion(60, 50)])
+        #expect(layout.fullScale == 100)
+        #expect(bars.allSatisfy { $0.minY == 0 && $0.maxX <= axis.plotWidth })
+        // 50 g of 100 on 30% of 200 pt.
+        #expect(abs((bars.first?.height ?? 0) - 30) < 0.5)
+        #expect(abs((bars.first?.minX ?? 0) - 100) <= 4)
+        let feast = [portion(0, 90), portion(1, 90)]
+        #expect(FoodShapeLayout(portions: feast, axis: axis, plotHeight: 200).fullScale > 175)
+        #expect(FoodShapeLayout(portions: feast, axis: axis, plotHeight: 200).bars(feast).allSatisfy { $0.height <= 60.001 })
+    }
+
+    @Test("food from before the chart still hangs at its left edge")
+    func leadIn() {
+        let early = [portion(-60, 50)]
+        #expect(FoodShapeLayout(portions: early, axis: axis, plotHeight: 200).bars(early).first?.minX == 0)
+        // Only what is left of it at the edge counts for the scale.
+        #expect(FoodShapeLayout(portions: [portion(-120, 140)], axis: axis, plotHeight: 200).fullScale == 100)
+    }
+
+    @Test("a dropped meal starts above the plot and ends as exactly its part of the shape")
+    func drop() {
+        let others = [portion(0, 40)]
+        let new = portion(60, 50)
+        let layout = FoodShapeLayout(portions: others + [new], axis: axis, plotHeight: 200)
+        let start = layout.droppingBars(new, onto: others, progress: 0)
+        #expect(!start.isEmpty && start.allSatisfy { $0.maxY < 0 })
+
+        let landed = layout.droppingBars(new, onto: others, progress: 1)
+        for bar in layout.bars(others + [new]) where bar.minX > 102 && bar.height > 1.5 {
+            let end = landed.first { $0.minX == bar.minX }?.maxY ?? layout.bars(others).first { $0.minX == bar.minX }?.maxY
+            #expect(abs((end ?? 0) - bar.maxY) < 1.01)
+        }
+    }
+
+    @Test("sleep joins short breaks and sources, and leaves out time awake or in bed")
+    func sleep() {
+        func sample(_ start: Double, _ end: Double, _ stage: SleepSample.Stage) -> SleepSample {
+            SleepSample(start: at(start), end: at(end), stage: stage)
+        }
+        let spans = SleepTimeline.spans([
+            sample(0, 500, .inBed), sample(20, 60, .core), sample(10, 40, .unspecified), sample(63, 100, .deep),
+            sample(100, 130, .awake), sample(130, 200, .rem),
+        ])
+        #expect(spans == [DateInterval(start: at(10), end: at(100)), DateInterval(start: at(130), end: at(200))])
+    }
+
+    @Test("only a meal logged now drops in, and sleep for another day is ignored")
+    func reducer() {
+        var state: DirectState = AppState(defaults: makeTestDefaults())
+        func add(_ meal: MealEntry) { directReducer(state: &state, action: .addMealEntry(mealEntryValues: [meal])) }
+        let now = Date()
+        add(MealEntry(id: UUID(), timestamp: now, mealDescription: "import", carbsGrams: 30, isImported: true))
+        add(MealEntry(id: UUID(), timestamp: now.addingTimeInterval(-5 * 3600), mealDescription: "old", carbsGrams: 30))
+        add(MealEntry(id: UUID(), timestamp: now, mealDescription: "unknown", carbsGrams: nil))
+        #expect(state.droppingMealID == nil)
+        let logged = MealEntry(id: UUID(), timestamp: now, mealDescription: "now", carbsGrams: 30)
+        add(logged)
+        #expect(state.droppingMealID == logged.id)
+        directReducer(state: &state, action: .mealDropPlayed)
+        #expect(state.droppingMealID == nil)
+        add(logged)
+        directReducer(state: &state, action: .setSelectedReportType(reportType: .glucose))
+        #expect(state.droppingMealID == nil)
+
+        let span = DateInterval(start: now, duration: 60)
+        directReducer(state: &state, action: .setSleepSpans(spans: [span], selectedDate: now.addingTimeInterval(-86400)))
+        #expect(state.sleepSpans.isEmpty)
+        directReducer(state: &state, action: .setSleepSpans(spans: [span], selectedDate: nil))
+        #expect(state.sleepSpans == [span])
     }
 }

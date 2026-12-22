@@ -1,7 +1,7 @@
 # Food absorption on the chart, correct times, sleep and Siri insulin
 
 Tracking: DMNC-1888 (idea and decisions, verbatim). Related: DMNC-1502 (absorption model).
-Status: Phase 1 approved by Dom and built for Build 167. Phases 2 to 4 are open. No sub-issues yet.
+Status: Phase 1 is in Build 167, phase 2 is built for Build 168. Phases 3 and 4 are open. No sub-issues yet.
 
 ## Decided by Dom (2026-12-22)
 
@@ -30,7 +30,9 @@ As built: a late dose has its own Siri intent (`LogLateInsulinIntent`), because 
    - Read units and type back and ask before saving, as `LogMealWithInsulinIntent` does.
    - Optional time ("when did you take it?"), so a dose can be logged late. Same 48-hour limit, never in the future.
 
-## Phase 2: chart
+## Phase 2: chart (built, Build 168)
+
+As built: the scale is fixed at 100 g for 30% of the plot height and only stretches when more than that is left at once. Heart rate has a fixed scale of 40 to 160 bpm in the strip. Sleep uses the dim amber, because the palette's blue already means basal.
 
 1. Pure absorption model in `Library/Content/`, tested like `IOBCalculator`: 3 hours, remaining grams at a time, summed over meals. Meals without carbs give no shape and keep their `?g` label.
 2. The shape hangs from the top of the plot on its own fixed scale and must never change the glucose axis (`ChartScale`). It is drawn under the glucose line. Check a day with glucose near 300, where the two meet.

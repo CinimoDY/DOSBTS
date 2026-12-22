@@ -167,9 +167,7 @@ private extension DataStore {
             // `guard … else { promise(.success([])); return }`, not `if let`:
             // an `if let` that falls through never fulfils the promise, so the
             // publisher hangs forever and every downstream `.loadJournalNoteValues`
-            // is silently swallowed. This is `DailyDigestStore`'s form, and the
-            // better one — `getMealEntryValues`, which this was cloned from,
-            // still has the `if let` flaw (out of scope here).
+            // is silently swallowed. This is `DailyDigestStore`'s form.
             guard let dbQueue = self.dbQueue else {
                 promise(.success([]))
                 return

@@ -359,6 +359,9 @@ struct AppState: DirectState {
 
     // MARK: Food History Search (DMNC-1484)
     var mealHistoryResults: MealHistoryResults? // transient — loaded on demand, not persisted
+    var mealLeadIn: [MealEntry] = []
+    var sleepSpans: [DateInterval] = []
+    var droppingMealID: UUID?
 
     // MARK: Staging plate item replace (DMNC-1561)
     var plateItemSearchResults: PlateItemSearchResults? // transient — loaded on demand, not persisted

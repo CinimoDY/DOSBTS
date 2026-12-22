@@ -50,8 +50,9 @@ func mealEntryStoreMiddleware() -> Middleware<DirectState, DirectAction> {
                 return Empty().eraseToAnyPublisher()
             }
 
-            return DataStore.shared.getMealEntryValues(selectedDate: state.selectedDate).map { mealEntryValues in
-                DirectAction.setMealEntryValues(mealEntryValues: mealEntryValues)
+            return DataStore.shared.getMealEntryValues(selectedDate: state.selectedDate).flatMap { shown, leadIn in
+                [DirectAction.setMealLeadIn(meals: leadIn), .setMealEntryValues(mealEntryValues: shown)]
+                    .publisher.setFailureType(to: DirectError.self)
             }.eraseToAnyPublisher()
 
         case .setAppState(appState: let appState):
@@ -252,32 +253,32 @@ extension DataStore {
         }
     }
 
-    func getMealEntryValues(selectedDate: Date? = nil) -> Future<[MealEntry], DirectError> {
+    /// The meals of the shown time, and apart from them those just before it whose food is
+    /// still being absorbed when it starts.
+    func getMealEntryValues(selectedDate: Date? = nil) -> Future<(shown: [MealEntry], leadIn: [MealEntry]), DirectError> {
         return Future { promise in
-            if let dbQueue = self.dbQueue {
-                dbQueue.asyncRead { asyncDB in
-                    do {
-                        let db = try asyncDB.get()
+            guard let dbQueue = self.dbQueue else {
+                promise(.failure(.withMessage("Meal entries: database unavailable")))
+                return
+            }
 
-                        if let selectedDate = selectedDate, let nextDate = Calendar.current.date(byAdding: .day, value: +1, to: selectedDate) {
-                            let result = try MealEntry
-                                .filter(Column(MealEntry.Columns.timestamp.name) >= selectedDate.startOfDay)
-                                .filter(nextDate.startOfDay > Column(MealEntry.Columns.timestamp.name))
-                                .order(Column(MealEntry.Columns.timestamp.name))
-                                .fetchAll(db)
+            dbQueue.asyncRead { asyncDB in
+                do {
+                    let db = try asyncDB.get()
+                    let timestamp = Column(MealEntry.Columns.timestamp.name)
+                    let start = DayLog.loadedFrom(selectedDate: selectedDate)
 
-                            promise(.success(result))
-                        } else {
-                            let result = try MealEntry
-                                .filter(sql: "\(MealEntry.Columns.timestamp.name) >= datetime('now', '-\(DirectConfig.lastChartHours) hours')")
-                                .order(Column(MealEntry.Columns.timestamp.name))
-                                .fetchAll(db)
-
-                            promise(.success(result))
-                        }
-                    } catch {
-                        promise(.failure(.withError(error)))
+                    var request = MealEntry
+                        .filter(timestamp >= start.addingTimeInterval(-CarbAbsorption.duration))
+                        .order(timestamp)
+                    if selectedDate != nil, let end = Calendar.current.date(byAdding: .day, value: 1, to: start) {
+                        request = request.filter(timestamp < end)
                     }
+
+                    let meals = try request.fetchAll(db)
+                    promise(.success((meals.filter { $0.timestamp >= start }, meals.filter { $0.timestamp < start })))
+                } catch {
+                    promise(.failure(.withError(error)))
                 }
             }
         }

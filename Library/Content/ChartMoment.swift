@@ -12,6 +12,8 @@ struct ChartMoment {
     let lastMeal: MealEntry?
     /// Meal, snack or correction. Basal has its amount in the chart.
     var lastBolus: InsulinDelivery?
+    /// Carbs not absorbed yet, an estimate. nil when nothing is left.
+    var foodLeft: String?
     /// nil when no doses are loaded: unknown is not zero.
     let iob: IOBResult?
 
@@ -26,6 +28,7 @@ struct ChartMoment {
             time: time,
             lastMeal: meals.filter { $0.timestamp <= time }.max { $0.timestamp < $1.timestamp },
             lastBolus: deliveries.filter { $0.type != .basal && $0.starts <= time }.max { $0.starts < $1.starts },
+            foodLeft: meals.foodLeftLabel(at: time),
             iob: deliveries.isEmpty
                 ? nil
                 : computeIOB(deliveries: deliveries, bolusModel: bolusModel, basalModel: basalModel, at: time)
@@ -34,6 +37,10 @@ struct ChartMoment {
 
     var mealLine: String? {
         lastMeal.map { "\(timeLabel($0.timestamp)) \($0.mealDescription)" }
+    }
+
+    var foodLeftLine: String? {
+        foodLeft.map { "Food left then \($0) (estimate)" }
     }
 
     var bolusLine: String? {

@@ -7,6 +7,19 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 168] — 2026-12-22
+
+### Added
+
+- {test} **Food hangs from the top of the chart.** The shape shows how much of your logged carbs is still being absorbed, and shrinks as time passes, a mirror of the insulin curve. It is an estimate: 3 hours for every meal. Touch the curve to see what was left at that moment. — DMNC-1888
+- {test} **A meal drops into the chart.** When you log one, a block falls in from the top and settles into its shape. Not with Reduce Motion. — DMNC-1888
+- {test} **Sleep is under the chart.** A line with Zs shows when you slept, read from Apple Health when its import is on. No line means no data, not that you were awake. If it never appears, switch the import off and on once. — DMNC-1888
+
+### Changed
+
+- {test} **Carb amounts sit on top of the chart.** The bars under the chart are gone. Tap an amount to open the meal, as before. — DMNC-1888
+- {test} **Exercise and heart rate moved down.** Both are in the strip under the chart with your sleep, so they no longer cross the glucose curve. The strip only takes space when there is something to show. — DMNC-1888
+
 ## [Build 167] — 2026-12-22
 
 ### Added

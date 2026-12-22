@@ -93,7 +93,7 @@ private struct DisplaySettingsSection: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    Text("Where the insulin boxes sit. Meals are always under the chart.")
+                    Text("Where the insulin boxes sit. Meals are always at the top of the chart.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
                 }
