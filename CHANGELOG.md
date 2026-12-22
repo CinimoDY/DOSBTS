@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 169] — 2026-12-22
+
 ### Changed
 
 - **Heart rate is back in the chart.** It uses the scale on the right again, so 80 bpm sits at the height of 80 mg/dL. Sleep and exercise stay under the chart. — DMNC-1888
