@@ -236,7 +236,7 @@ struct KeptEntryTests {
 
     @Test("the notice never calls a logged entry unlogged")
     func noticeText() {
-        let edit = EditDraft(items: [], carbsEdited: false, description: "", time: Self.time, ends: Self.time, insulinType: .mealBolus, units: 3)
+        let edit = EditDraft(items: [], carbsEdited: false, description: "", mealTime: Self.time, insulinTime: Self.time, ends: Self.time, insulinType: .mealBolus, units: 3)
         #expect(KeptEntryNotice.text(for: EntryDraft(edit: edit))?.contains("still logged") == true)
         #expect(KeptEntryNotice.text(for: EntryDraft(insulin: dose))?.contains("only if you took") == true)
         #expect(KeptEntryNotice.text(for: EntryDraft(foodSearch: "apple")) == nil)
@@ -356,15 +356,17 @@ struct KeptEntryTests {
 
     @Test("editing a dose reopens with the changes")
     func editRefills() async throws {
-        let original = InsulinDelivery(id: UUID(), starts: Self.time, ends: Self.time, units: 4, type: .mealBolus)
+        // Recent: a dose older than 48 hours is locked.
+        let time = Date().addingTimeInterval(-3600).toRounded(on: 1, .minute)
+        let original = InsulinDelivery(id: UUID(), starts: time, ends: time, units: 4, type: .mealBolus)
         var state = AppState(defaults: makeTestDefaults())
         state.insulinDeliveryValues = [original]
-        let group = ConsolidatedMarkerGroup(id: "g", time: Self.time, markers: [
-            EventMarker(id: "m", time: Self.time, type: .bolus, label: "4U", rawValue: 4, sourceID: original.id),
+        let group = ConsolidatedMarkerGroup(id: "g", time: time, markers: [
+            EventMarker(id: "m", time: time, type: .bolus, label: "4U", rawValue: 4, sourceID: original.id),
         ])
         let draft = EntryDraft(edit: EditDraft(
             items: [], carbsEdited: false, description: "",
-            time: Self.time.addingTimeInterval(-600), ends: Self.time, insulinType: .snackBolus, units: 3
+            mealTime: time, insulinTime: time.addingTimeInterval(-600), ends: time, insulinType: .snackBolus, units: 3
         ))
         #expect(try await reopened(.combinedEntryEdit(group), draft, state: state) == draft)
     }

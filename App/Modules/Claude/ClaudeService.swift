@@ -37,7 +37,7 @@ struct ClaudeService {
 
         let body: [String: Any] = [
             "model": ClaudeService.model,
-            "max_tokens": 1024,
+            "max_tokens": 2048,
             "messages": [
                 ["role": "user", "content": [
                     ["type": "image", "source": [
@@ -71,9 +71,9 @@ struct ClaudeService {
             throw ClaudeError.invalidResponse
         }
 
-        // Cap total history at 4000 chars to prevent runaway API spend
+        // Cap total history at 6000 chars to prevent runaway API spend
         let totalHistoryChars = history.reduce(0) { $0 + $1.content.count }
-        guard totalHistoryChars <= 4000 else {
+        guard totalHistoryChars <= 6000 else {
             throw ClaudeError.invalidResponse
         }
 
@@ -100,7 +100,7 @@ struct ClaudeService {
 
         let body: [String: Any] = [
             "model": ClaudeService.model,
-            "max_tokens": 1024,
+            "max_tokens": 2048,
             "messages": messages,
             "output_config": [
                 "format": [
@@ -174,9 +174,10 @@ struct ClaudeService {
                     "fat_g": ["type": "number"],
                     "calories": ["type": "number"],
                     "fiber_g": ["type": "number"],
+                    "sugar_g": ["type": "number", "description": "Sugars, part of carbs_g"],
                     "serving_size": ["type": "string", "description": "Estimated portion size"],
                 ],
-                "required": ["name", "carbs_g"],
+                "required": ["name", "carbs_g", "protein_g", "fat_g", "calories", "fiber_g", "sugar_g"],
                 "additionalProperties": false,
             ]],
             "total_carbs_g": ["type": "number"],
@@ -203,9 +204,10 @@ struct ClaudeService {
                     "fat_g": ["type": "number"],
                     "calories": ["type": "number"],
                     "fiber_g": ["type": "number"],
+                    "sugar_g": ["type": "number", "description": "Sugars, part of carbs_g"],
                     "serving_size": ["type": "string", "description": "Portion description e.g. '1 medium (154g)' or '200ml'"],
                 ],
-                "required": ["name", "carbs_g"],
+                "required": ["name", "carbs_g", "protein_g", "fat_g", "calories", "fiber_g", "sugar_g"],
                 "additionalProperties": false,
             ]],
             "total_carbs_g": ["type": "number"],

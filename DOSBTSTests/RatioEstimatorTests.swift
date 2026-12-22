@@ -707,7 +707,7 @@ struct RatioEvidenceLoadTests {
         try queue.write { db in
             try db.execute(sql: """
                 CREATE TABLE MealEntry (id TEXT PRIMARY KEY, timestamp DATE, mealDescription TEXT, carbsGrams DOUBLE, proteinGrams DOUBLE, fatGrams DOUBLE,
-                    calories DOUBLE, fiberGrams DOUBLE, timegroup DATE, analysisSessionId TEXT, isImported BOOLEAN);
+                    calories DOUBLE, fiberGrams DOUBLE, sugarGrams DOUBLE, timegroup DATE, analysisSessionId TEXT, isImported BOOLEAN);
                 CREATE TABLE MealImpact (id TEXT PRIMARY KEY, mealEntryId TEXT, baselineGlucose INTEGER, peakGlucose INTEGER, deltaMgDL INTEGER,
                     timeToPeakMinutes INTEGER, isClean BOOLEAN, timestamp DATE);
                 CREATE TABLE InsulinDelivery (id TEXT PRIMARY KEY, starts DATE, ends DATE, units DOUBLE, type TEXT, timegroup DATE);

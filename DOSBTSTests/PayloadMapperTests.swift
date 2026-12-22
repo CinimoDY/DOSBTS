@@ -143,7 +143,7 @@ struct AppleHealthMealTests {
     func storedMeals() async throws {
         let existing = MealEntry(timestamp: time, mealDescription: "Toast", carbsGrams: 30)
         let store = try oldStore(existing)
-        let imported = MealEntry(id: UUID(), timestamp: time.addingTimeInterval(86400), mealDescription: "Diary", carbsGrams: 12, isImported: true)
+        let imported = MealEntry(id: UUID(), timestamp: time.addingTimeInterval(86400), mealDescription: "Diary", carbsGrams: 12, sugarGrams: 7, isImported: true)
         try await #require(store.dbQueue).write { try imported.insert($0) }
 
         let aroundExisting = DateInterval(start: time.addingTimeInterval(-600), duration: 1200)
@@ -152,6 +152,7 @@ struct AppleHealthMealTests {
         #expect(byTime == [existing])
         #expect(byTimeOrID == [existing, imported])
         #expect(byTimeOrID.map(\.isImported) == [false, true])
+        #expect(byTimeOrID.map(\.sugarGrams) == [nil, 7])
     }
 
     @Test("one meal reported by two apps is imported once, two servings from one app stay two")
@@ -192,9 +193,9 @@ struct AppleHealthMealTests {
 
     @Test("a logged meal is exported, an imported one never is")
     func importedMealsAreNotExported() throws {
-        let logged = MealEntry(timestamp: time, mealDescription: "Toast", carbsGrams: 30, calories: 150)
+        let logged = MealEntry(timestamp: time, mealDescription: "Toast", carbsGrams: 30, calories: 150, sugarGrams: 4)
         let samples = logged.toHealthNutritionSamples()
-        #expect(samples.map(\.sampleType) == [HKQuantityType(.dietaryCarbohydrates), HKQuantityType(.dietaryEnergyConsumed)])
+        #expect(samples.map(\.sampleType) == [HKQuantityType(.dietaryCarbohydrates), HKQuantityType(.dietaryEnergyConsumed), HKQuantityType(.dietarySugar)])
         #expect(samples.first?.quantity.doubleValue(for: .gram()) == 30)
         #expect(samples.first?.metadata?[HKMetadataKeySyncIdentifier] as? String == logged.id.uuidString)
 

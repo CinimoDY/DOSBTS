@@ -47,7 +47,8 @@ struct EditDraft: Equatable {
     var items: [EditableFoodItem]
     var carbsEdited: Bool
     var description: String
-    var time: Date
+    var mealTime: Date
+    var insulinTime: Date
     var ends: Date
     var insulinType: InsulinType
     var units: Double?

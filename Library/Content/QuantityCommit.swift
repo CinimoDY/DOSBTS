@@ -66,6 +66,7 @@ enum QuantityCommit {
             fatGrams: base.fatGrams.map { $0 * factor },
             calories: base.calories.map { $0 * factor },
             fiberGrams: base.fiberGrams.map { $0 * factor },
+            sugarGrams: base.sugarGrams.map { $0 * factor },
             analysisSessionId: base.analysisSessionId,
             isImported: base.isImported
         )

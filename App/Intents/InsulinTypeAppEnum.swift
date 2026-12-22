@@ -26,6 +26,15 @@ enum InsulinTypeAppEnum: String, AppEnum {
         .basal: DisplayRepresentation(title: "basal")
     ]
 
+    var spokenName: String {
+        switch self {
+        case .meal: return "meal bolus"
+        case .snack: return "snack bolus"
+        case .correction: return "correction"
+        case .basal: return "basal"
+        }
+    }
+
     /// Map to the canonical in-app enum.
     var insulinType: InsulinType {
         switch self {

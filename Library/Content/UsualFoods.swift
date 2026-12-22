@@ -39,7 +39,8 @@ struct UsualFood: Equatable, Identifiable {
             proteinGrams: meal.proteinGrams,
             fatGrams: meal.fatGrams,
             calories: meal.calories,
-            fiberGrams: meal.fiberGrams
+            fiberGrams: meal.fiberGrams,
+            sugarGrams: meal.sugarGrams
         )
     }
 }

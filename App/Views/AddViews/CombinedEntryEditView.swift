@@ -21,23 +21,27 @@ struct CombinedEntryEditView: View {
     @State private var stagedItems: [EditableFoodItem] = []
     @State private var carbsEdited: Bool = false
     @State private var description: String = ""
-    @State private var time: Date = Date()
+    @State private var mealTime: Date = Date()
+    @State private var insulinTime: Date = Date()
     @State private var endsTime: Date = Date()
     @State private var insulinType: InsulinType = .mealBolus
     @State private var units: Double? = nil
     @State private var expandedItemID: UUID? = nil
     @State private var showDiscardConfirm: Bool = false
     @State private var showDeleteConfirm: Bool = false
+    /// The lock is judged once: an entry opened in time can still be saved.
+    @State private var openedAt = Date()
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
+                    if isLocked { lockedNotice }
                     foodSection
-                    Divider().background(AmberTheme.borderSubtle)
+                    if originalMealEntry != nil, originalInsulinDelivery != nil {
+                        Divider().background(AmberTheme.borderSubtle)
+                    }
                     insulinSection
-                    Divider().background(AmberTheme.borderSubtle)
-                    timeSection
                     if originalMealEntry != nil || originalInsulinDelivery != nil {
                         Divider().background(AmberTheme.borderSubtle)
                         deleteSection
@@ -46,9 +50,13 @@ struct CombinedEntryEditView: View {
             }
             .dosNavigationTitle(navTitle)
             .toolbar {
-                SheetCloseItem { cancel() }
+                SheetCloseItem(label: canEdit ? "CANCEL" : "CLOSE") { cancel() }
             }
-            .sheetActionBar("SAVE", missing: isSaveEnabled ? nil : "NOTHING TO SAVE") { save() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if canEdit {
+                    SheetActionBar(label: "SAVE", missing: isSaveEnabled ? nil : "NOTHING TO SAVE") { save() }
+                }
+            }
         }
         .onAppear {
             hydrateFromGroup()
@@ -92,7 +100,7 @@ struct CombinedEntryEditView: View {
                 if let m = store.state.mealEntryValues.first(where: { $0.id == marker.sourceID }) {
                     originalMealEntry = m
                     description = m.mealDescription
-                    time = m.timestamp
+                    mealTime = m.timestamp
                     // V1: single editable summary item. Multi-item hydration via analysisSessionId
                     // is a future enhancement (v2 plan flags this; banner shows count if >1 item).
                     stagedItems = [
@@ -112,10 +120,7 @@ struct CombinedEntryEditView: View {
                     originalInsulinDelivery = i
                     insulinType = i.type
                     units = i.units
-                    if originalMealEntry == nil {
-                        // No meal anchor: use insulin's start as the shared time
-                        time = i.starts
-                    }
+                    insulinTime = i.starts
                     endsTime = i.ends
                 }
             case .exercise:
@@ -127,7 +132,7 @@ struct CombinedEntryEditView: View {
     private var draft: EditDraft {
         EditDraft(
             items: stagedItems, carbsEdited: carbsEdited, description: description,
-            time: time, ends: endsTime, insulinType: insulinType, units: units
+            mealTime: mealTime, insulinTime: insulinTime, ends: endsTime, insulinType: insulinType, units: units
         )
     }
 
@@ -136,7 +141,8 @@ struct CombinedEntryEditView: View {
         stagedItems = kept.items
         carbsEdited = kept.carbsEdited
         description = kept.description
-        time = kept.time
+        mealTime = kept.mealTime
+        insulinTime = kept.insulinTime
         endsTime = kept.ends
         insulinType = kept.insulinType
         units = kept.units
@@ -161,19 +167,48 @@ struct CombinedEntryEditView: View {
         return hadContent && description.isEmpty && total == 0
     }
 
+    // MARK: - Lock
+
+    private var isMealLocked: Bool {
+        originalMealEntry.map { EntryLock.isLocked($0.timestamp, now: openedAt) } ?? false
+    }
+
+    private var isInsulinLocked: Bool {
+        originalInsulinDelivery.map { EntryLock.isLocked($0.starts, now: openedAt) } ?? false
+    }
+
+    private var isLocked: Bool { isMealLocked || isInsulinLocked }
+
+    private var canEdit: Bool {
+        (originalMealEntry != nil && !isMealLocked) || (originalInsulinDelivery != nil && !isInsulinLocked)
+    }
+
+    private var lockedNotice: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DOSSpacing.sm) {
+            Image(systemName: "lock.fill")
+            Text("LOCKED. Entries can be changed for \(EntryLock.hours) hours. You can still delete this one.")
+                .font(DOSTypography.caption)
+        }
+        .foregroundStyle(AmberTheme.amber)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .dosCard(.panel, padding: DOSSpacing.sm)
+        .padding(DOSSpacing.md)
+        .accessibilityElement(children: .combine)
+    }
+
     // MARK: - isDirty / isSaveEnabled
 
     private var isDirty: Bool {
         var dirty = false
-        if let m = originalMealEntry {
+        if let m = originalMealEntry, !isMealLocked {
             if m.mealDescription != description { dirty = true }
-            if abs(m.timestamp.timeIntervalSince(time)) > 1 { dirty = true }
+            if abs(m.timestamp.timeIntervalSince(mealTime)) > 1 { dirty = true }
             if m.carbsGrams != Self.savedCarbs(original: m.carbsGrams, total: totalCarbs, edited: carbsEdited) { dirty = true }
         }
-        if let i = originalInsulinDelivery {
+        if let i = originalInsulinDelivery, !isInsulinLocked {
             if i.units != (units ?? 0) { dirty = true }
             if i.type != insulinType { dirty = true }
-            if abs(i.starts.timeIntervalSince(time)) > 1 { dirty = true }
+            if abs(i.starts.timeIntervalSince(insulinTime)) > 1 { dirty = true }
             if insulinType == .basal, abs(i.ends.timeIntervalSince(savedEnd)) > 1 { dirty = true }
         }
         return dirty
@@ -184,7 +219,7 @@ struct CombinedEntryEditView: View {
     /// zero-carbs is the delete-via-empty path and is allowed.
     private var isSaveEnabled: Bool {
         guard isDirty else { return false }
-        if originalMealEntry != nil {
+        if originalMealEntry != nil, !isMealLocked {
             if description.isEmpty && totalCarbs > 0 { return false }
         }
         return true
@@ -203,7 +238,7 @@ struct CombinedEntryEditView: View {
     private func save() {
         sheets.entryLogged(in: ActiveSheet.combinedEntryEdit(originalGroup).id)
         // MEAL update — id-preserving constructor (no `let` mutation)
-        if let original = originalMealEntry {
+        if let original = originalMealEntry, !isMealLocked {
             // Delete-via-empty: cleared description AND all carbs zero/empty
             if Self.isCleared(original, description: description, total: totalCarbs) {
                 store.dispatch(.deleteMealEntry(mealEntry: original))
@@ -213,13 +248,14 @@ struct CombinedEntryEditView: View {
                 // can't reach this path with an empty description and non-zero carbs.
                 let updated = MealEntry(
                     id: original.id,
-                    timestamp: time,
+                    timestamp: mealTime,
                     mealDescription: description,
                     carbsGrams: Self.savedCarbs(original: original.carbsGrams, total: totalCarbs, edited: carbsEdited),
                     proteinGrams: original.proteinGrams,
                     fatGrams: original.fatGrams,
                     calories: original.calories,
                     fiberGrams: original.fiberGrams,
+                    sugarGrams: original.sugarGrams,
                     analysisSessionId: original.analysisSessionId,
                     isImported: original.isImported
                 )
@@ -228,15 +264,15 @@ struct CombinedEntryEditView: View {
         }
 
         // INSULIN update — id-preserving constructor
-        if let original = originalInsulinDelivery {
+        if let original = originalInsulinDelivery, !isInsulinLocked {
             // Delete-via-empty: nil or zero units
             if (units ?? 0) == 0 {
                 store.dispatch(.deleteInsulinDelivery(insulinDelivery: original))
             } else if let u = units {
                 let updated = InsulinDelivery(
                     id: original.id,
-                    starts: time,
-                    ends: insulinType == .basal ? savedEnd : time,
+                    starts: insulinTime,
+                    ends: insulinType == .basal ? savedEnd : insulinTime,
                     units: u,
                     type: insulinType
                 )
@@ -290,8 +326,12 @@ struct CombinedEntryEditView: View {
                 // MealEntry alone, so we can't reliably distinguish single-item
                 // from multi-item AI meals. Add this back when multi-item
                 // hydration via analysisSessionId is implemented.
+                if let meal = originalMealEntry {
+                    timeRow($mealTime, original: meal.timestamp, isLocked: isMealLocked)
+                }
             }
             .padding(DOSSpacing.md)
+            .disabled(isMealLocked)
         }
     }
 
@@ -326,41 +366,44 @@ struct CombinedEntryEditView: View {
                     step: 0.5,
                     range: 0...50
                 )
+                if let delivery = originalInsulinDelivery {
+                    timeRow(movingTime, original: delivery.starts, isLocked: isInsulinLocked)
+                }
+                if insulinType == .basal {
+                    endsRow
+                }
             }
             .padding(DOSSpacing.md)
+            .disabled(isInsulinLocked)
         }
     }
 
     /// A basal dose keeps its length when its start moves.
     private var movingTime: Binding<Date> {
-        Binding(get: { time }, set: { newTime in
-            endsTime.addTimeInterval(newTime.timeIntervalSince(time))
-            time = newTime
+        Binding(get: { insulinTime }, set: { newTime in
+            endsTime.addTimeInterval(newTime.timeIntervalSince(insulinTime))
+            insulinTime = newTime
         })
     }
 
-    private var savedEnd: Date { max(endsTime, time) }
+    private var savedEnd: Date { max(endsTime, insulinTime) }
 
-    private var timeSection: some View {
-        VStack(alignment: .leading, spacing: DOSSpacing.sm) {
-            HStack {
-                Image(systemName: "clock").foregroundStyle(AmberTheme.amber)
-                Text("TIME (shared)")
-                    .font(DOSTypography.caption)
-                    .foregroundStyle(AmberTheme.amber)
-                Spacer()
-                DOSDateField(title: "", selection: movingTime)
-            }
-            if originalInsulinDelivery != nil, insulinType == .basal {
-                HStack {
-                    Image(systemName: "clock.badge.checkmark").foregroundStyle(AmberTheme.amberDark)
-                    Text("ENDS").font(DOSTypography.caption).foregroundStyle(AmberTheme.amber)
-                    Spacer()
-                    DOSDateField(title: "", selection: $endsTime, range: time ... Date.distantFuture)
-                }
-            }
+    private func timeRow(_ time: Binding<Date>, original: Date, isLocked: Bool) -> some View {
+        HStack {
+            Image(systemName: "clock").foregroundStyle(AmberTheme.amber)
+            Text("TIME").font(DOSTypography.caption).foregroundStyle(AmberTheme.amber)
+            Spacer()
+            DOSDateField(title: "", selection: time, range: isLocked ? nil : EntryLock.allowedTimes(for: original, now: openedAt))
         }
-        .padding(DOSSpacing.md)
+    }
+
+    private var endsRow: some View {
+        HStack {
+            Image(systemName: "clock.badge.checkmark").foregroundStyle(AmberTheme.amberDark)
+            Text("ENDS").font(DOSTypography.caption).foregroundStyle(AmberTheme.amber)
+            Spacer()
+            DOSDateField(title: "", selection: $endsTime, range: insulinTime ... Date.distantFuture)
+        }
     }
 
     private var deleteSection: some View {

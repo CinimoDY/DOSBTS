@@ -226,6 +226,7 @@ struct OFFProduct: Decodable {
         let protein = clampValue(hasServing ? n?.proteinsServing : n?.proteins100g)
         let fat = clampValue(hasServing ? n?.fatServing : n?.fat100g)
         let fiber = clampFiber(hasServing ? n?.fiberServing : n?.fiber100g)
+        let sugar = clampValue(hasServing ? n?.sugarsServing : n?.sugars100g)
         let calories = clampCalories(hasServing ? n?.energyKcalServing : n?.energyKcal100g)
             ?? clampCalories((hasServing ? n?.energyKjServing : n?.energyKj100g).map { $0 / 4.184 })
 
@@ -241,6 +242,7 @@ struct OFFProduct: Decodable {
             fatG: fat,
             calories: calories,
             fiberG: fiber,
+            sugarG: sugar,
             servingSize: servingLabel
         )
 
@@ -278,6 +280,8 @@ struct OFFNutriments: Decodable {
     let fatServing: Double?
     let fiber100g: Double?
     let fiberServing: Double?
+    let sugars100g: Double?
+    let sugarsServing: Double?
     let energyKcal100g: Double?
     let energyKcalServing: Double?
     let energyKj100g: Double?
@@ -292,6 +296,8 @@ struct OFFNutriments: Decodable {
         case fatServing = "fat_serving"
         case fiber100g = "fiber_100g"
         case fiberServing = "fiber_serving"
+        case sugars100g = "sugars_100g"
+        case sugarsServing = "sugars_serving"
         case energyKcal100g = "energy-kcal_100g"
         case energyKcalServing = "energy-kcal_serving"
         case energyKj100g = "energy-kj_100g"

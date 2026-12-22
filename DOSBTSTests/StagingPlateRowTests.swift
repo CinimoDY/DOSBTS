@@ -202,6 +202,137 @@ struct EditableFoodItemFactoryTests {
     }
 }
 
+// MARK: - Nutrients of the plate
+
+@Suite("Plate nutrients")
+struct PlateNutrientsTests {
+    private func item(_ name: String, carbs: Double, serving: Double? = nil, _ nutrients: FoodNutrients?) -> EditableFoodItem {
+        .make(name: name, carbsG: carbs, servingG: serving, originalIndex: nil, source: .ai, nutrients: nutrients)
+    }
+
+    private let known = FoodNutrients(proteinG: 4, fatG: 2, calories: 200, fiberG: 1, sugarG: 10)
+
+    @Test("the amount scales the nutrients, also after the carbs were corrected")
+    func byAmount() {
+        var rice = item("Rice", carbs: 40, serving: 100, known)
+        StagingPlateRowLogic.applyAmountChange(item: &rice, newAmount: 150)
+        #expect(rice.portionNutrients == known.scaled(by: 1.5))
+        StagingPlateRowLogic.applyCarbsChange(item: &rice, newCarbs: 45)
+        #expect(rice.portionNutrients == known.scaled(by: 1.5))
+    }
+
+    @Test("without an amount the carbs scale them; without carbs they stay")
+    func byCarbs() {
+        var soup = item("Soup", carbs: 20, known)
+        soup.carbsG = 40
+        #expect(soup.portionNutrients == known.scaled(by: 2))
+        var egg = item("Egg", carbs: 0, known)
+        egg.carbsG = 1
+        #expect(egg.portionNutrients == known)
+    }
+
+    @Test("one unknown food makes the total unknown, but no carbs means no sugar")
+    func unknown() {
+        let egg = item("Egg", carbs: 0, FoodNutrients(proteinG: 6))
+        let total = EditableFoodItem.totalNutrients(of: [item("Rice", carbs: 40, known), egg], multiplier: 2)
+        #expect(total == FoodNutrients(proteinG: 20, sugarG: 20))
+        let typed = item("Bread", carbs: 15, nil)
+        #expect(EditableFoodItem.totalNutrients(of: [item("Rice", carbs: 40, known), typed], multiplier: 1) == FoodNutrients())
+        #expect(EditableFoodItem.totalNutrients(of: [], multiplier: 1) == FoodNutrients())
+    }
+
+    @Test("an empty added row doesn't count, and sugar is never more than the carbs")
+    func emptyRowAndClamp() {
+        let empty = EditableFoodItem(name: "", carbsG: 0)
+        #expect(EditableFoodItem.totalNutrients(of: [item("Rice", carbs: 40, known), empty], multiplier: 1) == known)
+        #expect(EditableFoodItem.totalNutrients(of: [item("Rice", carbs: 6, known)], multiplier: 1).sugarG == 6)
+    }
+
+    @Test("an emptied amount falls back to the carbs, never to zero")
+    func emptiedAmount() {
+        var bar = item("Bar", carbs: 20, serving: 30, known)
+        StagingPlateRowLogic.applyAmountChange(item: &bar, newAmount: 0)
+        StagingPlateRowLogic.applyCarbsChange(item: &bar, newCarbs: 30)
+        #expect(bar.portionNutrients == known.scaled(by: 1.5))
+    }
+
+    @Test("a repeated meal keeps its nutrients only while its foods are the same")
+    func repeatedMeal() {
+        let meal = MealEntry(timestamp: Date(), mealDescription: "Pizza and cola", carbsGrams: 100, calories: 900, sugarGrams: 40)
+        let original = [NutritionItem(name: "Pizza", carbsG: 60), NutritionItem(name: "Cola", carbsG: 40)]
+        let rows = original.enumerated().map {
+            EditableFoodItem.make(name: $1.name, carbsG: $1.carbsG, servingG: nil, originalIndex: $0, source: .history)
+        }
+        func nutrients(_ items: [EditableFoodItem], times multiplier: Double = 1) -> FoodNutrients {
+            EditableFoodItem.plateNutrients(of: items, multiplier: multiplier, repeating: meal, stagedFrom: original)
+        }
+        #expect(nutrients(rows) == FoodNutrients(calories: 900, sugarG: 40))
+        #expect(nutrients(rows, times: 0.5) == FoodNutrients(calories: 450, sugarG: 20))
+        #expect(nutrients([rows[0]]) == FoodNutrients())
+        var smallCola = rows
+        smallCola[1].carbsG = 10
+        #expect(nutrients(smallCola) == FoodNutrients())
+        var replaced = rows
+        replaced[1].name = "Apple"
+        #expect(nutrients(replaced) == FoodNutrients())
+    }
+
+    @Test("a repeated meal without carbs keeps its sugar as it was")
+    func repeatedWithoutCarbs() {
+        for sugar in [nil, 5] as [Double?] {
+            let meal = MealEntry(timestamp: Date(), mealDescription: "Shake", carbsGrams: nil, calories: 100, sugarGrams: sugar)
+            let original = meal.toNutritionEstimate(personalFoods: []).items
+            let row = EditableFoodItem.make(name: "Shake", carbsG: 0, servingG: nil, originalIndex: 0, source: .history)
+            #expect(EditableFoodItem.plateNutrients(of: [row], multiplier: 1, repeating: meal, stagedFrom: original).sugarG == sugar)
+        }
+    }
+
+    @Test("a picked favourite or past meal brings its nutrients")
+    func candidates() {
+        let favorite = FavoriteFood(mealDescription: "Yoghurt", carbsGrams: 12, proteinGrams: 8, sugarGrams: 11)
+        let candidate = FoodItemCandidateRanker.rank(query: "yog", favorites: [favorite], recents: [], personalFoods: []).first
+        #expect(candidate?.nutrients == FoodNutrients(proteinG: 8, sugarG: 11))
+    }
+}
+
+// MARK: - Entry lock and spoken times
+
+@Suite("Entry lock")
+struct EntryLockTests {
+    private let now = Date(timeIntervalSince1970: 1_700_000_040) // on a minute
+
+    private func hoursAgo(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
+
+    @Test("open up to 48 hours, locked from the next minute")
+    func boundary() {
+        #expect(!EntryLock.isLocked(hoursAgo(0), now: now))
+        #expect(!EntryLock.isLocked(hoursAgo(48), now: now.addingTimeInterval(59)))
+        #expect(EntryLock.isLocked(hoursAgo(48), now: now.addingTimeInterval(60)))
+        #expect(!EntryLock.isLocked(now.addingTimeInterval(3600), now: now))
+    }
+
+    @Test("a new time lies in the last 48 hours; a planned dose may stay ahead")
+    func allowedTimes() {
+        #expect(EntryLock.allowedTimes(for: hoursAgo(5), now: now) == hoursAgo(48) ... now)
+        let planned = now.addingTimeInterval(1800)
+        #expect(EntryLock.allowedTimes(for: planned, now: now).upperBound == planned)
+    }
+
+    @Test("Siri says the day of a late dose, and a basal lasts a day")
+    func lateDose() {
+        let calendar = Calendar.current
+        let noon = calendar.startOfDay(for: now).addingTimeInterval(12 * 3600)
+        #expect(SpokenStatus.time(noon.addingTimeInterval(-3600), now: noon).hasPrefix("today at "))
+        #expect(SpokenStatus.time(noon.addingTimeInterval(-20 * 3600), now: noon).hasPrefix("yesterday at "))
+        #expect(SpokenStatus.time(noon.addingTimeInterval(-40 * 3600), now: noon).hasPrefix("on "))
+
+        let basal = InsulinDelivery.logged(units: 20, type: .basal, at: now)
+        #expect(basal.ends.timeIntervalSince(basal.starts) == 24 * 3600)
+        let bolus = InsulinDelivery.logged(units: 2, type: .correctionBolus, at: now)
+        #expect(bolus.ends == bolus.starts)
+    }
+}
+
 // MARK: - DecimalField
 
 @Suite("Decimal field")

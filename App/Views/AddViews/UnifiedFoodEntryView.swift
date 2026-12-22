@@ -1251,6 +1251,7 @@ struct FavoriteManagementView: View {
                 fatGrams: favorite.fatGrams,
                 calories: favorite.calories,
                 fiberGrams: favorite.fiberGrams,
+                sugarGrams: favorite.sugarGrams,
                 sortOrder: index,
                 isHypoTreatment: favorite.isHypoTreatment,
                 lastUsed: favorite.lastUsed,
@@ -1276,6 +1277,7 @@ struct EditFavoriteView: View {
     @State private var fatGrams: Double?
     @State private var calories: Double?
     @State private var fiberGrams: Double?
+    @State private var sugarGrams: Double?
     @State private var isHypoTreatment: Bool = false
 
     var body: some View {
@@ -1322,6 +1324,12 @@ struct EditFavoriteView: View {
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                     }
+                    HStack {
+                        Text("Sugar (g)")
+                        DecimalField(value: $sugarGrams)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                    }
                 }
 
                 Section {
@@ -1341,6 +1349,7 @@ struct EditFavoriteView: View {
                 let clampedFat = fatGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
                 let clampedCalories = calories.flatMap { $0 >= 0 && $0 <= 10000 ? $0 : nil }
                 let clampedFiber = fiberGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
+                let clampedSugar = sugarGrams.flatMap { $0 >= 0 && $0 <= 1000 ? $0 : nil }
 
                 let updated = FavoriteFood(
                     id: favorite.id,
@@ -1350,6 +1359,7 @@ struct EditFavoriteView: View {
                     fatGrams: clampedFat,
                     calories: clampedCalories,
                     fiberGrams: clampedFiber,
+                    sugarGrams: clampedSugar,
                     sortOrder: favorite.sortOrder,
                     isHypoTreatment: isHypoTreatment,
                     lastUsed: favorite.lastUsed,
@@ -1366,6 +1376,7 @@ struct EditFavoriteView: View {
                 fatGrams = favorite.fatGrams
                 calories = favorite.calories
                 fiberGrams = favorite.fiberGrams
+                sugarGrams = favorite.sugarGrams
                 isHypoTreatment = favorite.isHypoTreatment
             }
         }

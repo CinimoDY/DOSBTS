@@ -1,7 +1,7 @@
 # Food absorption on the chart, correct times, sleep and Siri insulin
 
 Tracking: DMNC-1888 (idea and decisions, verbatim). Related: DMNC-1502 (absorption model).
-Status: draft for Dom's review. No sub-issues yet.
+Status: Phase 1 approved by Dom and built for Build 167. Phases 2 to 4 are open. No sub-issues yet.
 
 ## Decided by Dom (2026-12-22)
 
@@ -18,7 +18,9 @@ Status: draft for Dom's review. No sub-issues yet.
 - The 48 hours count from the entry's own time, not from when it was logged. A new time must also lie within the last 48 hours.
 - The lock covers every field (amount, type, time, name), for meals and insulin.
 
-## Phase 1: correct data
+## Phase 1: correct data (built, Build 167)
+
+As built: a late dose has its own Siri intent (`LogLateInsulinIntent`), because Siri only asks for required values. The shortcut list is now full at 10. The staging plate also dropped protein, fat, calories and fibre of new meals; they are saved since this build, so Phase 4 has no data from before it.
 
 1. `CombinedEntryEditView`: meal and insulin each get their own time. Today they share one, so correcting one moves both.
 2. 48-hour lock as a pure rule in `Library/Content/`, with tests on both sides of the limit. The editor is read-only past it and says why; delete stays. UNDO right after a delete must still work for old entries. Check that no other path changes an old entry: `.updateMealEntry` is also used by the count stepper.

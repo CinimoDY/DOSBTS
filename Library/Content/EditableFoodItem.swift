@@ -33,6 +33,10 @@ struct EditableFoodItem: Identifiable, Equatable {
     /// mid-list delete shifts positions but not identity (DMNC-1561).
     var originalIndex: Int? = nil
     var source: ItemSource = .manual
+    /// What the food contains besides carbs, for the portion it was staged with.
+    var nutrients: FoodNutrients? = nil
+    /// The carbs of that portion.
+    var nutrientsCarbsG: Double? = nil
 }
 
 // MARK: - Factories
@@ -40,7 +44,7 @@ struct EditableFoodItem: Identifiable, Equatable {
 extension EditableFoodItem {
     /// The one way a sourced row is built (DMNC-1561): a known serving sets the
     /// amount field and the carbs-per-gram link; no serving leaves both off.
-    static func make(name: String, carbsG: Double, servingG: Double?, originalIndex: Int?, source: ItemSource) -> EditableFoodItem {
+    static func make(name: String, carbsG: Double, servingG: Double?, originalIndex: Int?, source: ItemSource, nutrients: FoodNutrients? = nil) -> EditableFoodItem {
         let serving = servingG.flatMap { $0 > 0 ? $0 : nil }
         return EditableFoodItem(
             name: name,
@@ -49,7 +53,9 @@ extension EditableFoodItem {
             currentAmountG: serving,
             carbsPerG: serving.map { carbsG / $0 },
             originalIndex: originalIndex,
-            source: source
+            source: source,
+            nutrients: nutrients,
+            nutrientsCarbsG: nutrients == nil ? nil : carbsG
         )
     }
 
@@ -82,18 +88,19 @@ extension NutritionEstimate {
     /// popcorn + butter): the summed carbs under the estimate's description,
     /// with no serving — a per-gram link across mixed items would be fiction.
     /// nil when the AI identified nothing.
-    var singleRowReplacement: (name: String, carbsG: Double, servingG: Double?)? {
+    var singleRowReplacement: (name: String, carbsG: Double, servingG: Double?, nutrients: FoodNutrients?)? {
         switch items.count {
         case 0:
             return nil
         case 1:
             let item = items[0]
-            return (item.name, item.carbsG, EditableFoodItem.servingGrams(from: item.servingSize))
+            return (item.name, item.carbsG, EditableFoodItem.servingGrams(from: item.servingSize), item.nutrients)
         default:
             let name = description.trimmingCharacters(in: .whitespacesAndNewlines)
             return (name.isEmpty ? items.map(\.name).joined(separator: ", ") : name,
                     items.reduce(0) { $0 + $1.carbsG },
-                    nil)
+                    nil,
+                    FoodNutrients.total(items.map { ($0.nutrients, $0.carbsG) }).ifAnyKnown)
         }
     }
 }

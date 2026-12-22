@@ -68,6 +68,7 @@ struct NutritionItem: Codable, Identifiable, Equatable {
     var fatG: Double?
     var calories: Double?
     var fiberG: Double?
+    var sugarG: Double?
     var servingSize: String?
 
     enum CodingKeys: String, CodingKey {
@@ -77,6 +78,7 @@ struct NutritionItem: Codable, Identifiable, Equatable {
         case fatG = "fat_g"
         case calories
         case fiberG = "fiber_g"
+        case sugarG = "sugar_g"
         case servingSize = "serving_size"
     }
 }

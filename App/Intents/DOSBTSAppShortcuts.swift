@@ -106,6 +106,18 @@ struct DOSBTSAppShortcuts: AppShortcutsProvider {
         )
 
         AppShortcut(
+            intent: LogLateInsulinIntent(),
+            phrases: [
+                "Log a late dose in \(.applicationName)",
+                "Log late insulin in \(.applicationName)",
+                "Log an earlier dose in \(.applicationName)",
+                "I forgot to log insulin in \(.applicationName)"
+            ],
+            shortTitle: "Log a late dose",
+            systemImageName: "clock.arrow.circlepath"
+        )
+
+        AppShortcut(
             intent: AddMealIntent(),
             phrases: [
                 "Log a meal in \(.applicationName)",

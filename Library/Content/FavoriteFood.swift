@@ -10,7 +10,7 @@ import Foundation
 struct FavoriteFood: CustomStringConvertible, Codable, Identifiable {
     // MARK: Lifecycle
 
-    init(mealDescription: String, carbsGrams: Double?, proteinGrams: Double? = nil, fatGrams: Double? = nil, calories: Double? = nil, fiberGrams: Double? = nil, sortOrder: Int = 0, isHypoTreatment: Bool = false, shortLabel: String? = nil) {
+    init(mealDescription: String, carbsGrams: Double?, proteinGrams: Double? = nil, fatGrams: Double? = nil, calories: Double? = nil, fiberGrams: Double? = nil, sugarGrams: Double? = nil, sortOrder: Int = 0, isHypoTreatment: Bool = false, shortLabel: String? = nil) {
         self.id = UUID()
         self.mealDescription = mealDescription.trimmingCharacters(in: .whitespacesAndNewlines)
         self.carbsGrams = carbsGrams
@@ -18,13 +18,14 @@ struct FavoriteFood: CustomStringConvertible, Codable, Identifiable {
         self.fatGrams = fatGrams
         self.calories = calories
         self.fiberGrams = fiberGrams
+        self.sugarGrams = sugarGrams
         self.sortOrder = sortOrder
         self.isHypoTreatment = isHypoTreatment
         self.lastUsed = nil
         self.shortLabel = FavoriteFood.sanitize(shortLabel: shortLabel)
     }
 
-    init(id: UUID, mealDescription: String, carbsGrams: Double?, proteinGrams: Double? = nil, fatGrams: Double? = nil, calories: Double? = nil, fiberGrams: Double? = nil, sortOrder: Int = 0, isHypoTreatment: Bool = false, lastUsed: Date? = nil, shortLabel: String? = nil) {
+    init(id: UUID, mealDescription: String, carbsGrams: Double?, proteinGrams: Double? = nil, fatGrams: Double? = nil, calories: Double? = nil, fiberGrams: Double? = nil, sugarGrams: Double? = nil, sortOrder: Int = 0, isHypoTreatment: Bool = false, lastUsed: Date? = nil, shortLabel: String? = nil) {
         self.id = id
         self.mealDescription = mealDescription.trimmingCharacters(in: .whitespacesAndNewlines)
         self.carbsGrams = carbsGrams
@@ -32,6 +33,7 @@ struct FavoriteFood: CustomStringConvertible, Codable, Identifiable {
         self.fatGrams = fatGrams
         self.calories = calories
         self.fiberGrams = fiberGrams
+        self.sugarGrams = sugarGrams
         self.sortOrder = sortOrder
         self.isHypoTreatment = isHypoTreatment
         self.lastUsed = lastUsed
@@ -47,6 +49,7 @@ struct FavoriteFood: CustomStringConvertible, Codable, Identifiable {
     let fatGrams: Double?
     let calories: Double?
     let fiberGrams: Double?
+    let sugarGrams: Double?
     let sortOrder: Int
     let isHypoTreatment: Bool
     let lastUsed: Date?
@@ -93,7 +96,8 @@ extension FavoriteFood {
             proteinGrams: mealEntry.proteinGrams,
             fatGrams: mealEntry.fatGrams,
             calories: mealEntry.calories,
-            fiberGrams: mealEntry.fiberGrams
+            fiberGrams: mealEntry.fiberGrams,
+            sugarGrams: mealEntry.sugarGrams
         )
     }
 
@@ -106,7 +110,8 @@ extension FavoriteFood {
             proteinGrams: proteinGrams,
             fatGrams: fatGrams,
             calories: calories,
-            fiberGrams: fiberGrams
+            fiberGrams: fiberGrams,
+            sugarGrams: sugarGrams
         )
     }
 }

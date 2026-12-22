@@ -212,6 +212,7 @@ extension FavoriteFood: FetchableRecord, PersistableRecord {
         case fatGrams
         case calories
         case fiberGrams
+        case sugarGrams
         case sortOrder
         case isHypoTreatment
         case lastUsed
@@ -258,6 +259,7 @@ extension MealEntry: FetchableRecord, PersistableRecord {
         case fatGrams
         case calories
         case fiberGrams
+        case sugarGrams
         case timegroup
         case analysisSessionId
         case isImported

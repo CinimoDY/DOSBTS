@@ -122,6 +122,12 @@ extension DataStore {
                 }
             }
 
+            migrator.registerMigration("Add sugarGrams to MealEntry") { db in
+                try db.alter(table: MealEntry.Table) { t in
+                    t.add(column: MealEntry.Columns.sugarGrams.name, .double)
+                }
+            }
+
             do {
                 try migrator.migrate(dbQueue)
             } catch {

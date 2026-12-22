@@ -253,8 +253,19 @@ private class AppleHealthExportService {
         HKObjectType.quantityType(forIdentifier: .dietaryFiber)!
     }
 
+    var sugarType: HKQuantityType {
+        HKObjectType.quantityType(forIdentifier: .dietarySugar)!
+    }
+
     var requiredPermissions: Set<HKSampleType> {
         Set([glucoseType, insulinType, carbType, proteinType, fatType, calorieType, fiberType])
+    }
+
+    /// Sugar came later, so an install that already exports hasn't been asked for it. It
+    /// stays out of `requiredPermissions`: a reading exported in the background would then
+    /// ask, where iOS can't show the question, and glucose would stop reaching Health.
+    var allPermissions: Set<HKSampleType> {
+        requiredPermissions.union([sugarType])
     }
     
     var healthStoreAvailable: Bool {
@@ -266,7 +277,7 @@ private class AppleHealthExportService {
             return
         }
         
-        healthStore.requestAuthorization(toShare: requiredPermissions, read: nil) { granted, error in
+        healthStore.requestAuthorization(toShare: allPermissions, read: nil) { granted, error in
             if granted, error == nil {
                 completionHandler(true)
             } else {
@@ -323,14 +334,21 @@ private class AppleHealthExportService {
             return
         }
 
-        healthStore.requestAuthorization(toShare: requiredPermissions, read: nil) { granted, error in
-            guard granted else {
+        // Middlewares and `deleteMealNutrition` call this on the main thread.
+        let isActive = MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
+        let asksForSugar = isActive && meals.contains { $0.sugarGrams != nil && !$0.isImported }
+
+        healthStore.requestAuthorization(toShare: asksForSugar ? allPermissions : requiredPermissions, read: nil) { granted, error in
+            // Sugar left unanswered must not cost the meal its other nutrients.
+            guard granted || asksForSugar else {
                 DirectLog.info("Guard: HKHealthStore.requestAuthorization failed, error: \(error?.localizedDescription)")
                 completion()
                 return
             }
 
+            // One sample that isn't allowed makes Health refuse all of them.
             let samples = meals.flatMap { $0.toHealthNutritionSamples() }
+                .filter { healthStore.authorizationStatus(for: $0.sampleType) == .sharingAuthorized }
 
             guard !samples.isEmpty else {
                 completion()
@@ -366,7 +384,7 @@ private class AppleHealthExportService {
             }
 
             let predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: [meal.id.uuidString])
-            let types: [HKQuantityType] = [self.carbType, self.proteinType, self.fatType, self.calorieType, self.fiberType]
+            let types: [HKQuantityType] = [self.carbType, self.proteinType, self.fatType, self.calorieType, self.fiberType, self.sugarType]
             let group = DispatchGroup()
 
             for type in types {
@@ -515,6 +533,7 @@ extension MealEntry {
             (.dietaryFatTotal, .gram(), fatGrams),
             (.dietaryEnergyConsumed, .kilocalorie(), calories),
             (.dietaryFiber, .gram(), fiberGrams),
+            (.dietarySugar, .gram(), sugarGrams),
         ]
 
         return nutrients.compactMap { identifier, unit, value in

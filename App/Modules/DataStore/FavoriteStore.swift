@@ -228,6 +228,13 @@ private extension DataStore {
                 }
             }
 
+            // Before the seeding below, which writes every column.
+            migrator.registerMigration("Add FavoriteFood.sugarGrams column") { db in
+                try db.alter(table: FavoriteFood.Table) { t in
+                    t.add(column: FavoriteFood.Columns.sugarGrams.name, .double)
+                }
+            }
+
             // Seed hypo treatment favorites for existing users who already had
             // non-hypo favorites (the initial seed above only runs when count == 0).
             migrator.registerMigration("Seed hypo treatment favorites for existing users") { db in

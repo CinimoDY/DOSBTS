@@ -50,6 +50,16 @@ enum SpokenStatus {
         return rounded == 1.0.formatted() ? "\(rounded) gram" : "\(rounded) grams"
     }
 
+    /// "today at 08:15", "yesterday at 22:00" or "on Sunday at 09:30".
+    static func time(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let clock = date.toLocalTime()
+        if calendar.isDate(date, inSameDayAs: now) { return "today at \(clock)" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return "yesterday at \(clock)"
+        }
+        return "on \(date.formatted(.dateTime.weekday(.wide))) at \(clock)"
+    }
+
     // MARK: Private
 
     private static func number(_ value: Double) -> String {

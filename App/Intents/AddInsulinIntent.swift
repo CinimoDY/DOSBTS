@@ -2,9 +2,8 @@
 //  AddInsulinIntent.swift
 //  DOSBTSApp
 //
-//  "Hey Siri, log 2 units of insulin" / "log 3 units of basal".
-//
-//  Stored through `SiriLogging`, so Siri only confirms a dose that is really stored.
+//  "Log insulin" and "Log a late dose". Siri asks for whatever wasn't said, reads the
+//  dose back and stores it only after a yes.
 //
 
 import AppIntents
@@ -12,46 +11,72 @@ import Foundation
 
 struct AddInsulinIntent: AppIntent {
     static let title: LocalizedStringResource = "Log insulin"
+    static let description = IntentDescription("Logs an insulin dose you have just taken. Asks before saving.", categoryName: "Logging")
+    static let supportedModes: IntentModes = .background
 
-    static let description = IntentDescription(
-        "Log an insulin dose into DOSBTS — meal, snack, correction, or basal.",
-        categoryName: "Logging"
-    )
-
-    @Parameter(title: "Units", controlStyle: .field, inclusiveRange: (0.05, 50))
+    @Parameter(title: "Units", controlStyle: .field, inclusiveRange: (0.05, 50), requestValueDialog: "How many units?")
     var units: Double
 
-    @Parameter(
-        title: "Type",
-        description: "Defaults to snack bolus when omitted (rapid-acting, no meal anchor).",
-        default: .snack
-    )
+    // No default: a basal dose saved as a bolus would count as that much rapid insulin on board.
+    @Parameter(title: "Type", requestValueDialog: "Which type of insulin?")
     var type: InsulinTypeAppEnum
 
     static var parameterSummary: some ParameterSummary {
         Summary("Log \(\.$units) units of \(\.$type)")
     }
 
-    /// The intent doesn't need to open the app — it writes and confirms via
-    /// voice/text. Setting `openAppWhenRun = false` lets Siri run it in the
-    /// background.
-    static let openAppWhenRun: Bool = false
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let summary = "\(SpokenStatus.units(units)) of \(type.spokenName)"
+
+        try await requestConfirmation(actionName: .log, dialog: "Log \(summary)?")
+        try await SiriLogging.log(.logged(units: units, type: type.insulinType, at: Date()))
+
+        return .result(dialog: "Logged \(summary).")
+    }
+}
+
+/// An intent of its own, because Siri only asks for a time that is required.
+struct LogLateInsulinIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log a late dose"
+    static let description = IntentDescription("Logs an insulin dose you took earlier, up to 48 hours ago. Asks before saving.", categoryName: "Logging")
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "Units", controlStyle: .field, inclusiveRange: (0.05, 50), requestValueDialog: "How many units?")
+    var units: Double
+
+    @Parameter(title: "Type", requestValueDialog: "Which type of insulin?")
+    var type: InsulinTypeAppEnum
+
+    @Parameter(title: "Taken at", kind: .dateTime, requestValueDialog: "When did you take it?")
+    var takenAt: Date
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Log \(\.$units) units of \(\.$type) taken at \(\.$takenAt)")
+    }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let now = Date()
-        let resolvedType = type.insulinType
-        // Bolus deliveries are zero-duration (ends == starts). Basal entries
-        // get a 24h duration to match the in-app default for once-daily
-        // injections (Tresiba/Lantus/Levemir). Users editing the timing
-        // manually do it from the Add Insulin screen — Siri is the fast path.
-        let ends = resolvedType == .basal
-            ? Calendar.current.date(byAdding: .hour, value: 24, to: now) ?? now.addingTimeInterval(24 * 60 * 60)
-            : now
-        let delivery = InsulinDelivery(starts: now, ends: ends, units: units, type: resolvedType)
+        // "Eight" can be understood as the eight o'clock still to come.
+        guard takenAt <= now else {
+            throw $takenAt.needsValueError("That is still ahead. When did you take it? Say today or yesterday, and the time.")
+        }
+        guard !EntryLock.isLocked(takenAt, now: now) else {
+            throw $takenAt.needsValueError("That is more than \(EntryLock.hours) hours ago. When did you take it?")
+        }
 
-        try await SiriLogging.log(delivery)
+        let summary = "\(SpokenStatus.units(units)) of \(type.spokenName), taken \(SpokenStatus.time(takenAt, now: now))"
 
-        let typeLabel = InsulinTypeAppEnum.caseDisplayRepresentations[type]?.title ?? "insulin"
-        return .result(dialog: "Logged \(SpokenStatus.units(units)) of \(typeLabel).")
+        try await requestConfirmation(actionName: .log, dialog: "Log \(summary)?")
+        try await SiriLogging.log(.logged(units: units, type: type.insulinType, at: takenAt))
+
+        return .result(dialog: "Logged \(summary).")
+    }
+}
+
+extension InsulinDelivery {
+    /// A dose logged by voice. Basal lasts 24 hours, as on the insulin screen.
+    static func logged(units: Double, type: InsulinType, at time: Date) -> InsulinDelivery {
+        let ends = type == .basal ? time.addingTimeInterval(24 * 60 * 60) : time
+        return InsulinDelivery(starts: time, ends: ends, units: units, type: type)
     }
 }

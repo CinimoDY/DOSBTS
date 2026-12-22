@@ -9,12 +9,20 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Build 167] — 2026-12-22
 
+### Added
+
+- {test} **Log a late dose with Siri.** Say "Log a late dose in DOSBTS" and Siri asks how much, which type and when you took it, up to 48 hours back. — DMNC-1888
+- {test} **Sugar is recorded.** Scanned products and AI estimates now bring their sugar, favourites have a field for it, and it goes to Apple Health. Health asks for permission once. — DMNC-1888
+
 ### Changed
 
+- {test} **Siri asks before it logs insulin.** It asks for the type if you don't say it, where it used to save a snack bolus, then reads the dose back and waits for your yes. — DMNC-1888
+- {test} **Entries lock after 48 hours.** A meal or dose can be corrected for 48 hours, counted from its own time, and only to a time within the last 48 hours. After that you can still delete it. — DMNC-1888
 - {test} **Alarm limits use plus and minus.** The bars are gone from the day and night limits. Each tap moves a limit by 5 mg/dL, holding the button repeats, and one limit no longer shifts the other's control.
 
 ### Fixed
 
+- {test} **Meals keep all their nutrients.** Protein, fat, calories and fibre of a scanned or AI-estimated meal were dropped when you logged it. They are now saved, fit the portion you set, and go to Apple Health. — DMNC-1888
 - {test} **Alarm volume is silent until you ask.** Changing the volume no longer sounds the alarm. PLAY ALARM plays it, STOP ends it, and leaving the screen stops it too.
 
 ## [Build 166] — 2026-12-22

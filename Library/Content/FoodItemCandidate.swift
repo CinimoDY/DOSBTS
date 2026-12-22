@@ -43,6 +43,8 @@ struct FoodItemCandidate: Equatable, Identifiable {
     /// Portion in g/ml when the source knows one; nil otherwise (none of the
     /// current sources store a serving, so this is reserved for catalog work).
     var servingG: Double? = nil
+    /// Nil for a typed food and for PersonalFood, which stores carbs only.
+    var nutrients: FoodNutrients? = nil
 
     /// Names are deduped case-insensitively, so the folded name is unique.
     var id: String { name.lowercased() }
@@ -70,12 +72,12 @@ enum FoodItemCandidateRanker {
         guard !needle.isEmpty, limit > 0 else { return [] }
 
         let all: [FoodItemCandidate] =
-            favorites.map { FoodItemCandidate(name: $0.mealDescription, carbsG: $0.carbsGrams ?? 0, source: .favorite) }
+            favorites.map { FoodItemCandidate(name: $0.mealDescription, carbsG: $0.carbsGrams ?? 0, source: .favorite, nutrients: $0.nutrients) }
             + personalFoods.map { FoodItemCandidate(name: $0.name, carbsG: $0.carbsG, source: .personal) }
-            + recents.map { FoodItemCandidate(name: $0.mealDescription, carbsG: $0.carbsGrams ?? 0, source: .meal) }
+            + recents.map { FoodItemCandidate(name: $0.mealDescription, carbsG: $0.carbsGrams ?? 0, source: .meal, nutrients: $0.nutrients) }
 
         let matches = FoodNameSearch.distinctNameMatches(
-            all.map { FoodItemCandidate(name: $0.name.trimmingCharacters(in: .whitespacesAndNewlines), carbsG: $0.carbsG, source: $0.source) },
+            all.map { FoodItemCandidate(name: $0.name.trimmingCharacters(in: .whitespacesAndNewlines), carbsG: $0.carbsG, source: $0.source, nutrients: $0.nutrients) },
             needle: needle,
             limit: .max,
             name: \.name

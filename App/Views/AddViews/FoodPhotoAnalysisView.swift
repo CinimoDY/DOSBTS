@@ -73,7 +73,8 @@ struct FoodPhotoAnalysisView: View {
                             name: scannedItem.name,
                             carbsG: scannedItem.carbsG,
                             servingG: parseBaseServingG(scannedItem.servingSize),
-                            source: .barcode
+                            source: .barcode,
+                            nutrients: scannedItem.nutrients
                         )
                     }
                 }
@@ -540,7 +541,8 @@ struct FoodPhotoAnalysisView: View {
                                             name: candidate.name,
                                             carbsG: candidate.carbsG,
                                             servingG: candidate.servingG,
-                                            source: candidate.source == .typed ? .manual : .history
+                                            source: candidate.source == .typed ? .manual : .history,
+                                            nutrients: candidate.nutrients
                                         )
                                         replacingItemID = nil
                                     },
@@ -622,7 +624,7 @@ struct FoodPhotoAnalysisView: View {
 
                             // Voice clarification (DMNC-1486, option C). Fills the
                             // field only — SEND stays the single dispatch, with the
-                            // 3-round / 4000-char caps untouched.
+                            // 3-round / 6000-char caps untouched.
                             DictationControl(
                                 contextualStrings: followUpContextualStrings,
                                 stopToken: dictationStopToken
@@ -692,7 +694,8 @@ struct FoodPhotoAnalysisView: View {
                 carbsG: item.carbsG,
                 servingG: parseBaseServingG(item.servingSize),
                 originalIndex: index,
-                source: source
+                source: source,
+                nutrients: item.nutrients
             )
         }
         portionMultiplier = 1.0
@@ -723,7 +726,7 @@ struct FoodPhotoAnalysisView: View {
 
         // Check history cap before dispatching (not in service — avoids unrecoverable error)
         let totalChars = followUpHistory.reduce(0) { $0 + $1.content.count } + answer.count
-        if totalChars > 4000 {
+        if totalChars > 6000 {
             followUpError = "Conversation too long. Log the current estimate or start over."
             return
         }
@@ -744,7 +747,7 @@ struct FoodPhotoAnalysisView: View {
         // The follow-up result becomes foodAnalysisResult, so it is the new
         // baseline that corrections are attributed against.
         let newItems = result.items.enumerated().map { index, item in
-            EditableFoodItem.make(name: item.name, carbsG: item.carbsG, servingG: nil, originalIndex: index, source: .ai)
+            EditableFoodItem.make(name: item.name, carbsG: item.carbsG, servingG: nil, originalIndex: index, source: .ai, nutrients: item.nutrients)
         }
         stagedItems = newItems
         portionMultiplier = 1.0 // follow-up result is already the correct portion
@@ -771,11 +774,12 @@ struct FoodPhotoAnalysisView: View {
     /// fields described the OLD food, so they are replaced, or cleared when the
     /// new source knows no serving (a stale `carbsPerG` would rescale the new
     /// carbs on the next amount edit).
-    private func applyReplacement(itemID: UUID, name: String, carbsG: Double, servingG: Double?, source: ItemSource) {
+    private func applyReplacement(itemID: UUID, name: String, carbsG: Double, servingG: Double?, source: ItemSource, nutrients: FoodNutrients?) {
         guard let index = stagedItems.firstIndex(where: { $0.id == itemID }) else { return }
         let old = stagedItems[index]
         var replacement = EditableFoodItem.make(
-            name: name, carbsG: carbsG, servingG: servingG, originalIndex: old.originalIndex, source: source
+            name: name, carbsG: carbsG, servingG: servingG, originalIndex: old.originalIndex, source: source,
+            nutrients: nutrients
         )
         replacement.id = old.id
         replacement.isExpanded = old.isExpanded
@@ -791,7 +795,8 @@ struct FoodPhotoAnalysisView: View {
             carbsG: scannedItem.carbsG,
             servingG: parseBaseServingG(scannedItem.servingSize),
             originalIndex: nil,
-            source: .barcode
+            source: .barcode,
+            nutrients: scannedItem.nutrients
         ))
         resetPortionScaling()
     }
@@ -815,7 +820,8 @@ struct FoodPhotoAnalysisView: View {
                 name: replacement.name,
                 carbsG: replacement.carbsG,
                 servingG: replacement.servingG,
-                source: .ai
+                source: .ai,
+                nutrients: replacement.nutrients
             )
         }
         if replacingItemID == result.itemID {
@@ -896,17 +902,20 @@ struct FoodPhotoAnalysisView: View {
             corrections = computeCorrections()
         }
 
-        // In relog mode carry forward the original meal's non-carb macros (the staging
-        // plate only edits carbs, so protein/fat/calories/fiber would otherwise be lost).
+        let nutrients = EditableFoodItem.plateNutrients(
+            of: stagedItems, multiplier: portionMultiplier, repeating: relogMeal,
+            stagedFrom: store.state.foodAnalysisResult?.items ?? []
+        )
         let meal = MealEntry(
             id: UUID(),
             timestamp: editTimestamp,
             mealDescription: clampedDescription,
             carbsGrams: clamp(relogMeal == nil ? computedCarbs : CombinedEntryEditView.savedCarbs(original: relogMeal?.carbsGrams, total: computedCarbs, edited: false)),
-            proteinGrams: clamp(relogMeal?.proteinGrams),
-            fatGrams: clamp(relogMeal?.fatGrams),
-            calories: clamp(relogMeal?.calories),
-            fiberGrams: clamp(relogMeal?.fiberGrams),
+            proteinGrams: clamp(nutrients.proteinG),
+            fatGrams: clamp(nutrients.fatG),
+            calories: clamp(nutrients.calories),
+            fiberGrams: clamp(nutrients.fiberG),
+            sugarGrams: clamp(nutrients.sugarG),
             analysisSessionId: sessionId
         )
 
