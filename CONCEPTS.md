@@ -22,3 +22,17 @@ Promotion is the gate for shipping: a deploy with nothing to promote means there
 
 ### Prompt currency
 Whether a pending treatment prompt is still about a real or imminent low *now*: the latest reading is fresh enough and still below the low threshold (or, for a predictive prompt, still projected to cross it). The flag that requests the prompt can be hours old by the time a presenter acts on it, so every presenter gates on currency and a non-current flag is cleared rather than shown. The gate only ever suppresses what is already over; a genuine fresh low always presents. See `docs/solutions/logic-errors/persisted-intent-flag-needs-currency-gate-stale-treatment-prompt-20261012.md`.
+
+## Food and entries
+
+### Food left
+The carbs of logged meals that are assumed to be still in absorption at a given moment. An estimate from a fixed curve, never a measurement and never a basis for dosing.
+
+### Absorption speed
+The class (fast, normal, slow) that decides how long a meal counts towards Food left, judged from its nutrients. A meal with an unknown nutrient is never guessed into a faster class.
+
+### Entry lock
+The point after which a meal or dose can no longer be corrected, only deleted. It counts from the entry's own time, not from when it was logged.
+
+### Health sample link
+The record that ties a sample in Apple Health to the meal it became. Other apps replace samples when they correct them, so the link, not the sample's own identity, is what keeps a meal the same meal. A sample that is merely missing says nothing; only a deletion Health reports counts.

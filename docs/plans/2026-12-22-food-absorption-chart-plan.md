@@ -1,7 +1,7 @@
 # Food absorption on the chart, correct times, sleep and Siri insulin
 
 Tracking: DMNC-1888 (idea and decisions, verbatim). Related: DMNC-1502 (absorption model).
-Status: Phase 1 is in Build 167, phase 2 is built for Build 168. Phase 3 is built for Build 170. Phase 4 is built for Build 172; comparing it with real glucose curves is open. No sub-issues yet.
+Status: done, all four phases are on TestFlight (Builds 167, 168, 170 and 172). The comparison with real glucose curves is DMNC-1903.
 
 ## Decided by Dom (2026-12-22)
 
