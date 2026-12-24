@@ -1,5 +1,5 @@
 //
-//  InsulinWaveView.swift
+//  InsulinRiseView.swift
 //  DOSBTS
 //
 //  Stands in for the chart's insulin on board curve while a dose that was just logged
@@ -8,7 +8,7 @@
 
 import SwiftUI
 
-struct InsulinWaveView: View {
+struct InsulinRiseView: View {
     let before: [IOBPoint]
     let after: [IOBPoint]
     let doseTime: Date
@@ -18,7 +18,6 @@ struct InsulinWaveView: View {
     let axis: ChartTimeAxis
     /// Height of the curve's space, as a share of the plot.
     let share: Double
-    let visibleWidth: CGFloat
 
     static let basalOpacity: Double = 0.85
     static let bolusOpacity: Double = 0.7
@@ -27,36 +26,66 @@ struct InsulinWaveView: View {
     var body: some View {
         ZStack {
             if isSplit {
-                wave(.basal).fill(AmberTheme.iobBasal.opacity(Self.basalOpacity))
-                wave(.bolus).fill(AmberTheme.iobBolus.opacity(Self.bolusOpacity))
+                layer(.basal).fill(AmberTheme.iobBasal.opacity(Self.basalOpacity))
+                layer(.bolus).fill(AmberTheme.iobBolus.opacity(Self.bolusOpacity))
             } else {
-                wave(.total).fill(AmberTheme.iobBolus.opacity(Self.totalOpacity))
+                layer(.total).fill(AmberTheme.iobBolus.opacity(Self.totalOpacity))
             }
             // What is new glows until it has become part of the curve.
-            wave(.new)
+            layer(.new)
                 .fill(isSplit && isBasal ? AmberTheme.iobBasal : AmberTheme.iobBolus)
                 .opacity(1 - progress)
+
+            GeometryReader { plot in
+                let arrival = InsulinRiseLayout(
+                    before: before, after: after, doseTime: doseTime, axis: axis, fullHeight: plot.size.height * share
+                ).arrival(inBasal: isSplit && isBasal)
+                RisingDrop(arrival: arrival, progress: progress)
+                    .fill(AmberTheme.amberLight)
+                EntrySparkle(center: CGPoint(x: arrival.x, y: plot.size.height - arrival.height), progress: progress)
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func wave(_ layer: InsulinWave.Layer) -> InsulinWave {
-        InsulinWave(layer: layer, before: before, after: after, doseTime: doseTime, isBasal: isBasal, axis: axis, share: share, visibleWidth: visibleWidth, progress: progress)
+    private func layer(_ layer: InsulinRise.Layer) -> InsulinRise {
+        InsulinRise(layer: layer, before: before, after: after, doseTime: doseTime, axis: axis, share: share, progress: progress)
     }
 }
 
-private struct InsulinWave: Shape {
+/// The dose on its way up from the bottom of the plot.
+private struct RisingDrop: Shape {
+    let arrival: (x: CGFloat, height: CGFloat)
+    var progress: Double
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    private static let width: CGFloat = 4
+    private static let length: CGFloat = 12
+
+    func path(in rect: CGRect) -> Path {
+        let travelled = EntryMotion.travelled(progress)
+        guard travelled > 0, travelled < 1 else { return Path() }
+        let top = arrival.height * travelled
+        // It grows out of the bottom.
+        let length = min(top, Self.length)
+        return Path(CGRect(x: arrival.x - Self.width / 2, y: rect.maxY - top, width: Self.width, height: length))
+    }
+}
+
+private struct InsulinRise: Shape {
     enum Layer { case basal, bolus, total, new }
 
     let layer: Layer
     let before: [IOBPoint]
     let after: [IOBPoint]
     let doseTime: Date
-    let isBasal: Bool
     let axis: ChartTimeAxis
     let share: Double
-    let visibleWidth: CGFloat
     var progress: Double
 
     var animatableData: Double {
@@ -65,9 +94,9 @@ private struct InsulinWave: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let columns = InsulinWaveLayout(
-            before: before, after: after, doseTime: doseTime, isBasal: isBasal, axis: axis,
-            fullHeight: rect.height * share, visibleWidth: visibleWidth
+        let columns = InsulinRiseLayout(
+            before: before, after: after, doseTime: doseTime, axis: axis,
+            fullHeight: rect.height * share
         ).columns(progress: progress)
 
         let edges = columns.map { column -> (x: CGFloat, bottom: CGFloat, top: CGFloat) in

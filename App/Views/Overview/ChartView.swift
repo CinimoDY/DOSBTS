@@ -299,7 +299,7 @@ struct ChartView: View {
 
             // MARK: - IOB decay curve
             // Computed when doses change, so drop samples the range has moved past.
-            // `insulinWave` draws it while a dose rises.
+            // `risingInsulin` draws it while a dose rises.
             let iobSeries = iobBefore == nil ? iobSeries.filter { timeRange.contains($0.date) } : []
             if !iobSeries.isEmpty {
                 let iobCeiling = IOBPoint.ceiling(iobSeries)
@@ -319,7 +319,7 @@ struct ChartView: View {
                             yEnd: .value("IOB", point.basal.map(from: 0...iobCeiling, to: 0...iobTop)),
                             series: .value("IOB Layer", "Basal")
                         )
-                        .foregroundStyle(AmberTheme.iobBasal.opacity(InsulinWaveView.basalOpacity))
+                        .foregroundStyle(AmberTheme.iobBasal.opacity(InsulinRiseView.basalOpacity))
                         .interpolationMethod(.monotone)
                     }
 
@@ -331,7 +331,7 @@ struct ChartView: View {
                             yEnd: .value("IOB", point.total.map(from: 0...iobCeiling, to: 0...iobTop)),
                             series: .value("IOB Layer", "Bolus")
                         )
-                        .foregroundStyle(AmberTheme.iobBolus.opacity(InsulinWaveView.bolusOpacity))
+                        .foregroundStyle(AmberTheme.iobBolus.opacity(InsulinRiseView.bolusOpacity))
                         .interpolationMethod(.monotone)
                     }
                 } else {
@@ -340,7 +340,7 @@ struct ChartView: View {
                             x: .value("Time", point.date),
                             y: .value("IOB", point.total.map(from: 0...iobCeiling, to: 0...iobTop))
                         )
-                        .foregroundStyle(AmberTheme.iobBolus.opacity(InsulinWaveView.totalOpacity))
+                        .foregroundStyle(AmberTheme.iobBolus.opacity(InsulinRiseView.totalOpacity))
                         .interpolationMethod(.monotone)
                     }
                 }
@@ -456,7 +456,7 @@ struct ChartView: View {
                 .background {
                     ZStack {
                         foodShape
-                        insulinWave
+                        risingInsulin
                     }
                 }
         }
@@ -781,8 +781,7 @@ struct ChartView: View {
             portions: absorbingMeals.filter { $0.id != waiting?.id }.carbPortions,
             dropping: waiting.flatMap { [$0].carbPortions.first },
             dropProgress: dropProgress,
-            axis: timeAxis,
-            visibleWidth: screenWidth
+            axis: timeAxis
         )
     }
 
@@ -811,10 +810,10 @@ struct ChartView: View {
     }
 
     @ViewBuilder
-    private var insulinWave: some View {
+    private var risingInsulin: some View {
         if let iobBefore, let dose = store.state.iobDeliveries.last(where: { store.state.risingDoseIDs.contains($0.id) }) {
             let range = timeAxis.timeRange
-            InsulinWaveView(
+            InsulinRiseView(
                 before: iobBefore.filter { range.contains($0.date) },
                 after: iobSeries.filter { range.contains($0.date) },
                 doseTime: dose.starts,
@@ -822,8 +821,7 @@ struct ChartView: View {
                 isSplit: store.state.showSplitIOB,
                 progress: riseProgress,
                 axis: timeAxis,
-                share: ChartScale.iobTop(store.state.glucoseUnit) / chartTop,
-                visibleWidth: screenWidth
+                share: ChartScale.iobTop(store.state.glucoseUnit) / chartTop
             )
         }
     }
@@ -839,6 +837,7 @@ struct ChartView: View {
             // Another dose may have been logged in the meantime.
             guard store.state.risingDoseIDs == doses else { return }
             iobBefore = nil
+            riseProgress = 0
             store.dispatch(.doseRisePlayed)
         }
     }

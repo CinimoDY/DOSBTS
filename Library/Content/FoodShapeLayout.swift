@@ -46,40 +46,44 @@ struct FoodShapeLayout {
 
     // MARK: Dripping in
 
-    private static let filmDepth: CGFloat = 30
-    private static let dripWidth: CGFloat = 14
+    private static let dripWidth: CGFloat = 15
+    /// The drip hangs lower than the meal until it settles, so a small meal can be seen too.
+    private static let dripExtra: CGFloat = 16
 
-    /// A meal that was just logged: a film runs along the whole top, drips together where
-    /// the meal is, and spreads into its curve below the food already there. Nothing at
-    /// `progress` 0, exactly its part of `bars` at 1.
-    func drippingBars(_ portion: CarbPortion, onto others: [CarbPortion], visibleWidth: CGFloat, progress: Double) -> [CGRect] {
-        let start = axis.x(for: portion.time)
-        let film = GatheringFilm(width: axis.plotWidth, visibleWidth: visibleWidth, target: start + Self.dripWidth / 2)
-        let dripped = GatheringFilm.ease(progress, from: 0.3, to: 0.7)
-        let settled = GatheringFilm.ease(progress, from: 0.65, to: 1)
+    /// A meal that was just logged: it drips down where it was eaten and spreads into its
+    /// curve, below the food already there. Nothing at `progress` 0, exactly its part of
+    /// `bars` at 1.
+    func drippingBars(_ portion: CarbPortion, onto others: [CarbPortion], progress: Double) -> [CGRect] {
+        let settled = EntryMotion.settled(progress)
+        let hanging = EntryMotion.travelled(progress) * (1 - settled)
+        let middle = arrivalX(of: portion)
 
         return columns.compactMap { x, date in
-            let elapsed = date.timeIntervalSince(portion.time)
-            var share = 0.0
-            if elapsed >= 0 {
-                let drip = x < start + Self.dripWidth ? dripped * (1 - settled) : 0
-                let curve = settled > 0
-                    ? CarbAbsorption.remainingFraction(after: elapsed, duration: portion.duration * settled)
-                    : 0
-                share = max(drip, curve)
-            }
             let base = CarbAbsorption.remaining(of: others, at: date)
             let top = depth(base)
-            let food = depth(base + portion.grams * share) - top
-            let height = max(food, Self.filmDepth * Self.dripLength(at: x) * film.amount(at: x, progress: progress))
+            func food(_ share: Double) -> CGFloat { depth(base + portion.grams * share) - top }
+
+            let elapsed = date.timeIntervalSince(portion.time)
+            let curve = elapsed >= 0 && settled > 0
+                ? food(CarbAbsorption.remainingFraction(after: elapsed, duration: portion.duration * settled))
+                : 0
+            let offset = abs(x + Self.barWidth / 2 - middle) / (Self.dripWidth / 2)
+            let drip = offset < 1 ? (food(1) + Self.dripExtra) * hanging * (1 - 0.6 * offset * offset) : 0
+
+            let height = max(drip, curve)
             return height > 0 ? CGRect(x: x, y: top, width: Self.barWidth, height: height) : nil
         }
     }
 
-    /// Uneven, but the same every time: mostly short, with a long drip here and there.
-    private static func dripLength(at x: CGFloat) -> Double {
-        let wave = (2 + sin(Double(x) * 0.17) + sin(Double(x) * 0.071 + 2)) / 4
-        return 0.2 + 0.8 * wave * wave * wave
+    /// The lower edge of a meal at the time it was eaten.
+    func arrival(of portion: CarbPortion, onto others: [CarbPortion]) -> CGPoint {
+        CGPoint(x: arrivalX(of: portion), y: depth(CarbAbsorption.remaining(of: others, at: portion.time) + portion.grams))
+    }
+
+    /// The drip needs its full width, also at the edge of the plot.
+    private func arrivalX(of portion: CarbPortion) -> CGFloat {
+        let half = Self.dripWidth / 2
+        return max(half, min(axis.x(for: portion.time) + half, axis.plotWidth - half))
     }
 
     // MARK: Private

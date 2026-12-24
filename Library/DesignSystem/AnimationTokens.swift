@@ -60,7 +60,7 @@ public enum AnimationTokens {
 
     // MARK: - Logged entry
 
-    /// Food or insulin flows into the chart. Linear: `GatheringFilm` has the easing.
+    /// Food or insulin flows into the chart. Linear: `EntryMotion` has the easing.
     public static let loggedEntry = Animation.linear(duration: 2)
 
     // MARK: - Gesture

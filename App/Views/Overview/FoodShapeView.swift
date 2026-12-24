@@ -14,7 +14,6 @@ struct FoodShapeView: View {
     let dropping: CarbPortion?
     let dropProgress: Double
     let axis: ChartTimeAxis
-    let visibleWidth: CGFloat
 
     static let opacity: Double = 0.45
 
@@ -23,9 +22,13 @@ struct FoodShapeView: View {
             HangingFood(portions: portions, dropping: dropping, axis: axis)
                 .fill(AmberTheme.amber.opacity(Self.opacity)) // same tint for both, so the join can't be seen
             if let dropping {
-                DroppingFood(portion: dropping, others: portions, axis: axis, visibleWidth: visibleWidth, progress: dropProgress)
+                DroppingFood(portion: dropping, others: portions, axis: axis, progress: dropProgress)
                     .fill(AmberTheme.amber)
                     .opacity(1 - (1 - Self.opacity) * dropProgress)
+                GeometryReader { plot in
+                    let layout = FoodShapeLayout(portions: portions + [dropping], axis: axis, plotHeight: plot.size.height)
+                    EntrySparkle(center: layout.arrival(of: dropping, onto: portions), progress: dropProgress)
+                }
             }
         }
         .allowsHitTesting(false)
@@ -51,7 +54,6 @@ private struct DroppingFood: Shape {
     let portion: CarbPortion
     let others: [CarbPortion]
     let axis: ChartTimeAxis
-    let visibleWidth: CGFloat
     var progress: Double
 
     var animatableData: Double {
@@ -61,6 +63,6 @@ private struct DroppingFood: Shape {
 
     func path(in rect: CGRect) -> Path {
         let layout = FoodShapeLayout(portions: others + [portion], axis: axis, plotHeight: rect.height)
-        return Path { $0.addRects(layout.drippingBars(portion, onto: others, visibleWidth: visibleWidth, progress: progress)) }
+        return Path { $0.addRects(layout.drippingBars(portion, onto: others, progress: progress)) }
     }
 }

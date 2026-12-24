@@ -442,7 +442,7 @@ struct FoodAbsorptionTests {
         // The drip ends in the same shape for a slow meal.
         let slow = [pizza].carbPortions[0]
         let layout = FoodShapeLayout(portions: [slow], axis: axis, plotHeight: 200)
-        #expect(layout.drippingBars(slow, onto: [], visibleWidth: 400, progress: 1) == layout.bars([slow]))
+        #expect(layout.drippingBars(slow, onto: [], progress: 1) == layout.bars([slow]))
     }
 
     @Test("the label says about, never 0 for unknown carbs, and nothing when nothing is left")
@@ -476,51 +476,53 @@ struct FoodAbsorptionTests {
         #expect(FoodShapeLayout(portions: [portion(-120, 140)], axis: axis, plotHeight: 200).fullScale == 100)
     }
 
-    @Test("a logged meal drips in from the whole width and ends as exactly its part of the shape")
+    @Test("a logged meal drips down at its own place and ends as exactly its part of the shape")
     func drip() {
         let others = [portion(0, 40)]
         let new = portion(60, 50)
         let layout = FoodShapeLayout(portions: others + [new], axis: axis, plotHeight: 200)
-        #expect(layout.drippingBars(new, onto: others, visibleWidth: 400, progress: 0).isEmpty)
+        #expect(layout.drippingBars(new, onto: others, progress: 0).isEmpty)
 
-        let film = layout.drippingBars(new, onto: others, visibleWidth: 400, progress: 0.28)
-        #expect((film.first?.minX ?? 99) == 0 && (film.last?.maxX ?? 0) > axis.plotWidth - 8)
-        // Halfway it has left the far end and hangs where the meal is.
-        let gathering = layout.drippingBars(new, onto: others, visibleWidth: 400, progress: 0.7)
-        #expect((gathering.last?.maxX ?? 999) < axis.plotWidth - 100)
-        #expect((gathering.max { $0.height < $1.height }?.minX ?? 0) > 95)
+        // First only the drip, and never anything before the meal.
+        let drip = layout.drippingBars(new, onto: others, progress: 0.3)
+        #expect(!drip.isEmpty && drip.allSatisfy { $0.minX > 95 && $0.maxX < 120 })
+        for step in 0...20 {
+            #expect(layout.drippingBars(new, onto: others, progress: Double(step) / 20).allSatisfy { $0.minX > 95 })
+        }
 
-        let landed = layout.drippingBars(new, onto: others, visibleWidth: 400, progress: 1)
+        let landed = layout.drippingBars(new, onto: others, progress: 1)
         for bar in layout.bars(others + [new]) where bar.minX > 102 && bar.height > 1.5 {
             let end = landed.first { $0.minX == bar.minX }?.maxY ?? layout.bars(others).first { $0.minX == bar.minX }?.maxY
             #expect(abs((end ?? 0) - bar.maxY) < 1.01)
         }
-        #expect(landed.allSatisfy { $0.minX > 95 })
+        let edge = landed.first?.maxY ?? 0
+        #expect(abs(layout.arrival(of: new, onto: others).y - edge) < 1)
     }
 
-    @Test("on a chart that scrolls, the film starts from what can be seen")
-    func filmOnScrollingChart() {
-        let film = GatheringFilm(width: 3000, visibleWidth: 400, target: 2900)
-        #expect(film.amount(at: 2510, progress: 0.25) == 1)
-        #expect(film.amount(at: 2510, progress: 0.5) == 0)
-        #expect(film.amount(at: 2800, progress: 0.5) == 1)
-        #expect(film.amount(at: 1000, progress: 0.25) == 0)
-        #expect(film.amount(at: 2900, progress: 1) == 0)
+    @Test("a meal at the very edge of the plot still has a whole drip inside it")
+    func dripAtEdge() {
+        let new = portion(239, 10)
+        let bars = FoodShapeLayout(portions: [new], axis: axis, plotHeight: 200).drippingBars(new, onto: [], progress: 0.35)
+        #expect(bars.count >= 3 && bars.allSatisfy { $0.maxX <= axis.plotWidth })
     }
 
-    @Test("the insulin wave starts as the old curve, swells over the whole width and ends as the new one")
-    func wave() {
+    @Test("a rising dose never moves the curve before it, also when it changes the scale")
+    func rise() {
         let dates = stride(from: 0.0, through: 240, by: 1).map { at($0) }
         let before = dates.map { IOBPoint(date: $0, total: 2, basal: 0.5) }
         let after = dates.map { IOBPoint(date: $0, total: $0 >= at(200) ? 6 : 2, basal: 0.5) }
-        let layout = InsulinWaveLayout(before: before, after: after, doseTime: at(200), isBasal: false, axis: axis, fullHeight: 60, visibleWidth: 400)
+        let layout = InsulinRiseLayout(before: before, after: after, doseTime: at(200), axis: axis, fullHeight: 60)
 
-        #expect(layout.columns(progress: 0).allSatisfy { $0.total == 60 && $0.basal == 15 })
-        #expect(layout.columns(progress: 0.28).allSatisfy { $0.total > 60 && $0.basal == 15 })
-        let end = layout.columns(progress: 1)
-        #expect(abs((end.first?.total ?? 0) - 20) < 0.01)
-        #expect(abs((end.last?.total ?? 0) - 60) < 0.01)
-        #expect(abs((end.first?.basal ?? 0) - 5) < 0.01)
+        for step in 0...20 {
+            let past = zip(dates, layout.columns(progress: Double(step) / 20)).filter { $0.0 < at(200) }
+            #expect(past.allSatisfy { abs($0.1.total - 20) < 0.01 && abs($0.1.basal - 5) < 0.01 })
+        }
+        #expect(abs((layout.columns(progress: 0).last?.total ?? 0) - 20) < 0.01)
+        #expect(abs((layout.columns(progress: 1).last?.total ?? 0) - 60) < 0.01)
+        #expect(abs(layout.arrival(inBasal: false).height - 60) < 0.01)
+        #expect(abs(layout.arrival(inBasal: true).height - 5) < 0.01)
+        // Past the last reading's range it arrives at the edge.
+        #expect(InsulinRiseLayout(before: before, after: after, doseTime: at(300), axis: axis, fullHeight: 60).arrival(inBasal: false).x == axis.plotWidth)
     }
 
     @Test("only doses logged now that still work rise into the curve")

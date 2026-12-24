@@ -7,6 +7,10 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+
+- {test} **Only the new entry moves.** Food you log drips down at its own place, insulin rises from below at its own place, and a small sparkle shows where it landed. The wave and the film across the whole chart are gone, because they looked as if past values had changed. — DMNC-1900
+
 ## [Build 172] — 2026-12-24
 
 ### Changed
