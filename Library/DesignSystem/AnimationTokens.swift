@@ -58,10 +58,10 @@ public enum AnimationTokens {
     /// Snap easing: quick element collapse or cancel (0.15 s easeOut).
     public static let easeSnap = Animation.easeOut(duration: durationShort)
 
-    // MARK: - Food drop
+    // MARK: - Logged entry
 
-    /// A meal drops into the chart. Linear: `FoodShapeLayout` has the fall and the settling.
-    public static let foodDrop = Animation.linear(duration: 0.9)
+    /// Food or insulin flows into the chart. Linear: `GatheringFilm` has the easing.
+    public static let loggedEntry = Animation.linear(duration: 2)
 
     // MARK: - Gesture
 

@@ -261,6 +261,7 @@ enum DirectAction {
     /// `selectedDate` is the day that was asked for: a slow answer for another day is dropped.
     case setSleepSpans(spans: [DateInterval], selectedDate: Date?)
     case mealDropPlayed
+    case doseRisePlayed
 
     // MARK: Staging plate item replace (DMNC-1561)
     /// Debounced DB search for the REPLACE panel (PersonalFood + single-name

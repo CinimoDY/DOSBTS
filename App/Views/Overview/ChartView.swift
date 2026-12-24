@@ -299,10 +299,10 @@ struct ChartView: View {
 
             // MARK: - IOB decay curve
             // Computed when doses change, so drop samples the range has moved past.
-            let iobSeries = iobSeries.filter { timeRange.contains($0.date) }
+            // `insulinWave` draws it while a dose rises.
+            let iobSeries = iobBefore == nil ? iobSeries.filter { timeRange.contains($0.date) } : []
             if !iobSeries.isEmpty {
-                let maxIOB = iobSeries.map(\.total).max() ?? 1.0
-                let iobCeiling = max(maxIOB, 1.0)
+                let iobCeiling = IOBPoint.ceiling(iobSeries)
                 let iobTop = ChartScale.iobTop(store.state.glucoseUnit)
 
                 if store.state.showSplitIOB {
@@ -316,10 +316,10 @@ struct ChartView: View {
                         AreaMark(
                             x: .value("Time", point.date),
                             yStart: .value("Bottom", 0),
-                            yEnd: .value("IOB", point.corrBasal.map(from: 0...iobCeiling, to: 0...iobTop)),
+                            yEnd: .value("IOB", point.basal.map(from: 0...iobCeiling, to: 0...iobTop)),
                             series: .value("IOB Layer", "Basal")
                         )
-                        .foregroundStyle(AmberTheme.iobBasal.opacity(0.85))
+                        .foregroundStyle(AmberTheme.iobBasal.opacity(InsulinWaveView.basalOpacity))
                         .interpolationMethod(.monotone)
                     }
 
@@ -327,11 +327,11 @@ struct ChartView: View {
                     ForEach(Array(iobSeries.enumerated()), id: \.offset) { _, point in
                         AreaMark(
                             x: .value("Time", point.date),
-                            yStart: .value("Bottom", point.corrBasal.map(from: 0...iobCeiling, to: 0...iobTop)),
+                            yStart: .value("Bottom", point.basal.map(from: 0...iobCeiling, to: 0...iobTop)),
                             yEnd: .value("IOB", point.total.map(from: 0...iobCeiling, to: 0...iobTop)),
                             series: .value("IOB Layer", "Bolus")
                         )
-                        .foregroundStyle(AmberTheme.iobBolus.opacity(0.7))
+                        .foregroundStyle(AmberTheme.iobBolus.opacity(InsulinWaveView.bolusOpacity))
                         .interpolationMethod(.monotone)
                     }
                 } else {
@@ -340,7 +340,7 @@ struct ChartView: View {
                             x: .value("Time", point.date),
                             y: .value("IOB", point.total.map(from: 0...iobCeiling, to: 0...iobTop))
                         )
-                        .foregroundStyle(AmberTheme.iobBolus.opacity(0.4))
+                        .foregroundStyle(AmberTheme.iobBolus.opacity(InsulinWaveView.totalOpacity))
                         .interpolationMethod(.monotone)
                     }
                 }
@@ -453,10 +453,19 @@ struct ChartView: View {
         .chartPlotStyle { plot in
             plot
                 .frame(width: timeAxis.plotWidth)
-                .background { foodShape }
+                .background {
+                    ZStack {
+                        foodShape
+                        insulinWave
+                    }
+                }
         }
         .id(Config.chartID)
         .task(id: mealToDrop) { if mealToDrop != nil { dropMeal() } }
+        .task(id: dosesToRaise) { if !dosesToRaise.isEmpty { raiseDoses() } }
+        .onChange(of: store.state.risingDoseIDs) { _, ids in
+            if ids.isEmpty { iobBefore = nil }
+        }
         .onChange(of: store.state.showSmoothedGlucose) {
             if shouldRefresh {
                 DirectLog.info("onChange: sensorGlucoseValues")
@@ -641,7 +650,10 @@ struct ChartView: View {
     @State private var glucoseSegments: [GlucoseSegment] = []
     @State private var rawSensorGlucoseSeries: [GlucoseDatapoint] = []
     @State private var bloodGlucoseSeries: [GlucoseDatapoint] = []
-    @State private var iobSeries: [(date: Date, total: Double, mealSnack: Double, corrBasal: Double)] = []
+    @State private var iobSeries: [IOBPoint] = []
+    /// The curve without the doses that were just logged, until they have risen into it.
+    @State private var iobBefore: [IOBPoint]?
+    @State private var riseProgress: Double = 0
 
     @State private var smoothSensorPointInfos: [Date: GlucoseDatapoint] = [:]
     @State private var rawSensorPointInfos: [Date: GlucoseDatapoint] = [:]
@@ -769,17 +781,19 @@ struct ChartView: View {
             portions: absorbingMeals.filter { $0.id != waiting?.id }.carbPortions,
             dropping: waiting.flatMap { [$0].carbPortions.first },
             dropProgress: dropProgress,
-            axis: timeAxis
+            axis: timeAxis,
+            visibleWidth: screenWidth
         )
     }
 
     /// Only once the chart can be seen: a meal is logged in a sheet, and from any tab.
-    private var mealToDrop: UUID? {
-        guard sheets.activeSheet == nil,
-              store.state.selectedView == DirectConfig.overviewViewTag,
-              store.state.appState == .active else { return nil }
-        return store.state.droppingMealID
+    private var isInSight: Bool {
+        sheets.activeSheet == nil
+            && store.state.selectedView == DirectConfig.overviewViewTag
+            && store.state.appState == .active
     }
+
+    private var mealToDrop: UUID? { isInSight ? store.state.droppingMealID : nil }
 
     private func dropMeal() {
         guard !reduceMotion else {
@@ -788,11 +802,44 @@ struct ChartView: View {
         }
         dropProgress = 0
         // The sheet needs a moment to get out of the way.
-        withAnimation(AnimationTokens.foodDrop.delay(AnimationTokens.durationLong)) {
+        withAnimation(AnimationTokens.loggedEntry.delay(AnimationTokens.durationLong)) {
             dropProgress = 1
         } completion: {
             store.dispatch(.mealDropPlayed)
             dropProgress = 0
+        }
+    }
+
+    @ViewBuilder
+    private var insulinWave: some View {
+        if let iobBefore, let dose = store.state.iobDeliveries.last(where: { store.state.risingDoseIDs.contains($0.id) }) {
+            let range = timeAxis.timeRange
+            InsulinWaveView(
+                before: iobBefore.filter { range.contains($0.date) },
+                after: iobSeries.filter { range.contains($0.date) },
+                doseTime: dose.starts,
+                isBasal: dose.type == .basal,
+                isSplit: store.state.showSplitIOB,
+                progress: riseProgress,
+                axis: timeAxis,
+                share: ChartScale.iobTop(store.state.glucoseUnit) / chartTop,
+                visibleWidth: screenWidth
+            )
+        }
+    }
+
+    private var dosesToRaise: Set<UUID> { isInSight && iobBefore != nil ? store.state.risingDoseIDs : [] }
+
+    private func raiseDoses() {
+        let doses = dosesToRaise
+        riseProgress = 0
+        withAnimation(AnimationTokens.loggedEntry.delay(AnimationTokens.durationLong)) {
+            riseProgress = 1
+        } completion: {
+            // Another dose may have been logged in the meantime.
+            guard store.state.risingDoseIDs == doses else { return }
+            iobBefore = nil
+            store.dispatch(.doseRisePlayed)
         }
     }
 
@@ -964,31 +1011,28 @@ struct ChartView: View {
         let basalModel = ExponentialInsulinModel.basal(diaMinutes: store.state.basalDIAMinutes)
         let iobDeliveries = store.state.iobDeliveries
         let firstTS = firstTimestamp
-        let lastTS = lastTimestamp
+        // Today on to the edge of the chart, like the food: a dose logged now shows at once.
+        let lastTS = store.state.selectedDate == nil ? lastTimestamp?.addingTimeInterval(20 * 60) : lastTimestamp
+        let rising = reduceMotion ? [] : store.state.risingDoseIDs
+        let hasRising = iobDeliveries.contains { rising.contains($0.id) }
 
         calculationQueue.async {
-            var iobPoints: [(date: Date, total: Double, mealSnack: Double, corrBasal: Double)] = []
-
-            if !iobDeliveries.isEmpty, let first = firstTS, let last = lastTS {
+            func curve(_ deliveries: [InsulinDelivery]) -> [IOBPoint] {
+                guard let first = firstTS, let last = lastTS else { return [] }
                 // 1-minute sampling smooths visible step transitions when a
                 // new bolus is delivered between two adjacent samples
                 // (5-min sampling produced visible "cuts" in the area chart).
-                let step: TimeInterval = 60
-                var current = first
-                while current <= last {
-                    let result = computeIOB(
-                        deliveries: iobDeliveries,
-                        bolusModel: bolusModel,
-                        basalModel: basalModel,
-                        at: current
-                    )
-                    iobPoints.append((date: current, total: result.total, mealSnack: result.mealSnackIOB, corrBasal: result.correctionBasalIOB))
-                    current = current.addingTimeInterval(step)
+                return stride(from: first, through: last, by: 60).map { date in
+                    let iob = computeIOB(deliveries: deliveries, bolusModel: bolusModel, basalModel: basalModel, at: date)
+                    return IOBPoint(date: date, total: iob.total, basal: iob.correctionBasalIOB)
                 }
             }
+            let iobPoints = iobDeliveries.isEmpty ? [] : curve(iobDeliveries)
+            let before = hasRising ? curve(iobDeliveries.filter { !rising.contains($0.id) }) : nil
 
             DispatchQueue.main.async {
                 self.iobSeries = iobPoints
+                self.iobBefore = store.state.risingDoseIDs.isEmpty ? nil : before
             }
         }
     }

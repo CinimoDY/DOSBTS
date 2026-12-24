@@ -37,6 +37,13 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         // The middleware-triggered .loadInsulinDeliveryValues round-trip
         // will subsequently replace this with the canonical DB state.
         state.insulinDeliveryValues.append(contentsOf: insulinDeliveryValues)
+        if state.selectedDate == nil {
+            let bolusModel = ExponentialInsulinModel.bolus(preset: state.bolusInsulinPreset)
+            let basalModel = ExponentialInsulinModel.basal(diaMinutes: state.basalDIAMinutes)
+            state.risingDoseIDs = Set(insulinDeliveryValues.filter {
+                computeIOB(deliveries: [$0], bolusModel: bolusModel, basalModel: basalModel, at: max(Date(), $0.starts)).total > 0
+            }.map(\.id))
+        }
 
     case .addMealEntry(mealEntryValues: let mealEntryValues):
         // Optimistic append — same rationale as .addInsulinDelivery above.
@@ -205,7 +212,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setAppState(appState: let appState):
         state.appState = appState
         // Hours later it would look like a new meal.
-        if appState != .active { state.droppingMealID = nil }
+        if appState != .active {
+            state.droppingMealID = nil
+            state.risingDoseIDs = []
+        }
         
     case .setBellmanConnectionState(connectionState: let connectionState):
         state.bellmanConnectionState = connectionState
@@ -610,6 +620,7 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setSelectedReportType(reportType: let reportType):
         // Seen again later, a meal logged on another report would drop in as if it were new.
         state.droppingMealID = nil
+        state.risingDoseIDs = []
 
         // The Chart Lab gate is the single authority: a lab tab can never be
         // selected while the lab is off, whichever surface dispatches it
@@ -671,6 +682,9 @@ func directReducer(state: inout DirectState, action: DirectAction) {
 
     case .mealDropPlayed:
         state.droppingMealID = nil
+
+    case .doseRisePlayed:
+        state.risingDoseIDs = []
 
     // MARK: Staging plate item replace (DMNC-1561)
     case .setPlateItemSearchResults(results: let results):

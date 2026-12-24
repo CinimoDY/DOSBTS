@@ -443,19 +443,71 @@ struct FoodAbsorptionTests {
         #expect(FoodShapeLayout(portions: [portion(-120, 140)], axis: axis, plotHeight: 200).fullScale == 100)
     }
 
-    @Test("a dropped meal starts above the plot and ends as exactly its part of the shape")
-    func drop() {
+    @Test("a logged meal drips in from the whole width and ends as exactly its part of the shape")
+    func drip() {
         let others = [portion(0, 40)]
         let new = portion(60, 50)
         let layout = FoodShapeLayout(portions: others + [new], axis: axis, plotHeight: 200)
-        let start = layout.droppingBars(new, onto: others, progress: 0)
-        #expect(!start.isEmpty && start.allSatisfy { $0.maxY < 0 })
+        #expect(layout.drippingBars(new, onto: others, visibleWidth: 400, progress: 0).isEmpty)
 
-        let landed = layout.droppingBars(new, onto: others, progress: 1)
+        let film = layout.drippingBars(new, onto: others, visibleWidth: 400, progress: 0.28)
+        #expect((film.first?.minX ?? 99) == 0 && (film.last?.maxX ?? 0) > axis.plotWidth - 8)
+        // Halfway it has left the far end and hangs where the meal is.
+        let gathering = layout.drippingBars(new, onto: others, visibleWidth: 400, progress: 0.7)
+        #expect((gathering.last?.maxX ?? 999) < axis.plotWidth - 100)
+        #expect((gathering.max { $0.height < $1.height }?.minX ?? 0) > 95)
+
+        let landed = layout.drippingBars(new, onto: others, visibleWidth: 400, progress: 1)
         for bar in layout.bars(others + [new]) where bar.minX > 102 && bar.height > 1.5 {
             let end = landed.first { $0.minX == bar.minX }?.maxY ?? layout.bars(others).first { $0.minX == bar.minX }?.maxY
             #expect(abs((end ?? 0) - bar.maxY) < 1.01)
         }
+        #expect(landed.allSatisfy { $0.minX > 95 })
+    }
+
+    @Test("on a chart that scrolls, the film starts from what can be seen")
+    func filmOnScrollingChart() {
+        let film = GatheringFilm(width: 3000, visibleWidth: 400, target: 2900)
+        #expect(film.amount(at: 2510, progress: 0.25) == 1)
+        #expect(film.amount(at: 2510, progress: 0.5) == 0)
+        #expect(film.amount(at: 2800, progress: 0.5) == 1)
+        #expect(film.amount(at: 1000, progress: 0.25) == 0)
+        #expect(film.amount(at: 2900, progress: 1) == 0)
+    }
+
+    @Test("the insulin wave starts as the old curve, swells over the whole width and ends as the new one")
+    func wave() {
+        let dates = stride(from: 0.0, through: 240, by: 1).map { at($0) }
+        let before = dates.map { IOBPoint(date: $0, total: 2, basal: 0.5) }
+        let after = dates.map { IOBPoint(date: $0, total: $0 >= at(200) ? 6 : 2, basal: 0.5) }
+        let layout = InsulinWaveLayout(before: before, after: after, doseTime: at(200), isBasal: false, axis: axis, fullHeight: 60, visibleWidth: 400)
+
+        #expect(layout.columns(progress: 0).allSatisfy { $0.total == 60 && $0.basal == 15 })
+        #expect(layout.columns(progress: 0.28).allSatisfy { $0.total > 60 && $0.basal == 15 })
+        let end = layout.columns(progress: 1)
+        #expect(abs((end.first?.total ?? 0) - 20) < 0.01)
+        #expect(abs((end.last?.total ?? 0) - 60) < 0.01)
+        #expect(abs((end.first?.basal ?? 0) - 5) < 0.01)
+    }
+
+    @Test("only doses logged now that still work rise into the curve")
+    func risingDoses() {
+        var state: DirectState = AppState(defaults: makeTestDefaults())
+        func dose(_ hoursAgo: Double) -> InsulinDelivery {
+            let time = Date().addingTimeInterval(-hoursAgo * 3600)
+            return InsulinDelivery(id: UUID(), starts: time, ends: time, units: 4, type: .mealBolus)
+        }
+        let old = dose(20), new = dose(0)
+        directReducer(state: &state, action: .addInsulinDelivery(insulinDeliveryValues: [old, new]))
+        #expect(state.risingDoseIDs == [new.id])
+        directReducer(state: &state, action: .doseRisePlayed)
+        #expect(state.risingDoseIDs.isEmpty)
+        directReducer(state: &state, action: .addInsulinDelivery(insulinDeliveryValues: [new]))
+        directReducer(state: &state, action: .setAppState(appState: .background))
+        #expect(state.risingDoseIDs.isEmpty)
+        state.selectedDate = Date().addingTimeInterval(-86400)
+        directReducer(state: &state, action: .addInsulinDelivery(insulinDeliveryValues: [new]))
+        #expect(state.risingDoseIDs.isEmpty)
     }
 
     @Test("sleep joins short breaks and sources, and leaves out time awake or in bed")

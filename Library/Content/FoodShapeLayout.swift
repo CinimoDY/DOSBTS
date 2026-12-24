@@ -44,36 +44,42 @@ struct FoodShapeLayout {
         }
     }
 
-    // MARK: Dropping in
+    // MARK: Dripping in
 
-    /// Where the block has landed and starts to settle.
-    static let landing: Double = 0.45
-    private static let blockWidth: CGFloat = 14
-    /// How far above the plot a block starts.
-    private static let dropHeight: CGFloat = 56
+    private static let filmDepth: CGFloat = 30
+    private static let dripWidth: CGFloat = 14
 
-    /// A meal that was just logged: a block falls from above the chart, then spreads into
-    /// its curve below the food already there. At `progress` 1 it equals its part of `bars`.
-    func droppingBars(_ portion: CarbPortion, onto others: [CarbPortion], progress: Double) -> [CGRect] {
-        let full = depth(portion.grams)
-        let fall = min(1, progress / Self.landing)
-        let offset = -(1 - fall * fall) * (full + Self.dropHeight)
-        let settling = max(0, (progress - Self.landing) / (1 - Self.landing))
-        let settled = 1 - (1 - settling) * (1 - settling)
-        let blockEnd = axis.x(for: portion.time) + Self.blockWidth
+    /// A meal that was just logged: a film runs along the whole top, drips together where
+    /// the meal is, and spreads into its curve below the food already there. Nothing at
+    /// `progress` 0, exactly its part of `bars` at 1.
+    func drippingBars(_ portion: CarbPortion, onto others: [CarbPortion], visibleWidth: CGFloat, progress: Double) -> [CGRect] {
+        let start = axis.x(for: portion.time)
+        let film = GatheringFilm(width: axis.plotWidth, visibleWidth: visibleWidth, target: start + Self.dripWidth / 2)
+        let dripped = GatheringFilm.ease(progress, from: 0.3, to: 0.7)
+        let settled = GatheringFilm.ease(progress, from: 0.65, to: 1)
 
         return columns.compactMap { x, date in
             let elapsed = date.timeIntervalSince(portion.time)
-            guard elapsed >= 0 else { return nil }
-            let block = x < blockEnd ? 1 - settled : 0
-            let curve = settled > 0
-                ? CarbAbsorption.remainingFraction(after: elapsed, duration: CarbAbsorption.duration * settled)
-                : 0
+            var share = 0.0
+            if elapsed >= 0 {
+                let drip = x < start + Self.dripWidth ? dripped * (1 - settled) : 0
+                let curve = settled > 0
+                    ? CarbAbsorption.remainingFraction(after: elapsed, duration: CarbAbsorption.duration * settled)
+                    : 0
+                share = max(drip, curve)
+            }
             let base = CarbAbsorption.remaining(of: others, at: date)
             let top = depth(base)
-            let height = depth(base + portion.grams * max(block, curve)) - top
-            return height > 0 ? CGRect(x: x, y: top + offset, width: Self.barWidth, height: height) : nil
+            let food = depth(base + portion.grams * share) - top
+            let height = max(food, Self.filmDepth * Self.dripLength(at: x) * film.amount(at: x, progress: progress))
+            return height > 0 ? CGRect(x: x, y: top, width: Self.barWidth, height: height) : nil
         }
+    }
+
+    /// Uneven, but the same every time: mostly short, with a long drip here and there.
+    private static func dripLength(at x: CGFloat) -> Double {
+        let wave = (2 + sin(Double(x) * 0.17) + sin(Double(x) * 0.071 + 2)) / 4
+        return 0.2 + 0.8 * wave * wave * wave
     }
 
     // MARK: Private

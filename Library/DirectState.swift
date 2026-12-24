@@ -171,6 +171,8 @@ protocol DirectState {
     var sleepSpans: [DateInterval] { get set }
     /// A meal that was just logged and has not dropped into the chart yet.
     var droppingMealID: UUID? { get set }
+    /// Doses that were just logged and have not risen into the insulin curve yet.
+    var risingDoseIDs: Set<UUID> { get set }
 
     // MARK: Staging plate item replace (DMNC-1561)
     /// Transient — the REPLACE panel's DB hits, keyed by the query they answer

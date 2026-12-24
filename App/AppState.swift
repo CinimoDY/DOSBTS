@@ -362,6 +362,7 @@ struct AppState: DirectState {
     var mealLeadIn: [MealEntry] = []
     var sleepSpans: [DateInterval] = []
     var droppingMealID: UUID?
+    var risingDoseIDs: Set<UUID> = []
 
     // MARK: Staging plate item replace (DMNC-1561)
     var plateItemSearchResults: PlateItemSearchResults? // transient — loaded on demand, not persisted

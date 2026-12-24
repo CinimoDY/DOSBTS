@@ -10,10 +10,11 @@ import SwiftUI
 
 struct FoodShapeView: View {
     let portions: [CarbPortion]
-    /// A meal that was just logged. It drops in on top of `portions`.
+    /// A meal that was just logged. It drips in below `portions`.
     let dropping: CarbPortion?
     let dropProgress: Double
     let axis: ChartTimeAxis
+    let visibleWidth: CGFloat
 
     static let opacity: Double = 0.45
 
@@ -22,7 +23,7 @@ struct FoodShapeView: View {
             HangingFood(portions: portions, dropping: dropping, axis: axis)
                 .fill(AmberTheme.amber.opacity(Self.opacity)) // same tint for both, so the join can't be seen
             if let dropping {
-                DroppingFood(portion: dropping, others: portions, axis: axis, progress: dropProgress)
+                DroppingFood(portion: dropping, others: portions, axis: axis, visibleWidth: visibleWidth, progress: dropProgress)
                     .fill(AmberTheme.amber)
                     .opacity(1 - (1 - Self.opacity) * dropProgress)
             }
@@ -50,6 +51,7 @@ private struct DroppingFood: Shape {
     let portion: CarbPortion
     let others: [CarbPortion]
     let axis: ChartTimeAxis
+    let visibleWidth: CGFloat
     var progress: Double
 
     var animatableData: Double {
@@ -58,9 +60,7 @@ private struct DroppingFood: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        // Out of sight until it starts to fall.
-        guard progress > 0 else { return Path() }
         let layout = FoodShapeLayout(portions: others + [portion], axis: axis, plotHeight: rect.height)
-        return Path { $0.addRects(layout.droppingBars(portion, onto: others, progress: progress)) }
+        return Path { $0.addRects(layout.drippingBars(portion, onto: others, visibleWidth: visibleWidth, progress: progress)) }
     }
 }

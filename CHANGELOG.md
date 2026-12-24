@@ -7,6 +7,15 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+
+- {test} **Insulin rises in a wave.** When you log a dose, a wave runs along the bottom of the chart to the dose and swells into the insulin curve. — DMNC-1900
+
+### Changed
+
+- {test} **Food drips in.** A meal you log now runs along the whole top of the chart and drips together where it belongs. Before, a block fell in. — DMNC-1900
+- **The insulin curve reaches the edge.** It now runs 20 minutes on, like the food, so a dose you just logged shows at once and not only with the next reading. — DMNC-1900
+
 ## [Build 170] — 2026-12-24
 
 ### Added
