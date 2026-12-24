@@ -7,6 +7,12 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 172] — 2026-12-24
+
+### Changed
+
+- {test} **Food has its own speed.** On the chart, food that is nearly all sugar, like juice, is now gone after about 1 hour. Food with much fat and protein, like pizza, lasts about 5 hours. Everything else keeps 3 hours, also when its nutrients are not known. Tap a meal to see why it differs. It stays an estimate. — DMNC-1888
+
 ## [Build 171] — 2026-12-24
 
 ### Added
