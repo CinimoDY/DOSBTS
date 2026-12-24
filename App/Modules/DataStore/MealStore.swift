@@ -36,11 +36,13 @@ func mealEntryStoreMiddleware() -> Middleware<DirectState, DirectAction> {
                 .eraseToAnyPublisher()
 
         case .updateMealEntry(mealEntry: let mealEntry):
+            // Reload after a failure too: Health may have removed the meal while it was being edited.
             return DataStore.shared.updateMealEntry(mealEntry)
+                .catch { _ in Just(()).setFailureType(to: DirectError.self) }
                 .map { _ in DirectAction.loadMealEntryValues }
                 .eraseToAnyPublisher()
 
-        case .setSelectedDate(selectedDate: _):
+        case .setSelectedDate, .mealsSyncedFromHealth:
             return Just(DirectAction.loadMealEntryValues)
                 .setFailureType(to: DirectError.self)
                 .eraseToAnyPublisher()
@@ -127,6 +129,10 @@ extension DataStore {
                 try db.alter(table: MealEntry.Table) { t in
                     t.add(column: MealEntry.Columns.sugarGrams.name, .double)
                 }
+            }
+
+            migrator.registerMigration("Create HealthSampleLink") { db in
+                try HealthSampleLink.createTable(db)
             }
 
             do {
@@ -236,8 +242,7 @@ extension DataStore {
         }
     }
 
-    /// Stored meals an Apple Health import could duplicate: those in `interval`, plus
-    /// the already imported ones among `ids`, wherever an edit has moved them.
+    /// The meals in `interval`, plus those among `ids`, wherever an edit has moved them.
     func getMealEntries(in interval: DateInterval, orWithIDs ids: [UUID]) async throws -> [MealEntry] {
         guard let dbQueue = dbQueue else {
             throw DirectError.withMessage("Meal entries: database unavailable")

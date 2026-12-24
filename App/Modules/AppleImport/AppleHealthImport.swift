@@ -6,6 +6,7 @@
 import Combine
 import Foundation
 import HealthKit
+import os
 
 func appleHealthImportMiddleware() -> Middleware<DirectState, DirectAction> {
     return appleHealthImportMiddleware(service: LazyService<AppleHealthImportService>(initialization: {
@@ -36,6 +37,13 @@ private func appleHealthImportMiddleware(service: LazyService<AppleHealthImportS
                     .setFailureType(to: DirectError.self)
                     .eraseToAnyPublisher()
             }
+
+        case .completeAppleHealthImportAccess:
+            guard state.appleHealthImport, service.value.healthStoreAvailable else { break }
+
+            let publisher = PassthroughSubject<DirectAction, DirectError>()
+            service.value.requestMissingAccess(state: state, publisher: publisher)
+            return publisher.eraseToAnyPublisher()
 
         case .setAppleHealthImport(enabled: let enabled):
             guard enabled else { break }
@@ -107,15 +115,13 @@ private class AppleHealthImportService {
     }
 
     private let healthStore = HKHealthStore()
-    private var isSyncing = false
+    /// `isWanted`: once more after the running one, which may have missed a new permission.
+    private let syncing = OSAllocatedUnfairLock(initialState: (isRunning: false, isWanted: false))
     private var backgroundDeliveryEnabled = false
 
     private var readPermissions: Set<HKObjectType> {
         Set([
             HKObjectType.quantityType(forIdentifier: .dietaryCarbohydrates)!,
-            HKObjectType.quantityType(forIdentifier: .dietaryEnergyConsumed)!,
-            HKObjectType.quantityType(forIdentifier: .dietaryProtein)!,
-            HKObjectType.quantityType(forIdentifier: .dietaryFatTotal)!,
             HKObjectType.quantityType(forIdentifier: .heartRate)!,
             HKObjectType.quantityType(forIdentifier: .activeEnergyBurned)!,
             HKObjectType.workoutType(),
@@ -123,7 +129,7 @@ private class AppleHealthImportService {
             // Apple Health import asks for it in the same prompt; the lab also
             // completes the grant on its own for users who opted in earlier.
             HKCategoryType(.sleepAnalysis),
-        ])
+        ]).union(HealthNutrient.allCases.map { HKQuantityType($0.identifier) })
     }
 
     func requestAccess(completionHandler: @escaping (_ granted: Bool) -> Void) {
@@ -132,6 +138,23 @@ private class AppleHealthImportService {
                 DirectLog.error("HealthKit import authorization error: \(error.localizedDescription)")
             }
             completionHandler(granted)
+        }
+    }
+
+    /// Asks for what an update added to the permissions, and imports it. Does nothing when all is answered.
+    func requestMissingAccess(state: DirectState, publisher: PassthroughSubject<DirectAction, DirectError>) {
+        Task {
+            do {
+                guard try await healthStore.statusForAuthorizationRequest(toShare: [], read: readPermissions) == .shouldRequest else {
+                    publisher.send(completion: .finished)
+                    return
+                }
+                try await healthStore.requestAuthorization(toShare: [], read: readPermissions)
+                syncAll(state: state, publisher: publisher, againIfRunning: true)
+            } catch {
+                DirectLog.error("HealthKit import authorization error: \(error.localizedDescription)")
+                publisher.send(completion: .finished)
+            }
         }
     }
 
@@ -158,29 +181,44 @@ private class AppleHealthImportService {
 
     // MARK: - Sync All
 
-    func syncAll(state: DirectState, publisher: PassthroughSubject<DirectAction, DirectError>) {
-        guard !isSyncing else {
+    func syncAll(state: DirectState, publisher: PassthroughSubject<DirectAction, DirectError>, againIfRunning: Bool = false) {
+        let starts = syncing.withLock { syncing in
+            guard syncing.isRunning else {
+                syncing.isRunning = true
+                return true
+            }
+            if againIfRunning { syncing.isWanted = true }
+            return false
+        }
+        guard starts else {
             publisher.send(completion: .finished)
             return
         }
-        isSyncing = true
 
         let dateRange = dateInterval(for: state)
+        let selectedDay = state.selectedDate == nil ? nil : dateRange
         let ownBundleID = Bundle.main.bundleIdentifier ?? ""
         let date = state.selectedDate ?? Date()
         let excludedSources = Set(state.healthImportExcludedSources)
 
         Task {
             defer {
-                self.isSyncing = false
-                publisher.send(completion: .finished)
+                let again = self.syncing.withLock { syncing in
+                    defer { syncing = (false, false) }
+                    return syncing.isWanted
+                }
+                if again {
+                    self.syncAll(state: state, publisher: publisher)
+                } else {
+                    publisher.send(completion: .finished)
+                }
             }
 
             // Nutrition sync
             do {
-                let meals = try await fetchNutritionSamples(dateRange: dateRange, ownBundleID: ownBundleID, excludedSources: excludedSources)
-                if !meals.isEmpty {
-                    publisher.send(.addMealEntry(mealEntryValues: meals))
+                try await syncRecentMeals(ownBundleID: ownBundleID, excludedSources: excludedSources, publisher: publisher)
+                if let selectedDay, EntryLock.isLocked(selectedDay.start) {
+                    try await addMissingMeals(of: selectedDay, ownBundleID: ownBundleID, excludedSources: excludedSources, publisher: publisher)
                 }
             } catch {
                 DirectLog.error("HealthKit nutrition sync error: \(error.localizedDescription)")
@@ -225,33 +263,104 @@ private class AppleHealthImportService {
 
     // MARK: - Private: Nutrition Fetch
 
-    private func fetchNutritionSamples(dateRange: DateInterval, ownBundleID: String, excludedSources: Set<String> = []) async throws -> [MealEntry] {
-        let carbType = HKQuantityType(.dietaryCarbohydrates)
-        // Wider by the fuzzy match, so a second app's copy of a meal at the edge is seen with it.
-        let predicate = HKQuery.predicateForSamples(withStart: dateRange.start.addingTimeInterval(-300), end: dateRange.end.addingTimeInterval(300))
+    private static let anchorKey = "libre-direct.settings.health-meal-anchor"
 
-        let descriptor = HKSampleQueryDescriptor(
-            predicates: [.quantitySample(type: carbType, predicate: predicate)],
-            sortDescriptors: [SortDescriptor(\.startDate)]
+    /// Imports the meals of the last 48 hours and follows what other apps corrected or deleted
+    /// in Health since the last sync.
+    private func syncRecentMeals(ownBundleID: String, excludedSources: Set<String>, publisher: PassthroughSubject<DirectAction, DirectError>) async throws {
+        let now = Date()
+        let firstTime = now.addingTimeInterval(-Double(EntryLock.hours) * 3600)
+        // A meal moved here to a later time can still be corrected when its sample is older.
+        let range = DateInterval(start: firstTime.addingTimeInterval(-24 * 3600), end: now)
+
+        // Before the samples: a change between the two reads is then seen again next time.
+        let (deleted, anchor) = try await fetchDeletedCarbs(from: range.start)
+        let samples = try await fetchFoods(in: range, ownBundleID: ownBundleID, excludedSources: excludedSources)
+        let deletedHere = DeletedHealthImports.ids()
+
+        let sync = try await DataStore.shared.syncHealthMeals(in: range, samples: samples, deletedInHealth: deleted, now: now) {
+            $0.apply(samples: samples, deletedInHealth: deleted, deletedHere: deletedHere, excludedSources: excludedSources, addingFrom: firstTime, now: now)
+        }
+
+        // Only now: if the app stops before, Health reports the deletions again.
+        if let anchor, let data = try? NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true) {
+            UserDefaults.standard.set(data, forKey: Self.anchorKey)
+        }
+        send(sync, to: publisher)
+    }
+
+    /// The meals of a past day, which are locked already.
+    private func addMissingMeals(of day: DateInterval, ownBundleID: String, excludedSources: Set<String>, publisher: PassthroughSubject<DirectAction, DirectError>) async throws {
+        let now = Date()
+        let samples = try await fetchFoods(in: day, ownBundleID: ownBundleID, excludedSources: excludedSources)
+        let deletedHere = DeletedHealthImports.ids()
+        let sync = try await DataStore.shared.syncHealthMeals(in: day, samples: samples, now: now) {
+            $0.apply(samples: samples, deletedHere: deletedHere, addingFrom: day.start, now: now)
+        }
+        send(sync, to: publisher)
+    }
+
+    private func send(_ sync: HealthMealSync, to publisher: PassthroughSubject<DirectAction, DirectError>) {
+        let (added, updated, removed) = (sync.added, sync.updated, sync.removed)
+        guard !added.isEmpty || !updated.isEmpty || !removed.isEmpty else { return }
+        publisher.send(.mealsSyncedFromHealth(added: added, updated: updated, removed: removed))
+    }
+
+    /// Carb samples deleted in Health since the last sync.
+    private func fetchDeletedCarbs(from start: Date) async throws -> (Set<UUID>, HKQueryAnchor?) {
+        let anchor = UserDefaults.standard.data(forKey: Self.anchorKey)
+            .flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: $0) }
+        let descriptor = HKAnchoredObjectQueryDescriptor(
+            predicates: [.quantitySample(type: HKQuantityType(.dietaryCarbohydrates), predicate: HKQuery.predicateForSamples(withStart: start, end: nil))],
+            anchor: anchor,
+            limit: nil
         )
-        let samples = try await descriptor.result(for: healthStore)
+        let result = try await descriptor.result(for: healthStore)
+        return (Set(result.deletedObjects.map(\.uuid)), result.newAnchor)
+    }
 
-        // Filter out our own exports and excluded sources
-        let externalSamples = samples.filter { sample in
+    /// Carb samples of other apps with the nutrients logged for the same food.
+    private func fetchFoods(in range: DateInterval, ownBundleID: String, excludedSources: Set<String>) async throws -> [HealthCarbs] {
+        // Wider by the fuzzy match, so a second app's copy of a meal at the edge is seen with it.
+        let predicate = HKQuery.predicateForSamples(withStart: range.start.addingTimeInterval(-300), end: range.end.addingTimeInterval(300))
+
+        let carbs = try await fetchQuantities(.dietaryCarbohydrates, predicate: predicate).filter { sample in
             sample.sourceRevision.source.bundleIdentifier != ownBundleID
                 && !excludedSources.contains(sample.sourceRevision.source.name)
         }
+        guard !carbs.isEmpty else { return [] }
 
-        guard !externalSamples.isEmpty else { return [] }
+        // A nutrient without permission stays unknown and must not stop the carbs.
+        var amounts: [HealthNutrient: [HealthAmount]] = [:]
+        for nutrient in HealthNutrient.allCases {
+            do {
+                amounts[nutrient] = try await fetchQuantities(nutrient.identifier, predicate: predicate)
+                    .map { HealthAmount($0, unit: nutrient.unit) }
+            } catch {
+                DirectLog.info("HealthKit \(nutrient) not read: \(error.localizedDescription)")
+            }
+        }
 
-        // From the database: `state.mealEntryValues` is still empty on a cold launch.
-        // The margin covers the fuzzy match at the edges of the range.
-        let existingMeals = try await DataStore.shared.getMealEntries(
-            in: DateInterval(start: dateRange.start.addingTimeInterval(-600), end: dateRange.end.addingTimeInterval(600)),
-            orWithIDs: externalSamples.map(\.uuid)
-        )
+        var foods: [Set<UUID>] = []
+        do {
+            let descriptor = HKSampleQueryDescriptor(
+                predicates: [.correlation(type: HKCorrelationType(.food), predicate: predicate)],
+                sortDescriptors: [SortDescriptor(\.startDate)]
+            )
+            foods = try await descriptor.result(for: healthStore).map { Set($0.objects.map(\.uuid)) }
+        } catch {
+            DirectLog.info("HealthKit foods not read: \(error.localizedDescription)")
+        }
 
-        return newImportedMeals(from: externalSamples.map(HealthCarbs.init), existingMeals: existingMeals, deletedIDs: DeletedHealthImports.ids())
+        let nutrients = matchNutrients(to: carbs.map { HealthAmount($0, unit: .gram()) }, amounts: amounts, foods: foods)
+        return carbs.map { HealthCarbs($0, nutrients: nutrients[$0.uuid] ?? HealthNutrients()) }
+    }
+
+    private func fetchQuantities(_ identifier: HKQuantityTypeIdentifier, predicate: NSPredicate) async throws -> [HKQuantitySample] {
+        try await HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: HKQuantityType(identifier), predicate: predicate)],
+            sortDescriptors: [SortDescriptor(\.startDate)]
+        ).result(for: healthStore)
     }
 
     // MARK: - Private: Exercise Fetch
@@ -350,93 +459,6 @@ private class AppleHealthImportService {
             let start = end.addingTimeInterval(-Double(DirectConfig.lastChartHours) * 3600)
             return DateInterval(start: start, end: end)
         }
-    }
-}
-
-// MARK: - Imported meals
-
-/// What an import needs from a carb sample. A struct because the source of an
-/// `HKQuantitySample` cannot be set, so tests could not tell two apps apart.
-struct HealthCarbs {
-    let uuid: UUID
-    let syncIdentifier: String?
-    let sourceID: String
-    let sourceName: String
-    let date: Date
-    let grams: Double
-
-    /// The same food as far as Health can tell: within 5 minutes and 0.1 g.
-    func matches(date otherDate: Date, grams otherGrams: Double?) -> Bool {
-        guard let otherGrams else { return false }
-        return abs(otherDate.timeIntervalSince(date)) < 300 && abs(otherGrams - grams) < 0.1
-    }
-}
-
-extension HealthCarbs {
-    init(_ sample: HKQuantitySample) {
-        uuid = sample.uuid
-        syncIdentifier = sample.metadata?[HKMetadataKeySyncIdentifier] as? String
-        sourceID = sample.sourceRevision.source.bundleIdentifier
-        sourceName = sample.sourceRevision.source.name
-        date = sample.startDate
-        grams = sample.quantity.doubleValue(for: .gram())
-    }
-}
-
-/// Entries the user deleted. Their samples are still in Health, so the next sync would
-/// bring them back.
-enum DeletedHealthImports {
-    private static let key = "libre-direct.settings.deleted-health-imports"
-    private static let limit = 500
-
-    static func ids(in defaults: UserDefaults = .standard) -> Set<UUID> {
-        Set((defaults.stringArray(forKey: key) ?? []).compactMap(UUID.init(uuidString:)))
-    }
-
-    /// Workouts stored before they took Health's UUID can only be known by their start.
-    static func workoutStarts(in defaults: UserDefaults = .standard) -> Set<Date> {
-        Set((defaults.stringArray(forKey: key) ?? []).compactMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:)))
-    }
-
-    static func add(_ id: UUID, to defaults: UserDefaults = .standard) {
-        add(id.uuidString, to: defaults)
-    }
-
-    static func addWorkout(startingAt start: Date, to defaults: UserDefaults = .standard) {
-        add(String(start.toRounded(on: 1, .minute).timeIntervalSince1970), to: defaults)
-    }
-
-    private static func add(_ entry: String, to defaults: UserDefaults) {
-        let stored = (defaults.stringArray(forKey: key) ?? []).filter { $0 != entry }
-        defaults.set(Array((stored + [entry]).suffix(limit)), forKey: key)
-    }
-}
-
-/// Turns carb samples from other apps into meals, skipping those already stored or deleted.
-/// The meal takes the sample's UUID, so an imported meal is still recognised after
-/// the user changes its carbs or time.
-func newImportedMeals(from samples: [HealthCarbs], existingMeals: [MealEntry], deletedIDs: Set<UUID> = []) -> [MealEntry] {
-    let existingIDs = Set(existingMeals.map { $0.id.uuidString }).union(deletedIDs.map(\.uuidString))
-
-    // Stored samples as Health has them: the meal may have been edited since, and a second
-    // app's copy would no longer match it.
-    let stored = samples.filter { existingIDs.contains($0.uuid.uuidString) }
-    var accepted: [HealthCarbs] = []
-    for sample in samples {
-        if existingIDs.contains(sample.uuid.uuidString) { continue }
-
-        if let syncID = sample.syncIdentifier, existingIDs.contains(syncID) { continue }
-
-        if existingMeals.contains(where: { sample.matches(date: $0.timestamp, grams: $0.carbsGrams) }) { continue }
-
-        // Two apps often both report one meal. Two alike from one app are two servings.
-        if (stored + accepted).contains(where: { $0.sourceID != sample.sourceID && sample.matches(date: $0.date, grams: $0.grams) }) { continue }
-
-        accepted.append(sample)
-    }
-
-    return accepted.map {
-        MealEntry(id: $0.uuid, timestamp: $0.date, mealDescription: $0.sourceName, carbsGrams: $0.grams, isImported: true)
     }
 }
 

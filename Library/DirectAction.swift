@@ -30,6 +30,8 @@ enum DirectAction {
     /// Siri stored the entry in the database itself; only Apple Health and Nightscout still need it.
     case exportInsulinStoredOutsideStore(insulinDelivery: InsulinDelivery)
     case exportMealStoredOutsideStore(mealEntry: MealEntry)
+    /// Already in the database: reload, don't store again.
+    case mealsSyncedFromHealth(added: [MealEntry], updated: [MealEntry], removed: [MealEntry])
     case addJournalNote(journalNoteValues: [JournalNote])
     case addTreatmentEvent(treatmentEvent: TreatmentEvent)
     case deleteFavoriteFood(favoriteFood: FavoriteFood)
@@ -62,6 +64,8 @@ enum DirectAction {
     case requestAppleCalendarAccess(enabled: Bool)
     case requestAppleHealthAccess(enabled: Bool)
     case requestAppleHealthImportAccess(enabled: Bool)
+    /// Import is on: ask for permissions that an update added.
+    case completeAppleHealthImportAccess
     case resetSensor
     case resetError
     case selectCalendarTarget(id: String?)

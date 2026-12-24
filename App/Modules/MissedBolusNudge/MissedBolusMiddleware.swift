@@ -51,10 +51,14 @@ func missedBolusNudgeMiddleware() -> Middleware<DirectState, DirectAction> {
         case .logHypoTreatment(favorite: _, alarmFiredAt: _, overrideTimestamp: _, mealEntryId: let mealEntryId):
             hypoTreatmentMealIds.insert(mealEntryId)
 
-        case .addMealEntry, .updateMealEntry:
+        case .addMealEntry, .updateMealEntry, .mealsSyncedFromHealth:
+            var changed: [MealEntry] = []
+            var removed: [MealEntry] = []
+            if case .updateMealEntry(mealEntry: let meal) = action { changed = [meal] }
+            if case .mealsSyncedFromHealth(added: _, updated: let updated, removed: let gone) = action { (changed, removed) = (updated, gone) }
+
             // Before the guards below: a late correction must still cancel.
-            if case .updateMealEntry(mealEntry: let meal) = action,
-               !MissedBolusDetector.needsBolus(meal: meal, deliveries: recentDeliveries(state), now: Date()) {
+            for meal in removed + changed.filter({ !MissedBolusDetector.needsBolus(meal: $0, deliveries: recentDeliveries(state), now: Date()) }) {
                 DirectNotifications.shared.removeNotification(identifier: "\(nudgeNotificationBase)-\(meal.id.uuidString)")
                 scheduledMeals[meal.id] = nil
             }

@@ -43,6 +43,10 @@ func mealImpactStoreMiddleware() -> Middleware<DirectState, DirectAction> {
         case .updateMealEntry(mealEntry: let mealEntry):
             DataStore.shared.deleteMealImpact(ofMovedMeal: mealEntry)
 
+        case .mealsSyncedFromHealth(added: _, updated: let updated, removed: let removed):
+            removed.forEach { DataStore.shared.deleteMealImpact(byMealEntryId: $0.id) }
+            updated.forEach { DataStore.shared.deleteMealImpact(ofMovedMeal: $0) }
+
         default:
             break
         }

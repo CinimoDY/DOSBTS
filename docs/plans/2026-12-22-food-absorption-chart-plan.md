@@ -1,7 +1,7 @@
 # Food absorption on the chart, correct times, sleep and Siri insulin
 
 Tracking: DMNC-1888 (idea and decisions, verbatim). Related: DMNC-1502 (absorption model).
-Status: Phase 1 is in Build 167, phase 2 is built for Build 168. Phases 3 and 4 are open. No sub-issues yet.
+Status: Phase 1 is in Build 167, phase 2 is built for Build 168. Phase 3 is built for Build 170. Phase 4 is open. No sub-issues yet.
 
 ## Decided by Dom (2026-12-22)
 
@@ -42,7 +42,9 @@ As built: the scale is fixed at 100 g for 30% of the plot height and only stretc
 6. Drop animation only for a meal just logged, using `AnimationTokens`; none with Reduce Motion.
 7. The shape is labelled as an estimate. No dosing language.
 
-## Phase 3: more from Health
+## Phase 3: more from Health (built, Build 170)
+
+As built: only deletions that Health reports count, a missing sample never removes a meal. Nutrients that can't be matched to one food stay unknown. Reading fibre and sugar is a new permission, asked for when the Apple Health settings are opened.
 
 1. Import protein, fat, fibre, sugar and calories with the carbs of a meal from another app.
 2. Follow corrections and deletions made in Health within the 48 hours. A corrected sample arrives with a new UUID, so it must replace the old meal, not add a second one.

@@ -160,6 +160,24 @@ struct CombinedEntryEditView: View {
         original == nil && total == 0 && !edited ? nil : total
     }
 
+    /// Only what the user changed. The rest comes from the meal as it is now: Apple Health may
+    /// have corrected it while the editor was open.
+    static func edited(_ original: MealEntry, current: MealEntry, time: Date, description: String, carbs: Double?) -> MealEntry {
+        MealEntry(
+            id: original.id,
+            timestamp: time == original.timestamp ? current.timestamp : time,
+            mealDescription: description == original.mealDescription ? current.mealDescription : description,
+            carbsGrams: carbs == original.carbsGrams ? current.carbsGrams : carbs,
+            proteinGrams: current.proteinGrams,
+            fatGrams: current.fatGrams,
+            calories: current.calories,
+            fiberGrams: current.fiberGrams,
+            sugarGrams: current.sugarGrams,
+            analysisSessionId: current.analysisSessionId,
+            isImported: current.isImported
+        )
+    }
+
     /// Emptying a meal deletes it. One that had no name and no carbs to begin with
     /// was not emptied: the user changed something else, like its time.
     static func isCleared(_ original: MealEntry, description: String, total: Double) -> Bool {
@@ -246,18 +264,12 @@ struct CombinedEntryEditView: View {
                 // Persist `description` as-typed. Empty strings trim to empty in the
                 // constructor; the Save button is gated by `isSaveEnabled` so users
                 // can't reach this path with an empty description and non-zero carbs.
-                let updated = MealEntry(
-                    id: original.id,
-                    timestamp: mealTime,
-                    mealDescription: description,
-                    carbsGrams: Self.savedCarbs(original: original.carbsGrams, total: totalCarbs, edited: carbsEdited),
-                    proteinGrams: original.proteinGrams,
-                    fatGrams: original.fatGrams,
-                    calories: original.calories,
-                    fiberGrams: original.fiberGrams,
-                    sugarGrams: original.sugarGrams,
-                    analysisSessionId: original.analysisSessionId,
-                    isImported: original.isImported
+                let updated = Self.edited(
+                    original,
+                    current: store.state.mealEntryValues.first { $0.id == original.id } ?? original,
+                    time: mealTime,
+                    description: description,
+                    carbs: Self.savedCarbs(original: original.carbsGrams, total: totalCarbs, edited: carbsEdited)
                 )
                 store.dispatch(.updateMealEntry(mealEntry: updated))
             }

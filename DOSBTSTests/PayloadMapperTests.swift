@@ -115,10 +115,6 @@ struct NightscoutMapperTests {
 struct AppleHealthMealTests {
     private let time = Date(timeIntervalSince1970: 1_700_000_000)
 
-    private func sample(carbs: Double, from source: String = "Diary", minutes: Double = 0) -> HealthCarbs {
-        HealthCarbs(uuid: UUID(), syncIdentifier: nil, sourceID: source, sourceName: source, date: time.addingTimeInterval(minutes * 60), grams: carbs)
-    }
-
     /// A database as an earlier build left it, with one meal.
     private func oldStore(_ meal: MealEntry) throws -> DataStore {
         let queue = try DatabaseQueue()
@@ -155,31 +151,8 @@ struct AppleHealthMealTests {
         #expect(byTimeOrID.map(\.sugarGrams) == [nil, 7])
     }
 
-    @Test("one meal reported by two apps is imported once, two servings from one app stay two")
-    func twoSources() {
-        let samples = [sample(carbs: 15), sample(carbs: 15), sample(carbs: 15, from: "Scale", minutes: 2), sample(carbs: 15, from: "Scale", minutes: 2)]
-        #expect(newImportedMeals(from: samples, existingMeals: []).map(\.mealDescription) == ["Diary", "Diary"])
-        #expect(newImportedMeals(from: [sample(carbs: 15), sample(carbs: 40, from: "Scale")], existingMeals: []).count == 2)
-        #expect(newImportedMeals(from: [sample(carbs: 15), sample(carbs: 15, from: "Scale", minutes: 30)], existingMeals: []).count == 2)
-    }
-
-    @Test("a second app's copy stays out after the imported meal was edited")
-    func twoSourcesAfterEdit() throws {
-        let samples = [sample(carbs: 30, from: "Scale"), sample(carbs: 30)]
-        let imported = try #require(newImportedMeals(from: samples, existingMeals: []).first)
-        let edited = MealEntry(id: imported.id, timestamp: time.addingTimeInterval(3600), mealDescription: "Lunch", carbsGrams: 55, isImported: true)
-        #expect(newImportedMeals(from: samples, existingMeals: [edited]).isEmpty)
-        #expect(newImportedMeals(from: samples.reversed(), existingMeals: [edited]).isEmpty)
-        // A second serving from the same app is still new.
-        #expect(newImportedMeals(from: samples + [sample(carbs: 30, from: "Scale")], existingMeals: [edited]).isEmpty == false)
-    }
-
-    @Test("a deleted import stays deleted, and so does another app's copy of it")
-    func deletedStaysDeleted() {
-        let deleted = sample(carbs: 15)
-        let samples = [deleted, sample(carbs: 15, from: "Scale"), sample(carbs: 40, minutes: 60)]
-        #expect(newImportedMeals(from: samples, existingMeals: [], deletedIDs: [deleted.uuid]).map(\.carbsGrams) == [40])
-
+    @Test("deleted entries are remembered, the oldest are dropped first")
+    func deletedEntries() {
         let defaults = makeTestDefaults()
         let ids = (0 ..< 501).map { _ in UUID() }
         ids.forEach { DeletedHealthImports.add($0, to: defaults) }
@@ -192,26 +165,471 @@ struct AppleHealthMealTests {
     }
 
     @Test("a logged meal is exported, an imported one never is")
-    func importedMealsAreNotExported() throws {
+    func importedMealsAreNotExported() {
         let logged = MealEntry(timestamp: time, mealDescription: "Toast", carbsGrams: 30, calories: 150, sugarGrams: 4)
         let samples = logged.toHealthNutritionSamples()
         #expect(samples.map(\.sampleType) == [HKQuantityType(.dietaryCarbohydrates), HKQuantityType(.dietaryEnergyConsumed), HKQuantityType(.dietarySugar)])
         #expect(samples.first?.quantity.doubleValue(for: .gram()) == 30)
         #expect(samples.first?.metadata?[HKMetadataKeySyncIdentifier] as? String == logged.id.uuidString)
 
-        let imported = try #require(newImportedMeals(from: [sample(carbs: 30)], existingMeals: []).first)
-        #expect(imported.carbsGrams == 30)
+        let imported = MealEntry(id: UUID(), timestamp: time, mealDescription: "Diary", carbsGrams: 30, isImported: true)
         #expect(imported.toHealthNutritionSamples().isEmpty)
         #expect(QuantityCommit.scaled(imported, count: 3).toHealthNutritionSamples().isEmpty)
     }
+}
 
-    @Test("an imported meal is not imported again after its carbs and time were changed")
-    func editedImportIsRecognised() throws {
-        let source = sample(carbs: 30)
-        let imported = try #require(newImportedMeals(from: [source], existingMeals: []).first)
-        let edited = MealEntry(id: imported.id, timestamp: time.addingTimeInterval(3600), mealDescription: "Lunch", carbsGrams: 55, isImported: imported.isImported)
-        #expect(newImportedMeals(from: [source], existingMeals: [edited]).isEmpty)
-        #expect(newImportedMeals(from: [source], existingMeals: []).count == 1)
+// MARK: - Corrections in Apple Health
+
+@Suite("Apple Health meal sync")
+struct HealthMealSyncTests {
+    private let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+    /// Several syncs in a row, as the app does them, on what the last one left.
+    private struct Phone {
+        var meals: [MealEntry] = []
+        var links: [HealthSampleLink] = []
+        let now: Date
+
+        @discardableResult
+        mutating func sync(_ samples: [HealthCarbs], deleted: [HealthCarbs] = [], excluded: Set<String> = [], deletedHere: Set<UUID> = [], hoursLater: Double = 0) -> HealthMealSync {
+            let time = now.addingTimeInterval(hoursLater * 3600)
+            var sync = HealthMealSync(meals: meals, links: links)
+            sync.apply(samples: samples, deletedInHealth: Set(deleted.map(\.uuid)), deletedHere: deletedHere, excludedSources: excluded, addingFrom: time.addingTimeInterval(-48 * 3600), now: time)
+            meals = sync.meals.values.sorted { $0.timestamp < $1.timestamp }
+            links = Array(sync.links.values)
+            return sync
+        }
+
+        /// What the user does in the entry editor.
+        mutating func edit(_ index: Int, carbs: Double? = nil, minutes: Double = 0) {
+            let meal = meals[index]
+            meals[index] = MealEntry(id: meal.id, timestamp: meal.timestamp.addingTimeInterval(minutes * 60), mealDescription: "Mine", carbsGrams: carbs ?? meal.carbsGrams, proteinGrams: meal.proteinGrams, isImported: meal.isImported)
+        }
+
+        var carbs: [Double?] { meals.map(\.carbsGrams) }
+    }
+
+    private func sample(_ carbs: Double, hoursAgo: Double = 2, from source: String = "Diary", syncID: String? = nil, nutrients: HealthNutrients = HealthNutrients()) -> HealthCarbs {
+        HealthCarbs(uuid: UUID(), syncIdentifier: syncID, sourceID: source, sourceName: source, date: now.addingTimeInterval(-hoursAgo * 3600), grams: carbs, nutrients: nutrients)
+    }
+
+    // MARK: Importing
+
+    @Test("a meal is imported once, with its nutrients")
+    func importing() {
+        var phone = Phone(now: now)
+        let meal = sample(30, nutrients: HealthNutrients(protein: 9, sugar: 0))
+        #expect(phone.sync([meal]).added.map(\.id) == [meal.uuid])
+        #expect(phone.meals.map(\.proteinGrams) == [9])
+        #expect(phone.meals.map(\.sugarGrams) == [0])
+        #expect(phone.meals.map(\.fatGrams) == [nil])
+        #expect(phone.meals.map(\.isImported) == [true])
+        phone.edit(0, carbs: 55, minutes: 60)
+        let again = phone.sync([meal])
+        #expect(again.added.isEmpty && again.updated.isEmpty && again.savedLinks.isEmpty)
+        #expect(phone.carbs == [55])
+        // Too old to be added, only read to recognise meals.
+        #expect(phone.sync([sample(30, hoursAgo: 49)]).added.isEmpty)
+    }
+
+    @Test("one meal reported by two apps is imported once, two servings from one app stay two")
+    func twoApps() {
+        var phone = Phone(now: now)
+        phone.sync([sample(15), sample(15), sample(15, from: "Scale"), sample(15, from: "Scale")])
+        #expect(phone.carbs == [15, 15])
+        phone.sync([sample(15, hoursAgo: 1, from: "Scale")])
+        #expect(phone.carbs == [15, 15, 15])
+    }
+
+    @Test("a second app's copy stays out after the meal was corrected here, or in one or both apps")
+    func twoAppsCorrected() {
+        var phone = Phone(now: now)
+        let diary = sample(30), scale = sample(30, from: "Scale")
+        phone.sync([diary, scale])
+        phone.edit(0, carbs: 25, minutes: 60)
+        phone.sync([diary, scale])
+        #expect(phone.carbs == [25])
+
+        let newDiary = sample(45)
+        phone.sync([newDiary, scale], deleted: [diary])
+        #expect(phone.carbs == [45])
+        phone.sync([newDiary, sample(45, from: "Scale")], deleted: [scale])
+        #expect(phone.carbs == [45])
+    }
+
+    @Test("the diary's copy of a meal logged here stays out, also after it was corrected on either side")
+    func ownMeal() {
+        var phone = Phone(meals: [MealEntry(timestamp: now.addingTimeInterval(-7200), mealDescription: "Own", carbsGrams: 30)], now: now)
+        let own = phone.meals[0].id
+        let diary = sample(30)
+        phone.sync([diary])
+        phone.edit(0, carbs: 40)
+        phone.sync([diary])
+        #expect(phone.carbs == [40])
+        let new = sample(35)
+        phone.sync([new], deleted: [diary])
+        #expect(phone.carbs == [40])
+        phone.sync([], deleted: [new])
+        #expect(phone.meals.map(\.id) == [own])
+    }
+
+    // MARK: Corrections and deletions
+
+    @Test("a corrected sample changes the meal, which keeps its id")
+    func correction() {
+        var phone = Phone(now: now)
+        let old = sample(30, nutrients: HealthNutrients(protein: 5, fat: 2))
+        phone.sync([old])
+        let new = sample(45, nutrients: HealthNutrients(protein: 9))
+        let result = phone.sync([new], deleted: [old])
+        #expect(result.added.isEmpty && result.removed.isEmpty)
+        #expect(result.updated.map(\.id) == [old.uuid])
+        #expect(phone.carbs == [45])
+        #expect(phone.meals.map(\.proteinGrams) == [9])
+        #expect(phone.meals.map(\.fatGrams) == [nil])
+        // And once more, now under its second UUID.
+        phone.sync([sample(50)], deleted: [new])
+        #expect(phone.carbs == [50])
+    }
+
+    @Test("a meal deleted in Health goes, one that is only missing from the answer stays")
+    func deletion() {
+        var phone = Phone(now: now)
+        let old = sample(30)
+        phone.sync([old])
+        #expect(phone.sync([]).removed.isEmpty)
+        #expect(phone.sync([], deleted: [old]).removed.map(\.id) == [old.uuid])
+        #expect(phone.meals.isEmpty)
+        // Reported again after a crash: nothing left to do.
+        #expect(phone.sync([], deleted: [old]).savedLinks.isEmpty)
+    }
+
+    @Test("a day rewritten by its app keeps the time and carbs corrected here")
+    func rewrittenDay() throws {
+        var phone = Phone(now: now)
+        let breakfast = sample(30, hoursAgo: 6), lunch = sample(60, hoursAgo: 6)
+        phone.sync([breakfast, lunch])
+        let first = try #require(phone.meals.firstIndex { $0.id == breakfast.uuid })
+        phone.edit(first, minutes: 45)
+        phone.edit(1 - first, carbs: 50)
+        let moved = phone.meals[first].timestamp
+
+        phone.sync([sample(70, hoursAgo: 6), sample(30, hoursAgo: 6), sample(80, hoursAgo: 1)], deleted: [breakfast, lunch])
+        #expect(phone.meals.count == 3)
+        let newBreakfast = try #require(phone.meals.first { $0.id == breakfast.uuid })
+        #expect(newBreakfast.timestamp == moved)
+        #expect(newBreakfast.carbsGrams == 30)
+        // Changed in both places: Health's newer amount counts, the name stays.
+        let newLunch = try #require(phone.meals.first { $0.id == lunch.uuid })
+        #expect(newLunch.carbsGrams == 70)
+        #expect(newLunch.mealDescription == "Mine")
+    }
+
+    @Test("a replacement saved after the deletion was seen brings the meal back as the user had it")
+    func lateReplacement() {
+        var phone = Phone(now: now)
+        let old = sample(30)
+        phone.sync([old])
+        phone.edit(0, carbs: 20)
+        phone.sync([], deleted: [old])
+        #expect(phone.meals.isEmpty)
+        phone.sync([sample(30)], hoursLater: 1)
+        #expect(phone.carbs == [20])
+        #expect(phone.meals.map(\.id) == [old.uuid])
+    }
+
+    @Test("two apps' samples of one meal: it goes when both are deleted, and either brings it back")
+    func deletedInBothApps() {
+        var phone = Phone(now: now)
+        let diary = sample(30), scale = sample(30, from: "Scale")
+        phone.sync([diary, scale])
+        phone.sync([scale], deleted: [diary])
+        #expect(phone.carbs == [30])
+        phone.sync([], deleted: [scale])
+        #expect(phone.meals.isEmpty)
+        phone.sync([sample(30, from: "Scale")])
+        #expect(phone.carbs == [30])
+        phone.sync([sample(30)])
+        #expect(phone.carbs == [30])
+    }
+
+    @Test("other food with the same carbs is a new meal, never a correction")
+    func otherFood() {
+        // Deleted here and in the diary, then other food logged hours later.
+        var phone = Phone(now: now)
+        let snack = sample(15, hoursAgo: 8)
+        phone.sync([snack])
+        phone.meals = []
+        phone.sync([sample(15, hoursAgo: 1)], deleted: [snack])
+        #expect(phone.carbs == [15])
+
+        // Yesterday's correction must not reach today's meal.
+        var other = Phone(now: now)
+        let yesterday = sample(15, hoursAgo: 26)
+        other.sync([yesterday])
+        other.edit(0, carbs: 10)
+        other.sync([sample(15, hoursAgo: 1)], deleted: [yesterday])
+        #expect(other.carbs == [15])
+        #expect(other.meals.map(\.mealDescription) == ["Diary"])
+
+        // Two possible pairs: no guessing, and the total is right.
+        var unclear = Phone(now: now)
+        let toast = sample(30), milk = sample(12)
+        unclear.sync([toast, milk])
+        unclear.edit(0, carbs: 99)
+        unclear.sync([sample(31), sample(13)], deleted: [toast, milk])
+        #expect(Set(unclear.carbs) == [31, 13])
+    }
+
+    @Test("another app's sample is never taken for the replacement; the app's own identifier always is")
+    func replacementSigns() {
+        var phone = Phone(now: now)
+        let old = sample(30)
+        phone.sync([old])
+        phone.edit(0, minutes: 20)
+        phone.sync([sample(50, from: "Scale")], deleted: [old])
+        #expect(phone.meals.map(\.mealDescription) == ["Scale"])
+
+        var tagged = Phone(now: now)
+        let first = sample(30, hoursAgo: 9, syncID: "a")
+        tagged.sync([first])
+        tagged.edit(0)
+        tagged.sync([sample(50, hoursAgo: 1, syncID: "a")], deleted: [first])
+        #expect(tagged.meals.map(\.mealDescription) == ["Mine"])
+        #expect(tagged.carbs == [50])
+    }
+
+    @Test("a meal deleted here does not come back when its app rewrites it")
+    func deletedHere() {
+        var phone = Phone(now: now)
+        let old = sample(30), scale = sample(30, from: "Scale")
+        phone.sync([old, scale])
+        phone.meals = []
+        phone.sync([old, scale])
+        let new = sample(30)
+        phone.sync([new, scale], deleted: [old])
+        phone.sync([new, scale])
+        #expect(phone.meals.isEmpty)
+        // Deleted before samples were linked.
+        var updated = Phone(now: now)
+        updated.sync([old, scale], deletedHere: [old.uuid])
+        #expect(updated.meals.isEmpty)
+    }
+
+    @Test("switching a source off does not remove its meals when its app rewrites them")
+    func sourceOff() {
+        var phone = Phone(now: now)
+        let old = sample(30), new = sample(30)
+        phone.sync([old])
+        phone.edit(0, minutes: 30)
+        let mine = phone.meals
+        phone.sync([], deleted: [old], excluded: ["Diary"])
+        #expect(phone.meals == mine)
+        // Switched on again.
+        phone.sync([new])
+        #expect(phone.meals == mine)
+    }
+
+    @Test("after 48 hours a meal is neither changed, removed nor doubled")
+    func locked() {
+        var phone = Phone(now: now)
+        let old = sample(30, hoursAgo: 47), other = sample(20, hoursAgo: 46.5)
+        phone.sync([old, other])
+        phone.sync([sample(45, hoursAgo: 47)], deleted: [old, other], hoursLater: 2)
+        #expect(phone.carbs == [30, 20])
+    }
+
+    @Test("meals imported before the update are recognised and get their nutrients")
+    func afterTheUpdate() {
+        let bare = sample(30)
+        var full = bare
+        full.nutrients = HealthNutrients(protein: 8, sugar: 0)
+        var phone = Phone(meals: [MealEntry(id: bare.uuid, timestamp: bare.date, mealDescription: "Diary", carbsGrams: 30, isImported: true)], now: now)
+        phone.sync([bare])
+        #expect(phone.sync([full]).updated.map(\.proteinGrams) == [8])
+        #expect(phone.meals.map(\.sugarGrams) == [0])
+        #expect(phone.sync([full]).updated.isEmpty)
+        // A permission withdrawn later takes nothing away.
+        #expect(phone.sync([bare]).updated.isEmpty)
+        // Not for an amount changed here: they are for the whole portion.
+        var changed = Phone(now: now)
+        changed.sync([bare])
+        changed.edit(0, carbs: 15)
+        #expect(changed.sync([full]).updated.isEmpty)
+    }
+
+    // MARK: Rare cases
+
+    @Test("a past day rewritten by its app is not doubled when it is viewed")
+    func rewrittenPastDay() {
+        var phone = Phone(now: now)
+        let breakfast = sample(30), snack = sample(30)
+        phone.sync([breakfast, snack])
+        phone.edit(0, carbs: 20, minutes: 90)
+        // Days later, and Health no longer reports the deletions.
+        let later = now.addingTimeInterval(96 * 3600)
+        let new = [sample(30), sample(30)]
+        for _ in 0 ..< 2 {
+            var day = HealthMealSync(meals: phone.meals, links: phone.links)
+            day.apply(samples: new, addingFrom: now.addingTimeInterval(-24 * 3600), now: later)
+            #expect(day.meals.values.map(\.carbsGrams).compactMap { $0 }.sorted() == [20, 30])
+            #expect(Set(day.links.keys) == Set(new.map(\.uuid)))
+            phone.links = Array(day.links.values)
+        }
+    }
+
+    @Test("of two alike, the meal deleted here never takes the replacement of the one that stays")
+    func identicalServings() {
+        for _ in 0 ..< 20 {
+            var phone = Phone(now: now)
+            let first = sample(30), second = sample(30)
+            phone.sync([first, second])
+            phone.meals.removeFirst()
+            let kept = phone.meals
+            phone.sync([sample(30)], deleted: [first, second])
+            #expect(phone.meals == kept)
+        }
+    }
+
+    @Test("other food soon after, with the same carbs, does not get the amount corrected for the first")
+    func sameCarbsSoonAfter() {
+        var phone = Phone(now: now)
+        let snack = sample(15)
+        phone.sync([snack])
+        phone.edit(0, carbs: 10)
+        phone.sync([sample(15, hoursAgo: 1.3)], deleted: [snack])
+        #expect(phone.carbs == [15])
+        #expect(phone.meals.map(\.mealDescription) == ["Diary"])
+    }
+
+    @Test("a late replacement does not double a meal that was logged again by hand")
+    func loggedAgain() {
+        var phone = Phone(now: now)
+        let old = sample(30)
+        phone.sync([old])
+        phone.sync([], deleted: [old])
+        phone.meals.append(MealEntry(timestamp: old.date, mealDescription: "Own", carbsGrams: 30))
+        phone.sync([sample(30)])
+        #expect(phone.meals.map(\.mealDescription) == ["Own"])
+    }
+
+    @Test("a meal moved here stays when its rewritten sample is too old to be added")
+    func rewrittenTooOld() {
+        var phone = Phone(now: now)
+        let toast = sample(30, hoursAgo: 47), milk = sample(12, hoursAgo: 47)
+        phone.sync([toast, milk])
+        for index in phone.meals.indices { phone.edit(index, minutes: 600) }
+        phone.sync([sample(31, hoursAgo: 47), sample(13, hoursAgo: 47)], deleted: [toast, milk], hoursLater: 3)
+        #expect(Set(phone.carbs) == [30, 12])
+    }
+
+    @Test("a new sample seen before the old one is deleted ends as one meal, with the user's correction")
+    func savedBeforeDeleted() {
+        var phone = Phone(now: now)
+        let old = sample(30), new = sample(30)
+        phone.sync([old])
+        phone.edit(0, carbs: 25)
+        phone.sync([old, new], hoursLater: 1)
+        phone.sync([new], deleted: [old], hoursLater: 1.1)
+        #expect(phone.carbs == [25])
+        #expect(phone.sync([new], hoursLater: 1.2).savedLinks.isEmpty)
+
+        // Two servings that were there from the start: the other one stays as it is.
+        var servings = Phone(now: now)
+        let first = sample(30), second = sample(30)
+        servings.sync([first, second])
+        servings.meals = servings.meals.map { $0.id == first.uuid ? MealEntry(id: $0.id, timestamp: $0.timestamp, mealDescription: "Mine", carbsGrams: 20, isImported: true) : $0 }
+        servings.sync([second], deleted: [first], hoursLater: 0.1)
+        #expect(servings.carbs == [30])
+    }
+
+    @Test("a meal imported before the update is replaced, not doubled, and stays with a source off")
+    func correctedAcrossTheUpdate() {
+        let old = sample(30)
+        let before = [MealEntry(id: old.uuid, timestamp: old.date, mealDescription: "Diary", carbsGrams: 30, isImported: true)]
+        var corrected = Phone(meals: before, now: now)
+        corrected.sync([sample(45)], deleted: [old])
+        #expect(corrected.carbs == [45])
+        var rewritten = Phone(meals: before, now: now)
+        rewritten.sync([sample(30)], deleted: [old])
+        #expect(rewritten.meals.map(\.id) == [old.uuid])
+        var off = Phone(meals: before, now: now)
+        off.sync([], deleted: [old], excluded: ["Diary"])
+        #expect(off.meals == before)
+    }
+
+    @Test("saving an open editor keeps what Health corrected meanwhile")
+    func openEditor() {
+        let original = MealEntry(id: UUID(), timestamp: now, mealDescription: "Diary", carbsGrams: 30, proteinGrams: 5, isImported: true)
+        let current = MealEntry(id: original.id, timestamp: now, mealDescription: "Diary", carbsGrams: 45, proteinGrams: 9, isImported: true)
+        let moved = CombinedEntryEditView.edited(original, current: current, time: now.addingTimeInterval(600), description: "Diary", carbs: 30)
+        #expect(moved.carbsGrams == 45)
+        #expect(moved.proteinGrams == 9)
+        #expect(moved.timestamp == now.addingTimeInterval(600).toRounded(on: 1, .minute))
+        let changed = CombinedEntryEditView.edited(original, current: current, time: original.timestamp, description: "Lunch", carbs: 20)
+        #expect(changed.carbsGrams == 20)
+        #expect(changed.mealDescription == "Lunch")
+    }
+
+    // MARK: Around it
+
+    @Test("the database keeps meals and links together, exactly as Health sent them")
+    func storage() async throws {
+        let store = DataStore(dbQueue: try DatabaseQueue())
+        store.createMealEntryTable()
+        let old = HealthCarbs(uuid: UUID(), syncIdentifier: nil, sourceID: "a", sourceName: "Diary", date: now.addingTimeInterval(-7200.123_456_7), grams: 30.1, nutrients: HealthNutrients(fiber: 3.3))
+        let new = HealthCarbs(uuid: UUID(), syncIdentifier: nil, sourceID: "a", sourceName: "Diary", date: old.date, grams: 40)
+        let range = DateInterval(start: now.addingTimeInterval(-72 * 3600), end: now)
+        let now = now
+
+        func sync(_ samples: [HealthCarbs], deleted: Set<UUID> = []) async throws -> HealthMealSync {
+            try await store.syncHealthMeals(in: range, samples: samples, now: now) {
+                $0.apply(samples: samples, deletedInHealth: deleted, addingFrom: range.start, now: now)
+            }
+        }
+        func stored() async throws -> [MealEntry] { try await store.getMealEntries(in: range, orWithIDs: []) }
+
+        _ = try await sync([old])
+        #expect(try await stored().map(\.fiberGrams) == [3.3])
+        let again = try await sync([old])
+        #expect(again.links[old.uuid]?.sample == old)
+        #expect(again.savedLinks.isEmpty && again.added.isEmpty)
+
+        _ = try await sync([], deleted: [old.uuid])
+        #expect(try await stored().isEmpty)
+        _ = try await sync([new])
+        #expect(try await stored().map(\.id) == [old.uuid])
+        #expect(try await stored().map(\.carbsGrams) == [40])
+        #expect(try await sync([new], deleted: [old.uuid]).links.keys.map { $0 } == [new.uuid])
+    }
+
+    @Test("an import only asks about a missing bolus around mealtime")
+    func missedBolus() {
+        let fresh = MealEntry(timestamp: now, mealDescription: "Diary", carbsGrams: 30)
+        let old = MealEntry(timestamp: now.addingTimeInterval(-40 * 3600), mealDescription: "Diary", carbsGrams: 30)
+        #expect(MissedBolusDetector.mealsToCheck(for: .mealsSyncedFromHealth(added: [old, fresh], updated: [old], removed: [fresh]), now: now) == [fresh])
+    }
+
+    @Test("nutrients go to their own food; where that is unclear they stay unknown")
+    func matching() {
+        func amount(_ value: Double, _ name: String? = nil, minutes: Double = 0, from source: String = "Diary") -> HealthAmount {
+            HealthAmount(uuid: UUID(), sourceID: source, date: now.addingTimeInterval(minutes * 60), foodName: name, value: value)
+        }
+
+        // One meal: everything logged with it counts.
+        let meal = amount(40)
+        #expect(matchNutrients(to: [meal], amounts: [.protein: [amount(5), amount(7), amount(9, minutes: 1), amount(9, from: "Scale")]], foods: [])
+            == [meal.uuid: HealthNutrients(protein: 12)])
+
+        // Two foods at one moment, told apart by name.
+        let bread = amount(40, "Bread"), milk = amount(12, "Milk")
+        #expect(matchNutrients(to: [bread, milk], amounts: [.fat: [amount(4, "Milk")]], foods: []) == [milk.uuid: HealthNutrients(fat: 4)])
+        #expect(matchNutrients(to: [amount(40), amount(12)], amounts: [.fat: [amount(4)]], foods: []).isEmpty)
+
+        // Or saved as separate foods.
+        let first = amount(40), second = amount(12), sugar = amount(11)
+        #expect(matchNutrients(to: [first, second], amounts: [.sugar: [sugar]], foods: [[first.uuid], [second.uuid, sugar.uuid]])
+            == [second.uuid: HealthNutrients(sugar: 11)])
     }
 }
 

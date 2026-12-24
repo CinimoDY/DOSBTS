@@ -40,6 +40,9 @@ struct AppleExportSettingsView: View {
         Section(
             content: {
                 Toggle("Import from Apple Health", isOn: appleHealthImport).toggleStyle(.dos)
+                    .onAppear {
+                        store.dispatch(.completeAppleHealthImportAccess)
+                    }
 
                 Group {
                     NavigationLink("Source apps") {
@@ -65,7 +68,7 @@ struct AppleExportSettingsView: View {
                 Label("Apple import settings", systemImage: "square.and.arrow.down").dosHeader()
             },
             footer: {
-                Text("Import nutrition, exercise, and heart rate data from other apps via Apple Health.")
+                Text("Import nutrition, exercise, and heart rate data from other apps via Apple Health. If you correct or delete a meal there, it changes here too, for 48 hours.")
             }
         )
     }

@@ -25,6 +25,9 @@ enum MissedBolusDetector {
             return meals
         case .updateMealEntry(mealEntry: let meal) where abs(now.timeIntervalSince(meal.timestamp)) <= pairingWindowSeconds:
             return [meal]
+        // An import can bring meals from two days ago, whose doses are not loaded.
+        case .mealsSyncedFromHealth(added: let added, updated: let updated, removed: _):
+            return (added + updated).filter { abs(now.timeIntervalSince($0.timestamp)) <= pairingWindowSeconds }
         default:
             return []
         }
