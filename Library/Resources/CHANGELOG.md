@@ -7,6 +7,17 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 170] — 2026-12-24
+
+### Added
+
+- {test} **More nutrients from Apple Health.** A meal imported from another app now brings its protein, fat, calories, fibre and sugar along. Open the Apple Health settings once: iOS then asks for fibre and sugar. — DMNC-1888
+
+### Changed
+
+- {test} **Corrections in Health are followed.** If you correct or delete a meal in the other app, it changes here too, for 48 hours. A time or amount you corrected here stays, unless you change that same value in the other app. — DMNC-1888
+- **Meals of the last 48 hours are imported.** Before, it was only the last 24 hours. — DMNC-1888
+
 ## [Build 169] — 2026-12-22
 
 ### Changed
