@@ -1,7 +1,7 @@
 # Food absorption on the chart, correct times, sleep and Siri insulin
 
 Tracking: DMNC-1888 (idea and decisions, verbatim). Related: DMNC-1502 (absorption model).
-Status: Phase 1 is in Build 167, phase 2 is built for Build 168. Phase 3 is built for Build 170. Phase 4 is open. No sub-issues yet.
+Status: Phase 1 is in Build 167, phase 2 is built for Build 168. Phase 3 is built for Build 170. Phase 4 is built for Build 172; comparing it with real glucose curves is open. No sub-issues yet.
 
 ## Decided by Dom (2026-12-22)
 
@@ -49,7 +49,11 @@ As built: only deletions that Health reports count, a missing sample never remov
 1. Import protein, fat, fibre, sugar and calories with the carbs of a meal from another app.
 2. Follow corrections and deletions made in Health within the 48 hours. A corrected sample arrives with a new UUID, so it must replace the old meal, not add a second one.
 
-## Phase 4: type of food
+## Phase 4: type of food (speeds built, Build 172)
+
+As built: three speeds (`AbsorptionSpeed`), after the classes of the Loop app (30 min, 3 h, 5 h). Fast is 1 h, because Loop's 30 minutes are meant for treating a low. Slow means at least 300 kcal from fat and protein, fast means at least 80% sugar and at most 3 g each of fat, protein and fibre. Those limits are our own choice, not taken from a study. Unknown values keep 3 h.
+
+Open: the comparison with the glucose curves. Nutrients are only saved since Build 167, so there are too few clean meals to learn from yet, and insulin hides much of the effect.
 
 Vary the duration by fat, protein, fibre and sugar, and compare it with the glucose curves of clean meals (`detectMealConfounders`). Keep the 3 hours wherever the data doesn't show a better fit.
 

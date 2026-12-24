@@ -64,7 +64,7 @@ struct FoodShapeLayout {
             if elapsed >= 0 {
                 let drip = x < start + Self.dripWidth ? dripped * (1 - settled) : 0
                 let curve = settled > 0
-                    ? CarbAbsorption.remainingFraction(after: elapsed, duration: CarbAbsorption.duration * settled)
+                    ? CarbAbsorption.remainingFraction(after: elapsed, duration: portion.duration * settled)
                     : 0
                 share = max(drip, curve)
             }

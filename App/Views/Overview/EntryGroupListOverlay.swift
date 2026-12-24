@@ -207,6 +207,11 @@ struct EntryGroupListOverlay: View {
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
                 }
+                if let absorption = absorptionText(for: stub) {
+                    Text(absorption)
+                        .font(DOSTypography.caption)
+                        .foregroundStyle(AmberTheme.amberSoft)
+                }
             }
             Spacer()
             // Value on top, this entry's own logged time beneath it — placed
@@ -336,7 +341,14 @@ struct EntryGroupListOverlay: View {
     }
 
     private func voiceOverLabel(for stub: MarkerEntryStub?, marker: EventMarker, time: String) -> String {
-        primaryText(for: stub, marker: marker) + ", " + valueText(for: stub, marker: marker) + ", " + time
+        [primaryText(for: stub, marker: marker), valueText(for: stub, marker: marker), time, absorptionText(for: stub)]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// Why the food hangs shorter or longer on the chart than usual.
+    private func absorptionText(for stub: MarkerEntryStub?) -> String? {
+        guard case .meal(let meal) = stub, (meal.carbsGrams ?? 0) > 0 else { return nil }
+        return meal.absorptionSpeed.explanation
     }
 
     /// Instance convenience: extracts the insulin (if any) from the stub, then

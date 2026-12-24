@@ -274,7 +274,7 @@ extension DataStore {
                     let start = DayLog.loadedFrom(selectedDate: selectedDate)
 
                     var request = MealEntry
-                        .filter(timestamp >= start.addingTimeInterval(-CarbAbsorption.duration))
+                        .filter(timestamp >= start.addingTimeInterval(-CarbAbsorption.longestDuration))
                         .order(timestamp)
                     if selectedDate != nil, let end = Calendar.current.date(byAdding: .day, value: 1, to: start) {
                         request = request.filter(timestamp < end)

@@ -398,10 +398,10 @@ struct FoodAbsorptionTests {
 
     @Test("all is left when eaten, half after 90 minutes, nothing after 3 hours, and it only falls")
     func curve() {
-        #expect(CarbAbsorption.remainingFraction(after: 0) == 1)
-        #expect(CarbAbsorption.remainingFraction(after: 90 * 60) == 0.5)
-        #expect(CarbAbsorption.remainingFraction(after: 180 * 60) == 0)
-        let steps = stride(from: 0.0, through: 200, by: 1).map { CarbAbsorption.remainingFraction(after: $0 * 60) }
+        #expect(CarbAbsorption.remainingFraction(after: 0, duration: 3 * 3600) == 1)
+        #expect(CarbAbsorption.remainingFraction(after: 90 * 60, duration: 3 * 3600) == 0.5)
+        #expect(CarbAbsorption.remainingFraction(after: 180 * 60, duration: 3 * 3600) == 0)
+        let steps = stride(from: 0.0, through: 200, by: 1).map { CarbAbsorption.remainingFraction(after: $0 * 60, duration: 3 * 3600) }
         #expect(zip(steps, steps.dropFirst()).allSatisfy { $0 >= $1 })
     }
 
@@ -410,6 +410,39 @@ struct FoodAbsorptionTests {
         let portions = [portion(0, 40), portion(90, 30), portion(200, 50)]
         #expect(CarbAbsorption.remaining(of: portions, at: at(90)) == 50)
         #expect(CarbAbsorption.remaining(of: portions, at: at(-1)) == 0)
+    }
+
+    @Test("sugar is fast, much fat and protein is slow, and anything unknown stays at 3 hours")
+    func speed() {
+        func speed(_ carbs: Double?, protein: Double? = nil, fat: Double? = nil, fiber: Double? = nil, sugar: Double? = nil) -> AbsorptionSpeed {
+            AbsorptionSpeed(carbs: carbs, nutrients: FoodNutrients(proteinG: protein, fatG: fat, fiberG: fiber, sugarG: sugar))
+        }
+        #expect(speed(22, protein: 1, fat: 0, sugar: 21) == .fast) // juice
+        #expect(speed(22, protein: 1, fat: 0, fiber: 5, sugar: 21) == .normal)
+        #expect(speed(23, protein: 1, fat: 0, sugar: 12) == .normal) // banana
+        #expect(speed(30, protein: 4, fat: 17, sugar: 29) == .normal) // chocolate
+        #expect(speed(90, protein: 35, fat: 30, sugar: 8) == .slow) // pizza
+        #expect(speed(10, protein: 80) == .slow)
+        #expect(AbsorptionSpeed(carbs: 40, nutrients: nil) == .normal)
+        #expect(speed(22, sugar: 22) == .normal)
+        #expect(speed(22, protein: 0, fat: 0) == .normal)
+        #expect(speed(nil, protein: 0, fat: 0, sugar: 0) == .normal)
+        #expect(speed(0, protein: 0, fat: 0, sugar: 0) == .normal)
+    }
+
+    @Test("each meal is absorbed at its own speed, on the label and in the shape")
+    func ownSpeed() {
+        let juice = MealEntry(id: UUID(), timestamp: at(0), mealDescription: "Juice", carbsGrams: 40, proteinGrams: 0, fatGrams: 0, sugarGrams: 40)
+        let pizza = MealEntry(id: UUID(), timestamp: at(0), mealDescription: "Pizza", carbsGrams: 40, proteinGrams: 35, fatGrams: 30)
+        #expect([juice].foodLeftLabel(at: at(30)) == "~20g")
+        #expect([juice].foodLeftLabel(at: at(61)) == nil)
+        #expect([pizza].foodLeftLabel(at: at(150)) == "~20g")
+        #expect([juice, pizza, meal(0, 40)].foodLeftLabel(at: at(90)) == "~53g")
+
+        // The drip ends in the same shape for a slow meal.
+        let slow = [pizza].carbPortions[0]
+        let layout = FoodShapeLayout(portions: [slow], axis: axis, plotHeight: 200)
+        #expect(layout.drippingBars(slow, onto: [], visibleWidth: 400, progress: 1) == layout.bars([slow]))
     }
 
     @Test("the label says about, never 0 for unknown carbs, and nothing when nothing is left")

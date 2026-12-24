@@ -172,10 +172,10 @@ struct ChartView: View {
     }
 
     private var foodLegend: some View {
-        Text(verbatim: "▒ FOOD LEFT · 3H ESTIMATE")
+        Text(verbatim: "▒ FOOD LEFT · ESTIMATE")
             .font(DOSTypography.mono(size: 9, weight: .medium))
             .foregroundStyle(AmberTheme.amberSoft)
-            .accessibilityLabel("The shape at the top is food still being absorbed. An estimate of 3 hours for every meal.")
+            .accessibilityLabel("The shape at the top is food still being absorbed. An estimate: 3 hours for most meals, 1 hour for sugar, 5 hours with much fat and protein.")
     }
 
     private var heartRateLegend: some View {
@@ -769,7 +769,7 @@ struct ChartView: View {
     private var hasFoodInRange: Bool {
         let range = timeAxis.timeRange
         return absorbingMeals.carbPortions.contains {
-            $0.time < range.upperBound && $0.time.addingTimeInterval(CarbAbsorption.duration) > range.lowerBound
+            $0.time < range.upperBound && $0.time.addingTimeInterval($0.duration) > range.lowerBound
         }
     }
 
