@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 171] — 2026-12-24
+
 ### Added
 
 - {test} **Insulin rises in a wave.** When you log a dose, a wave runs along the bottom of the chart to the dose and swells into the insulin curve. — DMNC-1900
