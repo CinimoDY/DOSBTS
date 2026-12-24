@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 170] — 2026-12-24
+
 ### Added
 
 - {test} **More nutrients from Apple Health.** A meal imported from another app now brings its protein, fat, calories, fibre and sugar along. Open the Apple Health settings once: iOS then asks for fibre and sugar. — DMNC-1888
