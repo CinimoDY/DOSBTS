@@ -29,7 +29,7 @@ Whether a pending treatment prompt is still about a real or imminent low *now*: 
 The carbs of logged meals that are assumed to be still in absorption at a given moment. An estimate from a fixed curve, never a measurement and never a basis for dosing.
 
 ### Absorption speed
-The class (fast, normal, slow) that decides how long a meal counts towards Food left, judged from its nutrients. A meal with an unknown nutrient is never guessed into a faster class.
+The class (fast, normal, slow) that decides how long a meal counts towards Food left, judged from its nutrients. It is fast only when sugar, fat and protein are all known, and slow as soon as the known fat and protein are enough. Otherwise it is normal.
 
 ### Entry lock
 The point after which a meal or dose can no longer be corrected, only deleted. It counts from the entry's own time, not from when it was logged.
