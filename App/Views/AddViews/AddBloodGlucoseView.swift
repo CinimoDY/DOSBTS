@@ -32,27 +32,31 @@ struct AddBloodGlucoseView: View {
 
     var body: some View {
         NavigationStack {
-            HStack {
-                Form {
-                    Section {
-                        HStack {
-                            DOSDateField(title: "Time", selection: $time)
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: DOSSpacing.md) {
+                    valueRow
 
-                        StepperField(
-                            title: LocalizedString("Glucose"),
-                            value: $displayValue,
-                            step: glucoseUnit == .mmolL ? 0.1 : 1,
-                            range: Self.displayRange(for: glucoseUnit),
-                            unit: glucoseUnit.localizedDescription
-                        )
+                    if let hint = dictationHint {
+                        Text(hint)
+                            .font(DOSTypography.bodySmall)
+                            .foregroundStyle(AmberTheme.cgaRed)
                     }
-                    .listRowBackground(AmberTheme.dosBlack)
-                    .listRowSeparatorTint(AmberTheme.borderFaint)
+
+                    // Renders only what a tap on MIC leads to. It sets the value; logging
+                    // stays with the button below.
+                    DictationControl(contextualStrings: [], stopToken: dictationStopToken, micToken: micToken, onTranscript: applyDictation)
+
+                    GlucoseWheel(displayValue: $displayValue, glucoseUnit: glucoseUnit, motion: motion)
+                        .frame(maxWidth: .infinity)
+                        // It still shows the last value that could be logged.
+                        .opacity(enteredMgdL == nil ? 0.3 : 1)
+
+                    DOSDateField(title: "Time", selection: $time)
                 }
-                .scrollContentBackground(.hidden)
-                .background(AmberTheme.dosBlack.ignoresSafeArea())
+                .padding(.horizontal, DOSSpacing.md)
+                .padding(.vertical, DOSSpacing.sm)
             }
+            .background(AmberTheme.dosBlack.ignoresSafeArea())
             .dosNavigationTitle("Blood glucose")
             .navigationBarBackButtonHidden(true)
             .interactiveDismissDisabled()
@@ -61,6 +65,11 @@ struct AddBloodGlucoseView: View {
             }
             .sheetActionBar(logLabel, missing: enteredMgdL == nil ? "ENTER \(rangeLabel)" : nil) {
                 guard let mgdL = enteredMgdL else { return }
+                // The label still names the value from before the wheel was turned.
+                guard !motion.isMoving else {
+                    DirectNotifications.shared.hapticNotification(.warning)
+                    return
+                }
                 addCallback(time, mgdL)
                 dismiss()
             }
@@ -75,7 +84,96 @@ struct AddBloodGlucoseView: View {
                 }
             }
         }
+        .onChange(of: displayValue) { _, _ in dictationHint = nil }
         .keepsDraft(\.bloodGlucose, isKept || (prefilled != nil && prefilled != input) ? input : nil)
+    }
+
+    @State private var typed = ""
+    @FocusState private var isTyping: Bool
+    /// What to go back to when the number pad closes with nothing typed.
+    @State private var valueBeforeTyping: Double?
+    @State private var micToken = 0
+    @State private var dictationStopToken = 0
+    @State private var dictationHint: String?
+    @State private var motion = WheelMotion()
+
+    // MARK: - Number and mic
+
+    private var valueRow: some View {
+        HStack(spacing: DOSSpacing.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: DOSSpacing.xs) {
+                TextField("Glucose", text: $typed, prompt: Text(verbatim: valueBeforeTyping.map { DecimalField.text(for: $0) } ?? "0").foregroundStyle(AmberTheme.amberSoft))
+                    .font(DOSTypography.mono(size: 48, weight: .bold))
+                    .foregroundStyle(AmberTheme.amber)
+                    .keyboardType(glucoseUnit == .mmolL ? .decimalPad : .numberPad)
+                    .focused($isTyping)
+                    .fixedSize()
+                    .accessibilityHint("Opens the number pad")
+                Text(glucoseUnit.localizedDescription)
+                    .font(DOSTypography.mono(size: 14))
+                    .foregroundStyle(AmberTheme.amberSoft)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { isTyping = true }
+
+            squareButton(isTyping ? "keyboard.chevron.compact.down" : "keyboard", label: isTyping ? "Close the number pad" : "Type the value") {
+                isTyping.toggle()
+            }
+            squareButton("mic", label: "Dictate the value") {
+                isTyping = false
+                dictationHint = nil
+                micToken += 1
+            }
+        }
+        .padding(DOSSpacing.sm)
+        .dosCard(.panel, stroke: isTyping ? AmberTheme.amber : nil, padding: 0)
+        // Typing starts from an empty field, so the old number needn't be deleted first.
+        .onChange(of: isTyping) { _, isTyping in
+            if isTyping {
+                dictationStopToken += 1
+                valueBeforeTyping = displayValue
+                typed = ""
+            } else {
+                if displayValue == nil { displayValue = valueBeforeTyping }
+                typed = DecimalField.text(for: displayValue)
+            }
+        }
+        .onChange(of: typed) { _, text in
+            guard isTyping else { return }
+            guard text != "" || displayValue != valueBeforeTyping else { return }
+            displayValue = StepperField.parseEditorValue(text)
+        }
+        // From the wheel or the mic.
+        .onChange(of: displayValue, initial: true) { _, value in
+            guard let value, StepperField.parseEditorValue(typed) != value else { return }
+            typed = DecimalField.text(for: value)
+        }
+    }
+
+    private func squareButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(DOSTypography.mono(size: 20, weight: .medium))
+                .foregroundStyle(AmberTheme.amber)
+                .frame(width: 56, height: 56)
+                .overlay(Rectangle().stroke(AmberTheme.amberDark, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func applyDictation(_ transcript: String) {
+        let steps = GlucoseSteps(glucoseUnit: glucoseUnit)
+        let range = steps.displayValue(for: steps.range.lowerBound) ... steps.displayValue(for: steps.range.upperBound)
+        guard let value = SpokenGlucose.value(in: transcript, range: range) else {
+            dictationHint = "Heard “\(transcript)”. Say one value, \(rangeLabel)."
+            return
+        }
+        dictationHint = nil
+        displayValue = value
+        DirectNotifications.shared.hapticFeedback()
     }
 
     private var input: BloodGlucoseDraft {

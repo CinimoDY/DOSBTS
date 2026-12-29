@@ -1,4 +1,6 @@
+import SwiftUI
 import Testing
+import UIKit
 @testable import DOSBTSApp
 
 @Suite("StepperField")
@@ -104,5 +106,74 @@ struct StepperFieldEditorTests {
         for v in [40.0, 5.6, 27.8, 354.0] {
             #expect(StepperField.parseEditorValue(StepperField.editorText(for: v)) == v)
         }
+    }
+}
+
+// MARK: - Glucose wheel
+
+@Suite("Glucose wheel")
+struct GlucoseWheelTests {
+    @Test("Every value of the wheels can be logged and comes back unchanged", arguments: [GlucoseUnit.mgdL, .mmolL])
+    func everyStep(unit: GlucoseUnit) {
+        let wheel = GlucoseSteps(glucoseUnit: unit)
+        for steps in wheel.range {
+            let value = wheel.displayValue(for: steps)
+            #expect(wheel.steps(for: value) == steps)
+            #expect(wheel.steps(first: steps / 10, last: steps % 10) == steps)
+            #expect(AddBloodGlucoseView.mgdLValue(fromDisplay: value, glucoseUnit: unit) != nil)
+        }
+    }
+
+    @Test("Positions outside the range turn back to its end")
+    func clamps() {
+        #expect(GlucoseSteps(glucoseUnit: .mgdL).steps(first: 50, last: 7) == 500)
+        #expect(GlucoseSteps(glucoseUnit: .mmolL).steps(first: 2, last: 0) == 22)
+        #expect(GlucoseSteps(glucoseUnit: .mmolL).steps(for: 5.55) == 56)
+    }
+}
+
+@Suite("Glucose wheel motion")
+@MainActor
+struct WheelMotionTests {
+    /// Without them the app can't tell that a wheel is still turning, and LOG would save
+    /// the value from before.
+    @Test("iOS still builds the wheel from scroll views")
+    func scrollViewsInside() {
+        let host = UIHostingController(rootView: GlucoseWheel(displayValue: .constant(100), glucoseUnit: .mgdL, motion: WheelMotion()))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 400))
+        window.rootViewController = host
+        window.isHidden = false
+        window.layoutIfNeeded()
+        #expect(WheelMotion.scrollViews(in: host.view).count >= 2)
+    }
+}
+
+@Suite("Spoken glucose")
+struct SpokenGlucoseTests {
+    private let mgdL = 40.0 ... 500.0
+    private let mmolL = 2.2 ... 27.8
+
+    @Test("The ways a recognizer writes one value", arguments: [
+        ("142", 142), ("My blood sugar is 142.", 142), ("142 mg/dL", 142), ("1 42", 142), ("one forty two", 142),
+        ("one hundred and forty-two", 142), ("a hundred five", 105), ("one oh five", 105), ("ninety eight", 98), ("two fifty", 250),
+        ("four hundred", 400), ("142 at 8", 142), ("hundertzweiundvierzig", 142), ("Einhundertfünf", 105), ("achtundneunzig", 98),
+    ])
+    func spokenMgdL(text: String, expected: Double) {
+        #expect(SpokenGlucose.value(in: text, range: mgdL) == expected)
+    }
+
+    @Test("Decimals", arguments: [("5.5", 5.5), ("5,5 mmol", 5.5), ("5 point 5", 5.5), ("five point five", 5.5), ("fünf Komma acht", 5.8), ("twelve point three", 12.3), ("seven", 7)])
+    func spokenMmolL(text: String, expected: Double) {
+        #expect(SpokenGlucose.value(in: text, range: mmolL) == expected)
+    }
+
+    @Test("Never a guess", arguments: ["", "hello", "142 no 124", "120, 95", "20", "900", "5.5", "one two three four", "100 200 300"])
+    func noValue(text: String) {
+        #expect(SpokenGlucose.value(in: text, range: mgdL) == nil)
+    }
+
+    @Test("A value in the other unit is not taken")
+    func otherUnit() {
+        #expect(SpokenGlucose.value(in: "142", range: mmolL) == nil)
     }
 }
