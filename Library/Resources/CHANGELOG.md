@@ -7,6 +7,12 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 174] — 2026-12-29
+
+### Added
+
+- {test} **Finger-prick readings are back.** Tap + in the Log tab to add a blood glucose value, for example while you have no sensor. Turn it off under Settings → Glucose & Display → Show blood glucose input. This also hides the readings in the Log, but does not delete them — PR #162
+
 ## [Build 173] — 2026-12-24
 
 ### Changed
