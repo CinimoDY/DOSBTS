@@ -7,6 +7,10 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+
+- {test} **A big wheel for finger-pricks.** Set a blood glucose value on two large wheels, one for the last digit. Or tap the number to type it, or tap the mic and say it. Saying it only sets the value; you still log it with the button.
+
 ## [Build 174] — 2026-12-29
 
 ### Added
