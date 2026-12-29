@@ -96,6 +96,7 @@ protocol DirectState {
     var transmitter: Transmitter? { get set }
     var showSmoothedGlucose: Bool { get set }
     var showInsulinInput: Bool { get set }
+    var showBloodGlucoseInput: Bool { get set }
     var showScanlines: Bool { get set }
     var aiConsentFoodPhoto: Bool { get set }
     var hasSeenBGRelocationHint: Bool { get set }

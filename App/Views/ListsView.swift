@@ -48,7 +48,7 @@ struct ListsView: View {
             )
             .dosNavigationTitle("Log")
             .toolbar {
-                if DirectConfig.bloodGlucoseInput {
+                if showsBloodGlucose {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Button {
                             // Routes through the app's single presentation
@@ -87,7 +87,7 @@ struct ListsView: View {
             .onAppear {
                 // A delete that failed must not hide its entry for good.
                 deletedIDs = []
-                if !store.state.hasSeenBGRelocationHint && DirectConfig.bloodGlucoseInput {
+                if !store.state.hasSeenBGRelocationHint && showsBloodGlucose {
                     showingMigrationHint = true
                 }
             }
@@ -105,12 +105,16 @@ struct ListsView: View {
         DirectConfig.showInsulinInput && store.state.showInsulinInput
     }
 
+    private var showsBloodGlucose: Bool {
+        DirectConfig.bloodGlucoseInput && store.state.showBloodGlucoseInput
+    }
+
     private var entries: [DayLogEntry] {
         var entries = store.state.mealEntryValues.map(DayLogEntry.meal)
             + store.state.journalNoteValues.map(DayLogEntry.note)
             + store.state.exerciseEntryValues.map(DayLogEntry.exercise)
         if showsInsulin { entries += store.state.insulinDeliveryValues.map(DayLogEntry.insulin) }
-        if DirectConfig.bloodGlucoseInput { entries += store.state.bloodGlucoseValues.map(DayLogEntry.bloodGlucose) }
+        if showsBloodGlucose { entries += store.state.bloodGlucoseValues.map(DayLogEntry.bloodGlucose) }
         return entries
     }
 
