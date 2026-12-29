@@ -433,6 +433,9 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setShowInsulinInput(enabled: let enabled):
         state.showInsulinInput = enabled
 
+    case .setShowBloodGlucoseInput(enabled: let enabled):
+        state.showBloodGlucoseInput = enabled
+
     case .setShowScanlines(enabled: let enabled):
         state.showScanlines = enabled
 

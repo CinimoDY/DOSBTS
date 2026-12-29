@@ -57,6 +57,7 @@ private enum Keys: String {
     case transmitter = "libre-direct.settings.transmitter"
     case showSmoothedGlucose = "libre-direct.settings.smooth-chart-values"
     case showInsulinInput = "libre-direct.settings.show-insulin-delivery-input"
+    case showBloodGlucoseInput = "libre-direct.settings.show-blood-glucose-input"
     case showScanlines = "libre-direct.settings.show-scanlines"
     case aiConsentFoodPhoto = "libre-direct.settings.ai-consent-food-photo"
     case hasSeenBGRelocationHint = "libre-direct.settings.has-seen-bg-relocation-hint"
@@ -840,6 +841,19 @@ extension UserDefaults {
         }
         set {
             set(newValue, forKey: Keys.showInsulinInput.rawValue)
+        }
+    }
+
+    var showBloodGlucoseInput: Bool {
+        get {
+            if object(forKey: Keys.showBloodGlucoseInput.rawValue) != nil {
+                return bool(forKey: Keys.showBloodGlucoseInput.rawValue)
+            }
+
+            return true
+        }
+        set {
+            set(newValue, forKey: Keys.showBloodGlucoseInput.rawValue)
         }
     }
 

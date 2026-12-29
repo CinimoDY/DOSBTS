@@ -119,6 +119,7 @@ struct AppState: DirectState {
         self.transmitter = UserDefaults.shared.transmitter
         self.showSmoothedGlucose = defaults.showSmoothedGlucose
         self.showInsulinInput = defaults.showInsulinInput
+        self.showBloodGlucoseInput = defaults.showBloodGlucoseInput
         self.showScanlines = defaults.showScanlines
         self.aiConsentFoodPhoto = defaults.aiConsentFoodPhoto
         self.hasSeenBGRelocationHint = defaults.hasSeenBGRelocationHint
@@ -282,6 +283,7 @@ struct AppState: DirectState {
     var transmitter: Transmitter? { didSet { UserDefaults.shared.transmitter = transmitter } }
     var showSmoothedGlucose: Bool { didSet { defaults.showSmoothedGlucose = showSmoothedGlucose } }
     var showInsulinInput: Bool { didSet { defaults.showInsulinInput = showInsulinInput } }
+    var showBloodGlucoseInput: Bool { didSet { defaults.showBloodGlucoseInput = showBloodGlucoseInput } }
     var showScanlines: Bool { didSet { defaults.showScanlines = showScanlines } }
     var aiConsentFoodPhoto: Bool { didSet { defaults.aiConsentFoodPhoto = aiConsentFoodPhoto } }
     var hasSeenBGRelocationHint: Bool { didSet { defaults.hasSeenBGRelocationHint = hasSeenBGRelocationHint } }

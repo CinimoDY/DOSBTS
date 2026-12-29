@@ -14,6 +14,7 @@ struct GlucoseDisplayCategoryView: View {
         List {
             Group {
                 GlucoseSettingsView()
+                BloodGlucoseEntrySection()
                 DisplaySettingsSection()
                 ClinicReportSection()
                 CalibrationSettingsView()
@@ -27,6 +28,36 @@ struct GlucoseDisplayCategoryView: View {
         .dosNavigationTitle("Glucose & Display")
         .toolbarBackground(AmberTheme.dosBlack, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+    }
+}
+
+// MARK: - BloodGlucoseEntrySection
+
+/// Finger-prick entry toggle, the counterpart to "Show insulin input".
+private struct BloodGlucoseEntrySection: View {
+    @EnvironmentObject var store: DirectStore
+
+    var body: some View {
+        if DirectConfig.bloodGlucoseInput {
+            Section(
+                content: {
+                    Toggle(isOn: showBloodGlucoseInput) {
+                        DOSSettingLabel(title: "Show blood glucose input", detail: "Log finger-prick readings with + in the Log tab.")
+                    }
+                    .toggleStyle(.dos)
+                },
+                header: {
+                    Label("Logging", systemImage: "square.and.pencil").dosHeader()
+                }
+            )
+        }
+    }
+
+    private var showBloodGlucoseInput: Binding<Bool> {
+        Binding(
+            get: { store.state.showBloodGlucoseInput },
+            set: { store.dispatch(.setShowBloodGlucoseInput(enabled: $0)) }
+        )
     }
 }
 
