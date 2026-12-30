@@ -20,6 +20,8 @@ enum ActiveSheet: Identifiable {
     case meal
     case bloodGlucose
     case journalNote
+    /// What the + beside INSULIN and MEAL offers.
+    case logOther
     case treatmentModal(alarmFiredAt: Date)
     /// `takenAt` is the time picked in the low prompt; not part of the id.
     case filteredFoodEntry(takenAt: Date?)
@@ -36,10 +38,11 @@ enum ActiveSheet: Identifiable {
         case .insulin: return "insulin"
         case .meal: return "meal"
         case .bloodGlucose: return "bloodGlucose"
-        // Constant id: the Log tab and the Digest screen both present this
+        // Constant id: Insights and the + menu both present this
         // case, so a second request while it is up is a no-op rather than a
         // duplicate sheet.
         case .journalNote: return "journalNote"
+        case .logOther: return "logOther"
         case .treatmentModal: return "treatmentModal"
         case .filteredFoodEntry: return "filteredFoodEntry"
         case .treatmentRecheck: return "treatmentRecheck"
@@ -53,7 +56,7 @@ enum ActiveSheet: Identifiable {
     var keepsInput: Bool {
         switch self {
         case .insulin, .meal, .bloodGlucose, .journalNote, .combinedEntryEdit: return true
-        case .treatmentModal, .filteredFoodEntry, .treatmentRecheck, .entryGroupReadOverlay, .whatsNew: return false
+        case .logOther, .treatmentModal, .filteredFoodEntry, .treatmentRecheck, .entryGroupReadOverlay, .whatsNew: return false
         }
     }
 }

@@ -73,6 +73,8 @@ enum DirectAction {
     case selectConnection(id: String, connection: SensorConnectionProtocol)
     case selectConnectionID(id: String)
     case selectView(viewTag: Int)
+    /// Insights starts over at its first page, whatever was open in it.
+    case resetInsights
     case sendLogs
     case sendDatabase
     case sendFile(fileURL: URL)
@@ -146,7 +148,6 @@ enum DirectAction {
     case analyzeFoodText(query: String, history: [ConversationTurn] = [])
     case deleteClaudeAPIKey
     case setAIConsentFoodPhoto(enabled: Bool)
-    case setHasSeenBGRelocationHint(seen: Bool)
     case incrementAppOpenCount
     case setClaudeAPIKeyValid(isValid: Bool, error: String? = nil)
     case setFoodAnalysisResult(result: NutritionEstimate?)
@@ -207,9 +208,6 @@ enum DirectAction {
     /// Clears the transient celebration after the toast has been shown.
     case clearTightControlCelebration
 
-    // MARK: View State Persistence (DMNC-1293)
-    case setSelectedReportType(reportType: ReportType)
-
     // MARK: What's New / changelog (DMNC-1147)
     /// Records the highest build whose What's New the user has seen. Dispatched
     /// at present time (and silently on fresh install) — never on dismiss (KTD5).
@@ -219,9 +217,6 @@ enum DirectAction {
 
     // MARK: Heart Rate Overlay (DMNC-848)
     case setShowHeartRateOverlay(enabled: Bool)
-
-    // MARK: Chart Lab (DMNC-1500)
-    case setShowChartLab(enabled: Bool)
 
     // MARK: Meal sweep (DMNC-1503)
     /// On-demand, cold-path load for Food Impact's MEAL SWEEP. `days` is clamped to
@@ -246,11 +241,8 @@ enum DirectAction {
     case generateDailyDigestInsight(date: Date, force: Bool = false)
     case setDailyDigestInsight(date: Date, insight: String)
     case setDailyDigestInsightError
-    case setDailyDigestEvents(date: Date, events: DailyDigestEvents)
     case loadDigestFood(date: Date)
-    /// `events` refresh the timeline here rather than through
-    /// `.setDailyDigestEvents`, which starts a paid AI call when no insight is stored.
-    case setDigestFood(food: DigestFood, events: DailyDigestEvents?)
+    case setDigestFood(food: DigestFood)
     case setAIConsentDailyDigestV2(enabled: Bool)
     case setDailyDigestReminderTime(hour: Int?, minute: Int?)
 

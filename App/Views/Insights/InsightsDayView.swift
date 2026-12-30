@@ -1,61 +1,77 @@
 //
-//  DigestView.swift
-//  DOSBTSApp
+//  InsightsDayView.swift
+//  DOSBTS
 //
 
 import SwiftUI
 
-// MARK: - DigestView
+// MARK: - InsightsDayView
 
-struct DigestView: View {
+/// One day: how it went in a sentence, the AI insight, everything logged, and the meals.
+struct InsightsDayView: View {
     @EnvironmentObject var store: DirectStore
     @EnvironmentObject var sheets: SheetCoordinator
 
-    @State private var selectedDate: Date = Date()
-    /// Today was on screen, so after midnight the new today should be.
-    @State private var followsToday = true
+    /// Kept by the parent: this view goes away while REPORTS is open.
+    @Binding var filter: DayLogFilter
+    @State private var deletedIDs: Set<UUID> = []
+    /// The day whose summary was asked for last.
+    @State private var loadedDay: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The chart on Home shows the same day.
+    private var selectedDate: Date { store.state.selectedDate ?? Date() }
+    private var isShown: Bool { store.state.selectedView == DirectConfig.insightsViewTag }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: DOSSpacing.md) {
-                dateNavigationBar
-
-                if store.state.dailyDigestLoading {
-                    loadingView
-                } else if let digest = store.state.currentDailyDigest, digest.isFor(selectedDate) {
-                    daySummary(digest: digest)
-                    statsRow(digest: digest)
-                    aiInsightCard(digest: digest)
-                    foodSections
-                    eventTimeline
-                } else {
-                    noDataView
-                }
+        let entryIDs = DayLogSection.entries(in: store.state).map(\.id)
+        return List {
+            Section {
+                LogDayPager()
+                summaryRows
             }
-            .padding(.horizontal, DOSSpacing.md)
-            .padding(.top, DOSSpacing.sm)
+            .modifier(PlainRow())
+
+            DayLogSection(filter: $filter, deletedIDs: $deletedIDs)
+
+            Section { foodSection }
+                .modifier(PlainRow())
         }
-        .background(AmberTheme.dosBlack)
-        // Slim glucose strip at the top — the value sits where the
-        // Overview hero puts it, on every tab (R7b).
-        .safeAreaInset(edge: .top, spacing: 0) {
-            GlucoseTopBar()
+        .dosLogList()
+        // A newly logged entry slides into its place instead of popping in.
+        .animation(
+            AnimationTokens.adapted(animation: AnimationTokens.easeReveal, reduceMotion: reduceMotion),
+            value: entryIDs
+        )
+        .onChange(of: store.state.selectedDate) { deletedIDs = [] }
+        .onChange(of: DayLogSection.showsInsulin(in: store.state)) { _, showsInsulin in
+            if !showsInsulin, filter == .insulin { filter = .all }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            GlucoseStatusBar()
+        // Once the reload has dropped a deleted entry, forget its id: UNDO brings the
+        // entry back with the same one.
+        .onChange(of: entryIDs) { _, ids in
+            deletedIDs.formIntersection(ids)
         }
         .onAppear {
+            // A delete that failed must not hide its entry for good.
+            deletedIDs = []
+            refresh()
+        }
+        // Stepping through the days loads only the one you stop at.
+        .task(id: selectedDate.startOfDay) {
+            guard loadedDay != selectedDate.startOfDay else { return }
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, isShown, loadedDay != selectedDate.startOfDay else { return }
             refresh()
         }
         // The load is dropped while the app is not active, and meals can be
         // logged from this tab's own bottom bar.
         .onChange(of: store.state.appState) { _, appState in
-            // Not while another tab is open: a refresh can start a paid insight.
-            if appState == .active, store.state.selectedView == DirectConfig.digestViewTag { refresh() }
+            // Not while another tab is open: today's refresh can start a paid insight.
+            if appState == .active, isShown { refresh() }
         }
         .onChange(of: store.state.mealEntryValues) { loadFood() }
         .onChange(of: store.state.insulinDeliveryValues) { loadFood() }
-        .onChange(of: selectedDate) { loadFood() }
         // "Today" starts at another moment in the new zone.
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: DispatchQueue.main)) { _ in
             loadFood()
@@ -72,7 +88,7 @@ struct DigestView: View {
         }
         .onChange(of: store.state.latestSensorGlucose) {
             // "No lows." must not stand under a reading that is one.
-            let showsToday = Calendar.current.isDateInToday(selectedDate) && store.state.selectedView == DirectConfig.digestViewTag
+            let showsToday = store.state.selectedDate == nil && isShown
             let isWindowOver = shownFood?.day.nextWindowEnd.map { $0 <= Date() } ?? false
             if showsToday || isWindowOver { loadFood() }
         }
@@ -83,51 +99,25 @@ struct DigestView: View {
         }
     }
 
-    // MARK: - Date Navigation
-
-    private var dateNavigationBar: some View {
-        HStack {
-            Button(action: { navigateDate(by: -1) }) {
-                Text("<")
-                    .font(DOSTypography.bodyLarge)
-                    .foregroundStyle(AmberTheme.amberSoft)
-            }
-            .accessibilityLabel("Previous day")
-
-            Spacer()
-
-            Text(dateLabel)
-                .font(DOSTypography.bodyLarge)
-                .foregroundStyle(AmberTheme.amber)
-                // Same shortcut as the Log's day pager.
-                .onTapGesture { showToday() }
-                .accessibilityAction(named: "Show today") { showToday() }
-
-            Spacer()
-
-            Button(action: { navigateDate(by: 1) }) {
-                Text(">")
-                    .font(DOSTypography.bodyLarge)
-                    .foregroundStyle(isToday ? AmberTheme.borderFaint : AmberTheme.amberSoft)
-            }
-            .disabled(isToday)
-            .accessibilityLabel("Next day")
-
-            // Second capture surface for journal notes. Lives in the date bar
-            // rather than the timeline header so it stays reachable on a day
-            // with no digest data. Presents through the app's single
-            // presentation root — never a local .sheet (R8a).
-            Button {
-                sheets.present(.journalNote)
-            } label: {
-                Image(systemName: "square.and.pencil")
-                    .font(DOSTypography.body)
+    @ViewBuilder
+    private var summaryRows: some View {
+        if let digest = store.state.currentDailyDigest, digest.isFor(selectedDate) {
+            daySummary(digest: digest)
+            statsRow(digest: digest)
+            aiInsightCard(digest: digest)
+        } else if store.state.dailyDigestLoading || loadedDay != selectedDate.startOfDay {
+            DOSLoadingLine(label: "READING THE DAY", font: DOSTypography.body)
+                .frame(maxWidth: .infinity, minHeight: 120)
+        } else {
+            Button(action: refresh) {
+                Text("COULD NOT READ THIS DAY — TAP TO RETRY")
+                    .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.amber)
-                    .accessibilityLabel("Add note")
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .padding(.leading, DOSSpacing.md)
+            .buttonStyle(.plain)
         }
-        .padding(.vertical, DOSSpacing.sm)
     }
 
     // MARK: - Summary
@@ -235,7 +225,12 @@ struct DigestView: View {
                         Text("REFRESH")
                             .font(DOSTypography.caption)
                             .foregroundStyle(AmberTheme.amberSoft)
+                            .padding(DOSSpacing.sm)
+                            .contentShape(Rectangle())
                     }
+                    // A plain list button would fire on a tap anywhere on the card.
+                    .buttonStyle(.borderless)
+                    .padding(-DOSSpacing.sm)
                 }
             }
 
@@ -265,10 +260,13 @@ struct DigestView: View {
                 Button(action: {
                     store.dispatch(.generateDailyDigestInsight(date: selectedDate, force: true))
                 }) {
-                    Text("INSIGHT UNAVAILABLE — TAP TO RETRY")
+                    Text(store.state.selectedDate == nil ? "INSIGHT UNAVAILABLE — TAP TO RETRY" : "GET INSIGHT")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.borderless)
             }
         }
         .dosCard(.info)
@@ -287,67 +285,17 @@ struct DigestView: View {
         store.dispatch(.loadDigestFood(date: selectedDate))
     }
 
-    @ViewBuilder
-    private var foodSections: some View {
-        if let food = foodForDate {
-            if let content = food.content {
-                foodSection("FOOD DAY") {
-                    FoodDayView(day: content.day, glucoseUnit: store.state.glucoseUnit)
-                }
-                foodSection("FOOD, LAST 7 DAYS") {
-                    FoodWeekView(week: content.week)
-                        .id(food.date)
-                }
-            } else {
-                foodSection("FOOD DAY") { foodMessage("COULD NOT LOAD MEALS") }
-            }
-        } else {
-            foodSection("FOOD DAY") { DOSLoadingLine() }
-        }
-    }
-
-    private func foodSection(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+    private var foodSection: some View {
         VStack(alignment: .leading, spacing: DOSSpacing.sm) {
-            Text(title)
+            Text("Food day")
                 .dosHeader(AmberTheme.amber)
-            content()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, DOSSpacing.xs)
-    }
-
-    private func foodMessage(_ text: String) -> some View {
-        Text(text)
-            .font(DOSTypography.caption)
-            .foregroundStyle(AmberTheme.amber)
-    }
-
-    // MARK: - Event Timeline
-
-    private var eventTimeline: some View {
-        VStack(alignment: .leading, spacing: DOSSpacing.xs) {
-            Text("TIMELINE")
-                .dosHeader(AmberTheme.amber)
-                .padding(.bottom, 4)
-
-            if let events = store.state.dailyDigestEvents {
-                let timelineItems = buildTimelineItems(events: events)
-                if timelineItems.isEmpty {
-                    Text("NO EVENTS LOGGED")
+            if let food = foodForDate {
+                if let content = food.content {
+                    FoodDayView(day: content.day, glucoseUnit: store.state.glucoseUnit)
+                } else {
+                    Text("COULD NOT LOAD MEALS")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
-                } else {
-                    ForEach(timelineItems, id: \.id) { item in
-                        HStack(spacing: DOSSpacing.sm) {
-                            Text(item.timeString)
-                                .font(DOSTypography.caption)
-                                .foregroundStyle(AmberTheme.amber)
-                                .frame(width: 45, alignment: .leading)
-                            Text(item.label)
-                                .font(DOSTypography.caption)
-                                .foregroundStyle(item.color)
-                        }
-                    }
                 }
             } else {
                 DOSLoadingLine()
@@ -356,68 +304,23 @@ struct DigestView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - Loading / No Data States
-
-    private var loadingView: some View {
-        VStack(spacing: DOSSpacing.md) {
-            Spacer()
-            DOSLoadingLine(label: "READING THE DAY", font: DOSTypography.body)
-            Spacer()
-        }
-        .frame(minHeight: 200)
-    }
-
-    private var noDataView: some View {
-        VStack {
-            Spacer()
-            DOSEmptyState(
-                title: "NO DATA FOR THIS DAY",
-                symbol: "calendar",
-                detail: isToday
-                    ? "Nothing saved yet today. Readings come in by themselves; meals you log appear here."
-                    : "No readings or entries were saved on this day.",
-                action: isToday
-                    ? (label: "LOG A MEAL", handler: { sheets.present(.meal) })
-                    : (label: "BACK TO TODAY", handler: showToday)
-            )
-            Spacer()
-        }
-        .frame(minHeight: 200)
-    }
-
-    // MARK: - Helpers
-
-    private var isToday: Bool {
-        Calendar.current.isDateInToday(selectedDate)
-    }
-
-    private var dateLabel: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE MMM d"
-        return formatter.string(from: selectedDate).uppercased()
-    }
-
-    private func navigateDate(by days: Int) {
-        guard let newDate = Calendar.current.date(byAdding: .day, value: days, to: selectedDate) else { return }
-        guard newDate.startOfDay <= Date() else { return }
-        selectedDate = newDate
-        followsToday = isToday
-        store.dispatch(.loadDailyDigest(date: newDate))
-    }
-
-    private func showToday() {
-        guard !isToday else { return }
-        selectedDate = Date()
-        followsToday = true
-        store.dispatch(.loadDailyDigest(date: selectedDate))
-    }
+    // MARK: - Loading
 
     private func refresh() {
-        if followsToday, !isToday { selectedDate = Date() }
+        loadedDay = selectedDate.startOfDay
         store.dispatch(.loadDailyDigest(date: selectedDate))
         loadFood()
     }
+}
 
+/// A list row without the list's lines and its own insets.
+private struct PlainRow: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .listRowBackground(AmberTheme.dosBlack)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: DOSSpacing.xs, leading: DOSSpacing.md, bottom: DOSSpacing.xs, trailing: DOSSpacing.md))
+    }
 }
 
 // MARK: - AI Insight Content
@@ -633,72 +536,4 @@ private struct AIInsightContent: View {
         case paragraph(String)
         case bullet(String)
     }
-}
-
-// MARK: - Timeline Item
-
-private struct TimelineItem: Identifiable {
-    let id = UUID()
-    let timestamp: Date
-    let timeString: String
-    let label: String
-    let color: Color
-
-    /// Journal notes are the one timeline row with no counterpart on the chart —
-    /// `EventMarkerType` deliberately has no `.note` case (adding one ripples
-    /// into EntryGroupListOverlay and the Log; out of scope for DMNC-1485). So notes get one
-    /// named role here rather than a bare token at the call site, and
-    /// `DigestColorRoutingGuardTests` still catches any *event* row that tries
-    /// to diverge from `EventMarkerType.color` again.
-    ///
-    /// Shares amberLight with `.correction` insulin — acceptable because notes
-    /// carry a `[TAG]` prefix and prose, so the two rows never read alike.
-    static let noteColor = AmberTheme.amberLight
-}
-
-private func buildTimelineItems(events: DailyDigestEvents) -> [TimelineItem] {
-    let timeFormatter = DateFormatter()
-    timeFormatter.dateFormat = "HH:mm"
-
-    var items: [TimelineItem] = []
-
-    for meal in events.meals {
-        let carbs = meal.carbsGrams.map { "\(Int($0.rounded()))g" } ?? "?"
-        items.append(TimelineItem(
-            timestamp: meal.timestamp,
-            timeString: timeFormatter.string(from: meal.timestamp),
-            label: "\(meal.mealDescription) \(carbs)",
-            color: EventMarkerType.meal.color
-        ))
-    }
-
-    for ins in events.insulin {
-        items.append(TimelineItem(
-            timestamp: ins.starts,
-            timeString: timeFormatter.string(from: ins.starts),
-            label: "\(String(format: "%.1f", ins.units))U \(ins.type.description)",
-            color: ins.type.markerType.color
-        ))
-    }
-
-    for ex in events.exercise {
-        items.append(TimelineItem(
-            timestamp: ex.startTime,
-            timeString: timeFormatter.string(from: ex.startTime),
-            label: "\(ex.activityType) \(Int(ex.durationMinutes))min",
-            color: EventMarkerType.exercise.color
-        ))
-    }
-
-    for note in events.notes {
-        let tag = note.tag.map { "[\($0.localizedDescription)] " } ?? ""
-        items.append(TimelineItem(
-            timestamp: note.timestamp,
-            timeString: timeFormatter.string(from: note.timestamp),
-            label: "\(tag)\(note.text)",
-            color: TimelineItem.noteColor
-        ))
-    }
-
-    return items.sorted { $0.timestamp < $1.timestamp }
 }

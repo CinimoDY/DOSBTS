@@ -474,6 +474,15 @@ struct RecentGlucoseTests {
         #expect(state.criticalLowQuietUntil == state.latestSensorGlucose?.timestamp.addingTimeInterval(300))
     }
 
+    @Test("Snoozed ahead, the first very low reading sounds, however soon it comes")
+    func snoozedAhead() {
+        var state = mutedState()
+        state.latestSensorGlucose = SensorGlucose(timestamp: Date(), rawGlucoseValue: 95, intGlucoseValue: 95)
+        directReducer(state: &state, action: .setAlarmSnoozeUntil(untilDate: Date().addingTimeInterval(1800)))
+        #expect(state.isSnoozed(alarm: .lowAlarm, glucoseValue: state.alarmLow - 1))
+        #expect(!state.isSnoozed(alarm: .lowAlarm, glucoseValue: 50))
+    }
+
     @Test("A snoozed low stays silent and shows no prompt")
     func snoozedLow() {
         var state = mutedState()

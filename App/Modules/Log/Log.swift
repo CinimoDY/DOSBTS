@@ -75,7 +75,7 @@ private func logMiddleware(service: SendService) -> Middleware<DirectState, Dire
              .addInsulinDelivery, .updateInsulinDelivery, .deleteInsulinDelivery, .restoreInsulinDelivery,
              .exportInsulinStoredOutsideStore, .exportMealStoredOutsideStore,
              .setInsulinDeliveryValues, .setIOBDeliveries,
-             .setDailyDigest, .setDailyDigestEvents, .setRatioEvidence, .setLabWindow, .setUsualRange, .setLabSweeps:
+             .setDailyDigest, .setRatioEvidence, .setLabWindow, .setUsualRange, .setLabSweeps:
             break
 
         case .startup:

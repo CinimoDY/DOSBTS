@@ -36,54 +36,43 @@ struct DayLogTests {
     func oneList() throws {
         let breakfast = meal(at(7, 40), 48), bolus = dose(at(7, 35), 6)
         let note = JournalNote(timestamp: at(9, 30), text: "Slept badly")
-        let days = DayLog.build([.meal(breakfast), .insulin(bolus), .note(note)], selectedDate: at(12), now: at(day: 20, 12))
-
-        let day = try #require(days.first)
-        #expect(days.count == 1)
+        let day = DayLog.build([.meal(breakfast), .insulin(bolus), .note(note)], selectedDate: at(12), now: at(day: 20, 12))
         #expect(day.entries.map(\.id) == [note.id, breakfast.id, bolus.id])
         #expect(day.totals == "48g · 6U")
-        #expect(day.since == nil)
     }
 
     @Test("The totals stay when the list is filtered")
     func filtered() throws {
         let entries: [DayLogEntry] = [.meal(meal(at(8), 30)), .insulin(dose(at(8), 3))]
-        let day = try #require(DayLog.build(entries, filter: .insulin, selectedDate: at(12)).first)
+        let day = DayLog.build(entries, filter: .insulin, selectedDate: at(12))
         #expect(day.entries.count == 1)
         #expect(day.totals == "30g · 3U")
     }
 
     @Test("Unknown carbs are never counted as zero")
     func unknownCarbs() throws {
-        let one = try #require(DayLog.build([.meal(meal(at(8), nil))], selectedDate: at(12)).first)
+        let one = DayLog.build([.meal(meal(at(8), nil))], selectedDate: at(12))
         #expect(one.totals == "?g")
-        let both = try #require(DayLog.build([.meal(meal(at(8), nil)), .meal(meal(at(9), 20))], selectedDate: at(12)).first)
+        let both = DayLog.build([.meal(meal(at(8), nil)), .meal(meal(at(9), 20))], selectedDate: at(12))
         #expect(both.totals == "20g+?")
     }
 
-    @Test("Yesterday is only partly loaded, so it says since when and has no totals")
-    func partialDay() throws {
-        let entries: [DayLogEntry] = [.meal(meal(at(8), 30)), .meal(meal(at(day: 11, 20), 50))]
-        let days = DayLog.build(entries, selectedDate: nil, now: at(12))
-        #expect(days.map(\.date) == [at(0), at(day: 11, 0)])
-        #expect(days[0].totals == "30g")
-        #expect(days[1].totals == nil)
-        #expect(days[1].since == at(day: 11, 12))
+    @Test("What the last 24 hours hold of yesterday stays on yesterday's page")
+    func otherDays() {
+        let basal = InsulinDelivery(id: UUID(), starts: at(day: 11, 22), ends: at(day: 12, 22), units: 14, type: .basal)
+        let entries: [DayLogEntry] = [.meal(meal(at(8), 30)), .meal(meal(at(day: 11, 20), 50)), .insulin(basal)]
+        let today = DayLog.build(entries, selectedDate: nil, now: at(12))
+        #expect(today.entries.map(\.time) == [at(8)])
+        #expect(today.totals == "30g")
+        #expect(DayLog.build(entries, selectedDate: at(day: 11, 12), now: at(12)).totals == "50g · 14U")
     }
 
-    @Test("A basal dose from before the loaded hours is left out, though it still lasts")
-    func oldBasal() {
-        let basal = InsulinDelivery(id: UUID(), starts: at(day: 10, 22), ends: at(day: 11, 22), units: 14, type: .basal)
-        #expect(DayLog.build([.insulin(basal)], selectedDate: nil, now: at(8)).map(\.date) == [at(0)])
-        #expect(DayLog.build([.insulin(basal)], selectedDate: at(day: 11, 12), now: at(8)).map(\.date) == [at(day: 11, 0)])
-    }
-
-    @Test("The day itself stays when nothing matches; other empty days go")
+    @Test("A day without entries is empty, with no totals")
     func emptyDay() {
-        let days = DayLog.build([.meal(meal(at(day: 11, 20), 50))], filter: .notes, selectedDate: nil, now: at(12))
-        #expect(days.map(\.date) == [at(0)])
-        #expect(days[0].entries.isEmpty)
-        #expect(days[0].totals == nil)
+        let day = DayLog.build([.meal(meal(at(8), 50))], filter: .notes, selectedDate: nil, now: at(12))
+        #expect(day.entries.isEmpty)
+        #expect(day.totals == "50g")
+        #expect(DayLog.build([], selectedDate: nil, now: at(12)).totals == nil)
     }
 }
 

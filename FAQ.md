@@ -30,7 +30,7 @@ Start a new sensor with Abbott's app first. Then, in DOSBTS:
 2. Without a transmitter, tap "Scan sensor" and hold the top edge of your iPhone close to the sensor. With a Bubble, tap "Find transmitter".
 3. If it doesn't connect by itself, tap "Connect sensor" or "Connect transmitter".
 
-When a known sensor is disconnected, you can also tap CONNECT on the Overview. "Connect (BLE)" reconnects to the same sensor. "Scan Sensor (NFC)" is for a new sensor.
+When a known sensor is disconnected, you can also tap CONNECT on the Home tab. "Connect (BLE)" reconnects to the same sensor. "Scan Sensor (NFC)" is for a new sensor.
 
 ## DOSBTS keeps losing the connection to the sensor
 
@@ -38,11 +38,11 @@ With a Libre 2, check whether another app, such as LibreLink, is using Bluetooth
 
 Don't do this for the Libre 3 app. DOSBTS needs its connection to the sensor.
 
-If the Overview shows CONNECTION ERROR, the details are in Settings > Sensor & Connection > Sensor details. You can scan or reconnect there too.
+If the Home tab shows CONNECTION ERROR, the details are in Settings > Sensor & Connection > Sensor details. You can scan or reconnect there too.
 
 ## Can I turn off the notification for every reading but keep the alarms?
 
-Yes. Go to Settings > Glucose & Display and turn off "Normal glucose notification". Leave "Alarm glucose notification" on. Alarm limits and sounds are under Settings > Alarms & Alerts.
+Yes. Go to Settings > Glucose & Display and turn off "Normal glucose notification". Leave "Alarm glucose notification" on. Alarm limits and sounds have their own tab, Alarms.
 
 The number on the app icon comes from these notifications, so it goes away while your glucose is in range.
 

@@ -11,7 +11,8 @@ enum DirectConfig {
     static let appSchemaURL = URL(staticString: "dosbts://")
     static let bubbleID = "bubble"
     static let calibrationsViewTag = 3
-    static let digestViewTag = 5
+    static let insightsViewTag = 5
+    static let alarmsViewTag = 6
     static let upstreamDonateURL = URL(staticString: "https://www.paypal.me/creepymonstr")
     static let sponsorURL = URL(staticString: "https://github.com/sponsors/CinimoDY")
     static let expiredNotificationInterval: Double = 1 * 60 * 60 // in seconds
@@ -20,7 +21,6 @@ enum DirectConfig {
     static let lastChartHours = 24
     static let libre2ID = "libre2"
     static let libreLinkID = "librelink"
-    static let listsViewTag = 2
     static let maxReadableGlucose = 501
     static let minGlucoseStatisticsDays = 7
     static let minReadableGlucose = 39

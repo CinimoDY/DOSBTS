@@ -122,7 +122,6 @@ struct AppState: DirectState {
         self.showBloodGlucoseInput = defaults.showBloodGlucoseInput
         self.showScanlines = defaults.showScanlines
         self.aiConsentFoodPhoto = defaults.aiConsentFoodPhoto
-        self.hasSeenBGRelocationHint = defaults.hasSeenBGRelocationHint
         self.appOpenCount = defaults.appOpenCount
         self.appOpenCountFirstRecordedAt = defaults.appOpenCountFirstRecordedAt
         self.aiConsentDailyDigestV2 = defaults.aiConsentDailyDigestV2
@@ -145,7 +144,6 @@ struct AppState: DirectState {
         self.predictiveLowAlarmFired = defaults.predictiveLowAlarmFired
         self.showMissedBolusNudge = defaults.showMissedBolusNudge
         self.showHeartRateOverlay = defaults.showHeartRateOverlay
-        self.showChartLab = defaults.showChartLab
         self.showUsualRange = defaults.showUsualRange
         self.markerLanePosition = defaults.markerLanePosition
         self.bolusInsulinPreset = defaults.bolusInsulinPreset
@@ -157,16 +155,6 @@ struct AppState: DirectState {
         self.tightControlPendingCelebrationCount = defaults.tightControlPendingCelebrationCount
         self.lastSeenBuild = defaults.lastSeenBuild
         self.confirmedICR = defaults.confirmedICR
-        self.selectedReportType = defaults.selectedReportType
-
-        // Both keys are restored independently, so a lab tab persisted by a
-        // build where the gate was on would outlive the gate being turned off.
-        // The reducer prevents that at dispatch time; this closes the same hole
-        // at launch, for any future second writer of `showChartLab`.
-        if !showChartLab, selectedReportType.isLab {
-            selectedReportType = .glucose
-            defaults.selectedReportType = .glucose
-        }
     }
 
     // MARK: Internal
@@ -286,7 +274,6 @@ struct AppState: DirectState {
     var showBloodGlucoseInput: Bool { didSet { defaults.showBloodGlucoseInput = showBloodGlucoseInput } }
     var showScanlines: Bool { didSet { defaults.showScanlines = showScanlines } }
     var aiConsentFoodPhoto: Bool { didSet { defaults.aiConsentFoodPhoto = aiConsentFoodPhoto } }
-    var hasSeenBGRelocationHint: Bool { didSet { defaults.hasSeenBGRelocationHint = hasSeenBGRelocationHint } }
     var appOpenCount: Int { didSet { defaults.appOpenCount = appOpenCount } }
     var appOpenCountFirstRecordedAt: Date? { didSet { defaults.appOpenCountFirstRecordedAt = appOpenCountFirstRecordedAt } }
     var claudeAPIKeyValid: Bool { didSet { defaults.claudeAPIKeyValid = claudeAPIKeyValid } }
@@ -321,9 +308,6 @@ struct AppState: DirectState {
     // MARK: Heart Rate Overlay (DMNC-848)
     var showHeartRateOverlay: Bool { didSet { defaults.showHeartRateOverlay = showHeartRateOverlay } }
 
-    // MARK: Chart Lab (DMNC-1500)
-    var showChartLab: Bool { didSet { defaults.showChartLab = showChartLab } }
-
     // MARK: Meal sweep (DMNC-1503)
     var labSweeps: LabSweepEvidence? // transient — loaded on demand, not persisted
 
@@ -341,7 +325,7 @@ struct AppState: DirectState {
     var dailyDigestDate: Date?
     var dailyDigestLoading: Bool = false
     var dailyDigestInsightLoading: Bool = false
-    var dailyDigestEvents: DailyDigestEvents?
+    var insightsResets = 0 // transient
     var digestFood: DigestFood? // transient, loaded on demand, not persisted
     // No migration from the V1 key by design — see UserDefaults.aiConsentDailyDigestV2.
     var aiConsentDailyDigestV2: Bool { didSet { defaults.aiConsentDailyDigestV2 = aiConsentDailyDigestV2 } }
@@ -386,7 +370,4 @@ struct AppState: DirectState {
     // MARK: Usual range band
     var showUsualRange: Bool { didSet { defaults.showUsualRange = showUsualRange } }
     var usualRange: UsualRangeEvidence? // transient — loaded on demand, not persisted
-
-    // MARK: View State Persistence (DMNC-1293)
-    var selectedReportType: ReportType { didSet { defaults.selectedReportType = selectedReportType } }
 }

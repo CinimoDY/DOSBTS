@@ -16,13 +16,3 @@ enum ChartLabOverlay: Hashable, CaseIterable {
         ChartLabOverlay.allCases.firstIndex(of: self) ?? 0
     }
 }
-
-extension ReportType {
-    /// Mark-sets a lab tab layers onto the lab chart. Empty for shipping tabs.
-    var labOverlays: Set<ChartLabOverlay> {
-        switch self {
-        case .labNight: return [.nightContext]
-        case .glucose, .timeInRange, .statistics: return []
-        }
-    }
-}

@@ -22,12 +22,16 @@ func journalNoteStoreMiddleware() -> Middleware<DirectState, DirectAction> {
 
             DataStore.shared.insertJournalNote(journalNoteValues)
 
-            return journalNoteReload(state: state, timestamps: journalNoteValues.map(\.timestamp))
+            return Just(DirectAction.loadJournalNoteValues)
+                .setFailureType(to: DirectError.self)
+                .eraseToAnyPublisher()
 
         case .deleteJournalNote(journalNote: let journalNote):
             DataStore.shared.deleteJournalNote(journalNote)
 
-            return journalNoteReload(state: state, timestamps: [journalNote.timestamp])
+            return Just(DirectAction.loadJournalNoteValues)
+                .setFailureType(to: DirectError.self)
+                .eraseToAnyPublisher()
 
         case .setSelectedDate(selectedDate: _):
             return Just(DirectAction.loadJournalNoteValues)
@@ -61,45 +65,6 @@ func journalNoteStoreMiddleware() -> Middleware<DirectState, DirectAction> {
 
         return Empty().eraseToAnyPublisher()
     }
-}
-
-// MARK: - Reload fan-out
-
-/// Reload the Log tab's list and — when the note lands on the day the Digest
-/// tab is currently showing — that screen's event timeline too. The add-note
-/// button lives ON the Digest screen, so reloading only the Log tab's array
-/// makes the button read as broken.
-///
-/// Deliberately NOT `.loadDailyDigest`: that counts the day again, and once the
-/// stored insight is a few hours old it also drops it, after which
-/// `DailyDigestMiddleware` fires a paid Claude call. Refreshing just the events
-/// skips `computeDailyDigest`/`saveDailyDigest` entirely.
-private func journalNoteReload(state: DirectState, timestamps: [Date]) -> AnyPublisher<DirectAction, DirectError> {
-    let reloadList = Just(DirectAction.loadJournalNoteValues)
-        .setFailureType(to: DirectError.self)
-        .eraseToAnyPublisher()
-
-    guard let digestDate = state.currentDailyDigest?.date,
-          shouldRefreshDigestEvents(digestDate: digestDate, noteTimestamps: timestamps)
-    else {
-        return reloadList
-    }
-
-    let refreshDigestEvents = DataStore.shared.getDailyEvents(date: digestDate)
-        .map { DirectAction.setDailyDigestEvents(date: digestDate, events: $0) }
-        .eraseToAnyPublisher()
-
-    return Publishers.Merge(reloadList, refreshDigestEvents).eraseToAnyPublisher()
-}
-
-/// No digest on screen, or the note belongs to a different day: nothing on the
-/// Digest tab is stale, so don't spend a read on it. Pure and internal so the
-/// guard is testable without a database.
-func shouldRefreshDigestEvents(digestDate: Date?, noteTimestamps: [Date]) -> Bool {
-    guard let digestDate = digestDate else {
-        return false
-    }
-    return noteTimestamps.contains { Calendar.current.isDate($0, inSameDayAs: digestDate) }
 }
 
 private extension DataStore {

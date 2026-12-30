@@ -68,18 +68,11 @@ enum DayLogFilter: CaseIterable {
 
 // MARK: - DayLog
 
-/// Everything logged, as it happened: one block per day, newest first.
-struct DayLog: Equatable, Identifiable {
-    /// Start of the day.
-    let date: Date
+/// Everything logged on one day, newest first.
+struct DayLog: Equatable {
     let entries: [DayLogEntry]
-    /// `148g · 15U`, whatever the filter. nil when the day is only partly loaded or
-    /// nothing counts towards it.
+    /// `148g · 15U`, whatever the filter. nil when nothing counts towards it.
     let totals: String?
-    /// Set when entries before this moment are not loaded.
-    let since: Date?
-
-    var id: Date { date }
 
     /// Where the shown time starts: 24 hours ago, or the start of `selectedDate`.
     static func loadedFrom(selectedDate: Date?, now: Date = Date(), calendar: Calendar = .current) -> Date {
@@ -87,35 +80,21 @@ struct DayLog: Equatable, Identifiable {
             ?? now.addingTimeInterval(-Double(DirectConfig.lastChartHours) * 60 * 60)
     }
 
-    /// `entries` are the last 24 hours, or all of `selectedDate`. A basal dose is loaded for
-    /// as long as it lasts, so one from before that is left out. The day itself always
-    /// comes back, also when it is empty.
+    /// Loaded are the last 24 hours, or all of `selectedDate`, and basal doses that still
+    /// last. What started on another day belongs to that day's page.
     static func build(
-        _ entries: [DayLogEntry],
+        _ loaded: [DayLogEntry],
         filter: DayLogFilter = .all,
         selectedDate: Date?,
         now: Date = Date(),
         calendar: Calendar = .current
-    ) -> [DayLog] {
-        let shownDay = calendar.startOfDay(for: selectedDate ?? now)
-        let loadedFrom = loadedFrom(selectedDate: selectedDate, now: now, calendar: calendar)
-
-        var byDay = Dictionary(grouping: entries.filter { $0.time >= loadedFrom }) { calendar.startOfDay(for: $0.time) }
-        byDay[shownDay, default: []] += []
-
-        return byDay.compactMap { day, all in
-            let shown = all.filter(filter.includes)
-            guard !shown.isEmpty || day == shownDay else { return nil }
-            let isPartial = day < loadedFrom
-            return DayLog(
-                date: day,
-                // The id settles entries of the same minute, so rows never swap places.
-                entries: shown.sorted { ($0.time, $0.id.uuidString) > ($1.time, $1.id.uuidString) },
-                totals: isPartial ? nil : totals(all),
-                since: isPartial ? loadedFrom : nil
-            )
-        }
-        .sorted { $0.date > $1.date }
+    ) -> DayLog {
+        let all = loaded.filter { calendar.isDate($0.time, inSameDayAs: selectedDate ?? now) }
+        return DayLog(
+            // The id settles entries of the same minute, so rows never swap places.
+            entries: all.filter(filter.includes).sorted { ($0.time, $0.id.uuidString) > ($1.time, $1.id.uuidString) },
+            totals: totals(all)
+        )
     }
 
     private static func totals(_ entries: [DayLogEntry]) -> String? {

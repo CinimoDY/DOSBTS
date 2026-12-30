@@ -47,16 +47,16 @@ struct ContentView: View {
         // container breaks that z-order.
         TabView(selection: selectedView) {
                 OverviewView().tabItem {
-                    Label("Glucose", systemImage: "waveform.path.ecg")
+                    Label("Home", systemImage: "waveform.path.ecg")
                 }.tag(DirectConfig.overviewViewTag)
 
-                ListsView().tabItem {
-                    Label("Log", systemImage: "list.dash")
-                }.tag(DirectConfig.listsViewTag)
+                InsightsView().id(store.state.insightsResets).tabItem {
+                    Label("Insights", systemImage: "chart.bar.xaxis")
+                }.tag(DirectConfig.insightsViewTag)
 
-                DigestView().tabItem {
-                    Label("Digest", systemImage: "doc.text.magnifyingglass")
-                }.tag(DirectConfig.digestViewTag)
+                AlarmsView().tabItem {
+                    Label("Alarms", systemImage: "bell")
+                }.tag(DirectConfig.alarmsViewTag)
 
                 SettingsView().tabItem {
                     Label("Settings view", systemImage: "gearshape")
@@ -311,14 +311,13 @@ struct ContentView: View {
         store.dispatch(.clearStaleTreatmentPrompt)
     }
 
-    /// Siri asked for the camera, the scanner or an estimate. Log Meal takes the request
+    /// Siri or the + menu asked for the camera, the scanner or an estimate. Log Meal takes the request
     /// itself, so this also works while it is already open.
     private func presentFoodEntryIfRequested() {
         guard store.state.foodEntryRequest != nil else { return }
-        if case .whatsNew = sheets.activeSheet {
-            sheets.dismissThenPresent(.meal)
-        } else {
-            sheets.present(.meal)
+        switch sheets.activeSheet {
+        case .whatsNew, .logOther: sheets.dismissThenPresent(.meal)
+        default: sheets.present(.meal)
         }
     }
 

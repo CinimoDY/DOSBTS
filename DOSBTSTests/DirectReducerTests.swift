@@ -1166,40 +1166,6 @@ struct RatioLabStateTests {
     }
 }
 
-// MARK: - View State Persistence Tests (DMNC-1293)
-
-@Suite("View State Persistence")
-struct ViewStatePersistenceTests {
-
-    @Test("setSelectedReportType cycles through all values")
-    func cycleReportType() {
-        var state: DirectState = makeState()
-        #expect(state.selectedReportType == .glucose)
-
-        reduce(&state, .setSelectedReportType(reportType: .timeInRange))
-        #expect(state.selectedReportType == .timeInRange)
-
-        reduce(&state, .setSelectedReportType(reportType: .statistics))
-        #expect(state.selectedReportType == .statistics)
-
-        reduce(&state, .setSelectedReportType(reportType: .glucose))
-        #expect(state.selectedReportType == .glucose)
-    }
-
-    @Test("setSelectedReportType persists to UserDefaults on AppState")
-    func reportTypePersists() {
-        let defaults = makeTestDefaults()
-        var state: DirectState = AppState(defaults: defaults)
-        reduce(&state, .setSelectedReportType(reportType: .statistics))
-        #expect(defaults.selectedReportType == .statistics)
-
-        // Simulate relaunch: new AppState reads the persisted value.
-        let reloaded = AppState(defaults: defaults)
-        #expect(reloaded.selectedReportType == .statistics)
-    }
-
-}
-
 // MARK: - Siri (DMNC-1805)
 
 @Suite("Siri answers")

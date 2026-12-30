@@ -12,11 +12,10 @@ import Foundation
 
 // MARK: - SettingsCategory
 
-/// The six Settings hub categories (SettingsView). Used both as a deep-link
+/// The five Settings hub categories (SettingsView). Used both as a deep-link
 /// target and as the transient `selectedSettingsCategory` push state. Settings-
 /// category navigation is net-new (KTD6) — there is no programmatic push today.
 public enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
-    case alarms
     case glucose
     case insulin
     case sensor
@@ -39,10 +38,10 @@ public enum ChangelogDestination: Equatable {
     public init?(key: String) {
         switch key {
         case "overview": self = .tab(DirectConfig.overviewViewTag)
-        case "lists": self = .tab(DirectConfig.listsViewTag)
-        case "digest": self = .tab(DirectConfig.digestViewTag)
+        // The Log and the Digest are one page now; both old keys still lead there.
+        case "insights", "lists", "digest": self = .tab(DirectConfig.insightsViewTag)
+        case "alarms", "settings/alarms": self = .tab(DirectConfig.alarmsViewTag)
         case "settings": self = .settings(nil)
-        case "settings/alarms": self = .settings(.alarms)
         case "settings/glucose": self = .settings(.glucose)
         case "settings/insulin": self = .settings(.insulin)
         case "settings/sensor": self = .settings(.sensor)
@@ -61,7 +60,8 @@ public enum ChangelogDestination: Equatable {
         case let .tab(tag):
             // Leaving any pushed Settings category behind keeps a later Settings
             // visit at its root.
-            return [.selectView(viewTag: tag), .setSettingsCategory(category: nil)]
+            let select: [DirectAction] = [.selectView(viewTag: tag), .setSettingsCategory(category: nil)]
+            return tag == DirectConfig.insightsViewTag ? [.resetInsights] + select : select
         case let .settings(category):
             return [
                 .selectView(viewTag: DirectConfig.settingsViewTag),

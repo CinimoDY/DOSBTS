@@ -634,49 +634,42 @@ struct DigestFoodStateTests {
         state.appState = .active
         // No insight stored: the case where a wrong action costs money.
         state.currentDailyDigest = digest()
-        let events = DailyDigestEvents(meals: [foodMeal(day, 30)], insulin: [], exercise: [])
         let middleware = digestFoodMiddleware { _, _ in
             readFails
                 ? Fail(error: .withMessage("test")).eraseToAnyPublisher()
-                : Just((DigestFood(date: day, content: content([])), events)).setFailureType(to: DirectError.self).eraseToAnyPublisher()
+                : Just(DigestFood(date: day, content: content([]))).setFailureType(to: DirectError.self).eraseToAnyPublisher()
         }
 
         let answers = emitted(middleware, .loadDigestFood(date: day), state)
         #expect(answers.count == 1)
-        guard case .setDigestFood(let food, _)? = answers.first else {
+        guard case .setDigestFood(let food)? = answers.first else {
             Issue.record("expected .setDigestFood, got \(answers)")
             return
         }
         #expect((food.content == nil) == readFails)
 
         // Nothing follows from the answer or from logging something.
-        for action in answers + [.setAppState(appState: .active), .addMealEntry(mealEntryValues: events.meals), .addInsulinDelivery(insulinDeliveryValues: [])] {
+        for action in answers + [.setAppState(appState: .active), .addMealEntry(mealEntryValues: [foodMeal(day, 30)]), .addInsulinDelivery(insulinDeliveryValues: [])] {
             #expect(emitted(middleware, action, state).isEmpty)
         }
         #expect(emitted(dailyDigestMiddleware(), answers[0], state).isEmpty)
     }
 
-    @Test("the answer refreshes the timeline and keeps the stored insight")
-    func refreshesTimeline() {
+    @Test("the answer keeps the stored insight")
+    func keepsInsight() {
         var state: DirectState = AppState(defaults: makeTestDefaults())
         state.currentDailyDigest = digest()
         state.currentDailyDigest?.aiInsight = "kept"
-        let events = DailyDigestEvents(meals: [foodMeal(day, 30)], insulin: [], exercise: [])
-
-        directReducer(state: &state, action: .setDigestFood(food: DigestFood(date: day, content: content([])), events: events))
-        #expect(state.dailyDigestEvents?.meals.count == 1)
+        directReducer(state: &state, action: .setDigestFood(food: DigestFood(date: day, content: content([]))))
+        #expect(state.digestFood?.content != nil)
         #expect(state.currentDailyDigest?.aiInsight == "kept")
         #expect(!state.dailyDigestLoading && !state.dailyDigestInsightLoading)
-
-        // A failed read leaves the timeline as it was.
-        directReducer(state: &state, action: .setDigestFood(food: DigestFood(date: day, content: nil), events: nil))
-        #expect(state.dailyDigestEvents?.meals.count == 1)
     }
 
     @Test("the CARBS card shows the food day's total and wording")
     func carbsCard() {
         func card(_ meals: [MealEntry]?) -> (value: String, help: String?) {
-            DigestView.carbsCard(digest: digest(carbs: 150.6), food: meals.map(content))
+            InsightsDayView.carbsCard(digest: digest(carbs: 150.6), food: meals.map(content))
         }
         #expect(card([foodMeal(day, 30), foodMeal(day, 15.6)]).value == "46g")
         #expect(card([foodMeal(day, 30), foodMeal(day, nil)]).value == "30g+?")
@@ -709,7 +702,7 @@ struct DigestFoodStateTests {
 @MainActor
 @Suite("Digest food reloads")
 struct DigestFoodReloadTests {
-    /// Counts `.loadDigestFood` while a real DigestView is on screen.
+    /// Counts `.loadDigestFood` while a real InsightsDayView is on screen.
     private final class Loads { var count = 0 }
 
     private func waitForLoads(_ expected: Int, _ loads: Loads) async throws {
@@ -745,7 +738,7 @@ struct DigestFoodReloadTests {
         })
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: DigestView()
+        window.rootViewController = UIHostingController(rootView: InsightsDayView(filter: .constant(.all))
             .environmentObject(store).environmentObject(SheetCoordinator())
             .environmentObject(AddedEntryHighlighter()).environmentObject(LoggedEntryToastController()))
         window.makeKeyAndVisible()
@@ -777,7 +770,7 @@ struct DigestFoodReloadTests {
             day: FoodDay(meals: [measured], loggedCarbs: 30, usualCarbs: nil, usualDays: 0),
             week: FoodWeek.build(endingOn: today, meals: []),
             insulinUnits: 0
-        )), events: nil))
+        ))))
         try await expectNoMoreLoads(loads)
         addReading(152)
         try await expectNoMoreLoads(loads)

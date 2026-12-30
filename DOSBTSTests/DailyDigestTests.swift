@@ -337,6 +337,13 @@ struct DigestDayTests {
         #expect(state.currentDailyDigest?.aiInsight == "paid")
     }
 
+    @Test("only today's insight is asked for without a tap")
+    func insightByItself() {
+        #expect(digest(daysAgo: 0, readings: 1).getsInsightByItself(now: now))
+        #expect(!digest(daysAgo: 0, readings: 1, insight: "paid").getsInsightByItself(now: now))
+        #expect(!digest(daysAgo: 1, readings: 1).getsInsightByItself(now: now))
+    }
+
     @Test("today is counted again and keeps a recent insight")
     func today() {
         let fresh = digest(daysAgo: 0, readings: 600)
@@ -347,7 +354,7 @@ struct DigestDayTests {
         #expect(DailyDigest.current(fresh: fresh, stored: old, now: now).aiInsight == nil)
     }
 
-    @Test("stats, events and insight for another day are dropped")
+    @Test("stats and insight for another day are dropped")
     func lateAnswers() {
         var state: DirectState = AppState(defaults: makeTestDefaults())
         let shown = digest(daysAgo: 2, readings: 1), late = digest(daysAgo: 1, readings: 2)
@@ -362,9 +369,6 @@ struct DigestDayTests {
         directReducer(state: &state, action: .setDailyDigestInsight(date: late.date, insight: "late"))
         #expect(state.currentDailyDigest?.aiInsight == nil)
         #expect(!state.dailyDigestInsightLoading)
-
-        directReducer(state: &state, action: .setDailyDigestEvents(date: late.date, events: DailyDigestEvents(meals: [], insulin: [], exercise: [])))
-        #expect(state.dailyDigestEvents == nil)
 
         directReducer(state: &state, action: .loadDailyDigest(date: shown.date))
         #expect(!state.dailyDigestLoading)

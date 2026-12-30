@@ -10,14 +10,27 @@ import SwiftUI
 struct AlarmSettingsView: View {
     // MARK: Internal
 
+    enum Part {
+        /// Limits, volume and the hours of the night.
+        case limits
+        /// What sounds, and how.
+        case wakes
+        case more
+    }
+
     @EnvironmentObject var store: DirectStore
+    let part: Part
 
     var body: some View {
-        Group {
+        switch part {
+        case .limits:
             daySection
             nightSection
             sleepScheduleSection
-            globalSection
+        case .wakes:
+            wakesSection
+        case .more:
+            moreSection
         }
     }
 
@@ -167,28 +180,28 @@ struct AlarmSettingsView: View {
     }
 
     @ViewBuilder
-    private var globalSection: some View {
+    private var wakesSection: some View {
         Section(
             content: {
-                DOSMenuRow(title: "Low glucose alarm", selection: selectedLowGlucoseAlarmSound, valueText: store.state.lowGlucoseAlarmSound.localizedDescription) {
+                DOSMenuRow(title: "Low", selection: selectedLowGlucoseAlarmSound, valueText: store.state.lowGlucoseAlarmSound.localizedDescription) {
                     ForEach(NotificationSound.allCases, id: \.rawValue) { info in
                         Text(info.localizedDescription)
                     }
                 }
 
-                DOSMenuRow(title: "High glucose alarm", selection: selectedHighGlucoseAlarmSound, valueText: store.state.highGlucoseAlarmSound.localizedDescription) {
+                DOSMenuRow(title: "High", selection: selectedHighGlucoseAlarmSound, valueText: store.state.highGlucoseAlarmSound.localizedDescription) {
                     ForEach(NotificationSound.allCases, id: \.rawValue) { info in
                         Text(info.localizedDescription)
                     }
                 }
 
-                DOSMenuRow(title: "Connection alarm", selection: selectedConnectionAlarmSound, valueText: store.state.connectionAlarmSound.localizedDescription) {
+                DOSMenuRow(title: "Loss of signal", selection: selectedConnectionAlarmSound, valueText: store.state.connectionAlarmSound.localizedDescription) {
                     ForEach(NotificationSound.allCases, id: \.rawValue) { info in
                         Text(info.localizedDescription)
                     }
                 }
 
-                DOSMenuRow(title: "Wearing time alarm", selection: selectedExpiringAlarmSound, valueText: store.state.expiringAlarmSound.localizedDescription) {
+                DOSMenuRow(title: "Sensor ends", selection: selectedExpiringAlarmSound, valueText: store.state.expiringAlarmSound.localizedDescription) {
                     ForEach(NotificationSound.allCases, id: \.rawValue) { info in
                         Text(info.localizedDescription)
                     }
@@ -209,34 +222,38 @@ struct AlarmSettingsView: View {
                     }
                 }
 
-                DOSMenuRow(title: "Treatment recheck", selection: selectedHypoTreatmentWaitMinutes, valueText: "\(store.state.hypoTreatmentWaitMinutes) min", detail: "How long after you eat for a low the app checks again.") {
-                    ForEach([10, 15, 20, 25, 30], id: \.self) { minutes in
-                        Text("\(minutes) min")
-                    }
-                }
-
                 Toggle(isOn: showPredictiveLowAlarm) {
-                    DOSSettingLabel(title: "Predictive low alarm", detail: "Warns before glucose is predicted to drop below your low threshold.")
-                }
-                .toggleStyle(.dos)
-
-                Toggle(isOn: showMissedBolusNudge) {
-                    DOSSettingLabel(title: "Missed bolus nudge", detail: "Reminds you to log a bolus when a meal with carbs has none.")
-                }
-                .toggleStyle(.dos)
-
-                Toggle(isOn: celebrationsEnabled) {
-                    DOSSettingLabel(title: "Celebrations", detail: "A toast and a sound after 2 hours with every reading in \(TightControlConfig.default.bandDescription(glucoseUnit: store.state.glucoseUnit)). Silent at night.")
+                    DOSSettingLabel(title: "Trending low", detail: "Warns before glucose is predicted to drop below your low threshold.")
                 }
                 .toggleStyle(.dos)
             },
-            header: { Label("Alarm settings", systemImage: "alarm").dosHeader() },
+            header: { Label("What wakes you", systemImage: "alarm").dosHeader() },
             footer: {
                 let margin = criticalLowBreakthroughMargin.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true)
                 Text("Snooze: a reading more than \(margin) below your low threshold still alarms, every 5 minutes.")
                     .font(DOSTypography.caption)
             }
         )
+    }
+
+    private var moreSection: some View {
+        Section {
+            DOSMenuRow(title: "Treatment recheck", selection: selectedHypoTreatmentWaitMinutes, valueText: "\(store.state.hypoTreatmentWaitMinutes) min", detail: "How long after you eat for a low the app checks again.") {
+                ForEach([10, 15, 20, 25, 30], id: \.self) { minutes in
+                    Text("\(minutes) min")
+                }
+            }
+
+            Toggle(isOn: showMissedBolusNudge) {
+                DOSSettingLabel(title: "Missed bolus nudge", detail: "Reminds you to log a bolus when a meal with carbs has none.")
+            }
+            .toggleStyle(.dos)
+
+            Toggle(isOn: celebrationsEnabled) {
+                DOSSettingLabel(title: "Celebrations", detail: "A toast and a sound after 2 hours with every reading in \(TightControlConfig.default.bandDescription(glucoseUnit: store.state.glucoseUnit)). Silent at night.")
+            }
+            .toggleStyle(.dos)
+        }
     }
 
     // MARK: Bindings

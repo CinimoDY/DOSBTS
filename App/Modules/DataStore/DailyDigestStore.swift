@@ -237,7 +237,7 @@ extension DataStore {
         }
     }
 
-    /// Get events (meals, insulin, exercise) for a given day for the timeline and AI prompt.
+    /// Get events (meals, insulin, exercise) for a given day for the AI prompt.
     func getDailyEvents(date: Date) -> Future<DailyDigestEvents, DirectError> {
         return Future { promise in
             guard let dbQueue = self.dbQueue else {

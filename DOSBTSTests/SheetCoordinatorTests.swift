@@ -46,6 +46,21 @@ struct SheetCoordinatorTests {
         #expect(c.pendingSheet == nil)
     }
 
+    @Test("the + menu gives way to what was picked, and to a low prompt")
+    func logOtherGivesWay() {
+        let c = SheetCoordinator()
+        c.present(.logOther)
+        c.dismissThenPresent(.bloodGlucose)
+        c.sheetDidDismiss()
+        #expect(c.activeSheet?.id == "bloodGlucose")
+
+        c.dismiss()
+        c.present(.logOther)
+        c.presentSafety(.treatmentModal(alarmFiredAt: Date()))
+        #expect(c.activeSheet?.id == "treatmentModal")
+        #expect(c.pendingSheet == nil)
+    }
+
     @Test("safety present while an ordinary sheet is up preempts immediately (AE2a)")
     func safetyPreempts() {
         let c = SheetCoordinator()

@@ -111,6 +111,14 @@ struct GlucoseStatusBar: View {
                 barAction(title: "MEAL", action: { sheets.present(model.mealSheet) }) {
                     AppleIcon().frame(width: 16, height: 16)
                 }
+
+                Button { sheets.present(.logOther) } label: {
+                    Image(systemName: "plus")
+                        .font(DOSTypography.body)
+                        .frame(width: 28, height: 44)
+                }
+                .buttonStyle(DOSButtonStyle(variant: .ghost))
+                .accessibilityLabel("Log something else")
             }
             .padding(.horizontal, DOSSpacing.md)
             .padding(.vertical, DOSSpacing.xs)

@@ -44,7 +44,7 @@ private struct DigestReminderSection: View {
                     .disabled(!isDigestReminderEnabled)
                     .opacity(isDigestReminderEnabled ? 1 : 0.4)
 
-                    Text("Daily local notification that opens the Daily Digest tab.")
+                    Text("Daily local notification that opens your day in Insights.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
                 }
