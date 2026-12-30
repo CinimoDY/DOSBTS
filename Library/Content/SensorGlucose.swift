@@ -139,11 +139,27 @@ struct SensorGlucose: Glucose, CustomStringConvertible, Codable, Identifiable, H
 
 extension SensorGlucose {
     func populateChange(previousGlucose: SensorGlucose? = nil) -> SensorGlucose {
-        guard let previousGlucose = previousGlucose else {
+        // Across a longer break the direction is unknown.
+        guard let previousGlucose, timestamp.timeIntervalSince(previousGlucose.timestamp) <= 20 * 60 else {
             return self
         }
 
         return SensorGlucose(id: id, timestamp: timestamp, rawGlucoseValue: rawGlucoseValue, intGlucoseValue: glucoseValue, smoothGlucoseValue: smoothGlucoseValue, minuteChange: minuteChange(previousTimestamp: previousGlucose.timestamp, previousGlucoseValue: previousGlucose.glucoseValue, nextTimestamp: timestamp, nextGlucoseValue: glucoseValue))
+    }
+
+    /// The same reading with the direction of the last readings instead of the step from the one
+    /// before. Between two readings a minute apart the sensor's noise can point the wrong way;
+    /// over 10 minutes or more it can't, and a mean of such steps would hide a turn.
+    func populateChange(recent: [SensorGlucose]) -> SensorGlucose {
+        if let previous = recent.last(where: { $0.timestamp < timestamp }), timestamp.timeIntervalSince(previous.timestamp) >= 10 * 60 {
+            return self
+        }
+
+        guard let change = smoothedMinuteChange(of: recent) else {
+            return self
+        }
+
+        return SensorGlucose(id: id, timestamp: timestamp, rawGlucoseValue: rawGlucoseValue, intGlucoseValue: intGlucoseValue, smoothGlucoseValue: smoothGlucoseValue, minuteChange: change)
     }
 
     // MARK: Private

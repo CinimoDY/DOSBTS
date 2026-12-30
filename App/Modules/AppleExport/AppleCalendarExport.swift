@@ -49,7 +49,7 @@ private func appleCalendarExportMiddleware(service: LazyService<AppleCalendarExp
                 break
             }
 
-            guard let glucose = glucoseValues.last else {
+            guard !glucoseValues.isEmpty, let glucose = state.latestSensorGlucose else {
                 break
             }
                        

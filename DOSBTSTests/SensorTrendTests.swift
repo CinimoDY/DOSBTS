@@ -106,3 +106,86 @@ struct SensorTrendNightscoutTests {
         #expect(SensorTrend.unknown.toNightscoutDirection() == "NONE")
     }
 }
+
+// MARK: - ShownTrendTests
+
+@Suite("Arrow and curve")
+struct ShownTrendTests {
+    private let now = Date().toRounded(on: 1, .minute)
+
+    private func reading(_ value: Int, minutesAgo: Double, change: Double?) -> SensorGlucose {
+        SensorGlucose(timestamp: now.addingTimeInterval(-minutesAgo * 60), rawGlucoseValue: value, intGlucoseValue: value, minuteChange: change)
+    }
+
+    private func point(_ minutes: Double, _ level: String) -> GlucoseDatapoint {
+        GlucoseDatapoint(id: "\(minutes)", time: now.addingTimeInterval(minutes * 60), value: 100, info: "", level: level)
+    }
+
+    @Test("One step up while glucose falls doesn't turn the arrow, and the alarms keep the measured steps")
+    func arrowFollowsTheDirection() {
+        var state: any DirectState = AppState(defaults: makeTestDefaults())
+        for step in [reading(258, minutesAgo: 2, change: -5), reading(251, minutesAgo: 1, change: -4.5), reading(252, minutesAgo: 0, change: 1.5)] {
+            directReducer(state: &state, action: .addSensorGlucose(glucoseValues: [step]))
+        }
+
+        #expect(state.latestSensorGlucose?.glucoseValue == 252)
+        #expect(state.latestSensorGlucose?.trend == .fastFalling)
+        #expect(state.recentSensorGlucose.last?.minuteChange == 1.5)
+    }
+
+    @Test("The first reading keeps its own change")
+    func firstReading() {
+        var state: any DirectState = AppState(defaults: makeTestDefaults())
+        directReducer(state: &state, action: .addSensorGlucose(glucoseValues: [reading(120, minutesAgo: 0, change: nil)]))
+        #expect(state.latestSensorGlucose?.trend == .unknown)
+    }
+
+    @Test("With 15 minutes between readings the last step counts, so a turn shows at once")
+    func longStepsAreNotSmoothed() {
+        var state: any DirectState = AppState(defaults: makeTestDefaults())
+        for step in [reading(160, minutesAgo: 30, change: 0), reading(175, minutesAgo: 15, change: 1), reading(130, minutesAgo: 0, change: -3)] {
+            directReducer(state: &state, action: .addSensorGlucose(glucoseValues: [step]))
+        }
+        #expect(state.latestSensorGlucose?.trend == .fastFalling)
+    }
+
+    @Test("Readings loaded after a relaunch correct the arrow")
+    func loadCorrectsArrow() {
+        var state: any DirectState = AppState(defaults: makeTestDefaults())
+        let newest = reading(252, minutesAgo: 0, change: 1.5)
+        directReducer(state: &state, action: .addSensorGlucose(glucoseValues: [newest]))
+        #expect(state.latestSensorGlucose?.trend == .rising)
+        directReducer(state: &state, action: .setSensorGlucoseValues(glucoseValues: [reading(258, minutesAgo: 2, change: -5), reading(251, minutesAgo: 1, change: -4.5), newest]))
+        #expect(state.latestSensorGlucose?.trend == .fastFalling)
+    }
+
+    @Test("The first reading after a long break has no direction")
+    func noDirectionAcrossBreak() {
+        let old = reading(240, minutesAgo: 600, change: 0)
+        #expect(reading(100, minutesAgo: 0, change: nil).populateChange(previousGlucose: old).trend == .unknown)
+        #expect(reading(100, minutesAgo: 585, change: nil).populateChange(previousGlucose: old).trend != .unknown)
+    }
+
+    @Test("The widget's line starts after the last break, and runs are numbered")
+    func linesWithoutBreaks() {
+        let readings = [600.0, 599, 10, 5, 0].map { reading(100, minutesAgo: $0, change: nil) }
+        #expect(RecentGlucose.sinceLastGap(readings).map(\.id) == readings.suffix(3).map(\.id))
+        #expect(RecentGlucose.sinceLastGap(Array(readings.suffix(3))).count == 3)
+        #expect([0.0, 5, 40, 45].numberedRuns(maxGap: 25) { $0 }.map(\.run) == [0, 0, 1, 1])
+    }
+
+    @Test("The curve stops where readings are missing and goes on after them")
+    func curveBreaks() {
+        let segments = segmentGlucoseSeries([point(0, "inRange"), point(1, "inRange"), point(600, "high"), point(601, "high")])
+        #expect(segments.map { $0.points.count } == [2, 2])
+        #expect(segments.map(\.level) == ["inRange", "high"])
+        #expect(Set(segments.map(\.id)).count == 2)
+    }
+
+    @Test("One missed reading of a 15-minute transmitter doesn't break it, and a new level still connects")
+    func shortBreak() {
+        #expect(segmentGlucoseSeries([point(0, "inRange"), point(30, "inRange")]).count == 1)
+        let segments = segmentGlucoseSeries([point(0, "inRange"), point(5, "high"), point(100, "high")])
+        #expect(segments.map { $0.points.count } == [2, 2, 1])
+    }
+}

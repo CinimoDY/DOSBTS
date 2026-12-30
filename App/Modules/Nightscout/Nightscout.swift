@@ -57,7 +57,8 @@ private func nightscoutMiddleware(service: LazyService<NightscoutService>) -> Mi
                     break
                 }
                 
-                service.value.addSensorGlucose(nightscoutURL: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1(), glucoseValues: glucoseValues)
+                // The newest one with the arrow the app shows.
+                service.value.addSensorGlucose(nightscoutURL: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1(), glucoseValues: glucoseValues.dropLast() + [state.latestSensorGlucose ?? glucose])
 
             case .setSensorState(sensorAge: _, sensorState: _):
                 guard let sensor = state.sensor, sensor.startTimestamp != nil else {
