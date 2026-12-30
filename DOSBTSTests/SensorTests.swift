@@ -181,6 +181,49 @@ struct ConnectionLostAlarmTests {
         #expect(ConnectionLostAlarm.delay(sensorInterval: 15) == 35 * 60)
     }
 
+    @Test("The alarm that ignores mute needs the setting and a sound")
+    func loudAlarmWanted() {
+        var state = self.state()
+        #expect(!LoudSignalLossAlarm.isWanted(state))
+
+        state.ignoreMute = true
+        #expect(LoudSignalLossAlarm.isWanted(state))
+
+        for silent in [NotificationSound.none, .vibration] {
+            state.connectionAlarmSound = silent
+            #expect(!LoudSignalLossAlarm.isWanted(state))
+        }
+    }
+
+    @Test("A waiting loud alarm is replaced before it could sound early, or when it would be late", arguments: [
+        (14.0, false), (15.0, true), (20.0, true), (21.0, false)
+    ])
+    func loudAlarmKept(minutes: Double, isKept: Bool) {
+        let now = Date()
+        #expect(LoudSignalLossAlarm.keeps(waitingUntil: now.addingTimeInterval(minutes * 60), now: now, delay: 15 * 60) == isKept)
+    }
+
+    @Test("Readings start the loud alarm, the user's own disconnect ends it, a failed read leaves it")
+    func loudAlarmSteps() {
+        var loud = state()
+        loud.ignoreMute = true
+        func step(_ action: DirectAction, state: AppState? = nil) -> LoudSignalLossAlarm.Step? {
+            LoudSignalLossAlarm.step(for: action, state: state ?? loud, lastState: loud)
+        }
+
+        let glucose = SensorGlucose(timestamp: Date(), rawGlucoseValue: 100, intGlucoseValue: 100)
+        #expect(step(.addSensorGlucose(glucoseValues: [glucose])) == .restart)
+        #expect(step(.disconnectConnection) == .clear)
+        #expect(step(.selectConnectionID(id: "other")) == .clear)
+        #expect(step(.setSensorState(sensorAge: 20200, sensorState: .expired)) == .clear)
+        #expect(step(.resetSensor) == nil)
+        #expect(step(.setConnectionState(connectionState: .disconnected)) == nil)
+        #expect(step(.startup) == nil)
+
+        // Ignore mute was just switched off.
+        #expect(step(.setIgnoreMute(enabled: false), state: state()) == .clear)
+    }
+
     private func state(connection: SensorConnectionState = .connected) -> AppState {
         var state = AppState(defaults: makeTestDefaults())
         state.connectionAlarmSound = .alarm

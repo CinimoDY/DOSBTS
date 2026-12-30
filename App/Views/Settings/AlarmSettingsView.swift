@@ -199,9 +199,15 @@ struct AlarmSettingsView: View {
                     .foregroundStyle(AmberTheme.amber)
 
                 Toggle(isOn: ignoreMute) {
-                    DOSSettingLabel(title: "Ignore mute", detail: "Alarms sound even when your iPhone is set to silent.")
+                    DOSSettingLabel(title: "Ignore mute", detail: "Alarms sound even when your iPhone is set to silent. For loss of signal, iOS asks you to allow alarms.")
                 }
                 .toggleStyle(.dos)
+
+                if LoudSignalLossAlarm.isWanted(store.state), LoudSignalLossAlarmService.isDenied, let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                    Link(destination: settingsURL) {
+                        DOSSettingLabel(title: "Loss of signal is silent on mute", detail: "Alarms are not allowed for DOSBTS. Tap to open iPhone Settings and allow them.")
+                    }
+                }
 
                 DOSMenuRow(title: "Treatment recheck", selection: selectedHypoTreatmentWaitMinutes, valueText: "\(store.state.hypoTreatmentWaitMinutes) min", detail: "How long after you eat for a low the app checks again.") {
                     ForEach([10, 15, 20, 25, 30], id: \.self) { minutes in

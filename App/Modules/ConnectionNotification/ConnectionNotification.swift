@@ -11,10 +11,10 @@ import WidgetKit
 func connectionNotificationMiddleware() -> Middleware<DirectState, DirectAction> {
     return connectionNotificationMiddleware(service: LazyService<ConnectionNotificationService>(initialization: {
         ConnectionNotificationService()
-    }))
+    }), loudAlarm: LoudSignalLossAlarmService())
 }
 
-private func connectionNotificationMiddleware(service: LazyService<ConnectionNotificationService>) -> Middleware<DirectState, DirectAction> {
+private func connectionNotificationMiddleware(service: LazyService<ConnectionNotificationService>, loudAlarm: LoudSignalLossAlarmService) -> Middleware<DirectState, DirectAction> {
     return { state, action, lastState in
         // Haptic feedback on connection state transitions (always, regardless of alarm settings)
         if case .setConnectionState(connectionState: let connectionState) = action {
@@ -32,6 +32,24 @@ private func connectionNotificationMiddleware(service: LazyService<ConnectionNot
             service.value.scheduleSensorConnectionLostAlarm(sound: state.connectionAlarmSound, sensorInterval: state.sensorInterval, restart: true)
         case .clear:
             service.value.clearAlarm()
+        case nil:
+            break
+        }
+
+        if LoudSignalLossAlarm.isWanted(state) {
+            switch action {
+            case .setAppState(appState: .active), .setIgnoreMute, .setConnectionAlarmSound:
+                loudAlarm.requestPermission()
+            default:
+                break
+            }
+        }
+
+        switch LoudSignalLossAlarm.step(for: action, state: state, lastState: lastState) {
+        case .restart:
+            loudAlarm.restart(sound: state.connectionAlarmSound, delay: ConnectionLostAlarm.delay(sensorInterval: state.sensorInterval))
+        case .clear:
+            loudAlarm.clear()
         case nil:
             break
         }
