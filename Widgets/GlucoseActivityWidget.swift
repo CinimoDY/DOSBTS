@@ -27,7 +27,7 @@ struct GlucoseActivityWidget: Widget {
 
                     Text(latestGlucose.glucoseValue.asGlucose(glucoseUnit: glucoseUnit))
                         .font(WidgetFonts.mono(size: 16, weight: .bold))
-                        .foregroundStyle(AmberTheme.stalenessColor(staleness))
+                        .foregroundStyle(IslandStatus(context: context.state, isStale: context.isStale).valueColor(latestGlucose))
                         .strikethrough(connectionState != .connected, color: AmberTheme.cgaRed)
                         .padding(.leading, 7.5)
                 }
@@ -66,7 +66,7 @@ struct GlucoseActivityWidget: Widget {
 
                     Text(value)
                         .font(WidgetFonts.mono(size: 17, weight: .bold))
-                        .foregroundStyle(AmberTheme.stalenessColor(staleness))
+                        .foregroundStyle(IslandStatus(context: context.state, isStale: context.isStale).valueColor(latestGlucose))
                         .strikethrough(connectionState != .connected, color: AmberTheme.cgaRed)
                         .accessibilityLabel(staleness == .fresh ? value : "\(value), old reading")
                 }
@@ -138,13 +138,19 @@ extension GlucoseStatusContext {
         return resolved.profile == .night && context.nightStartHour != nil
     }
 
-    func isAlarm(glucose: any Glucose) -> Bool {
-        let resolved = effectiveAlarmThresholds(at: Date())
-        return glucose.glucoseValue < resolved.low || glucose.glucoseValue > resolved.high
-    }
-
     func getGlucoseColor(glucose: any Glucose) -> Color {
-        isAlarm(glucose: glucose) ? AmberTheme.cgaRed : AmberTheme.amber
+        let limits = effectiveAlarmThresholds(at: Date())
+        return AmberTheme.glucoseColor(forValue: glucose.glucoseValue, low: limits.low, high: limits.high)
+    }
+}
+
+/// The Dynamic Island's small views are plain texts, without a view of their own.
+private struct IslandStatus: GlucoseStatusContext {
+    let context: SensorGlucoseActivityAttributes.GlucoseStatus
+    let isStale: Bool
+
+    func valueColor(_ glucose: any Glucose) -> Color {
+        staleness == .fresh ? getGlucoseColor(glucose: glucose) : AmberTheme.stalenessColor(staleness)
     }
 }
 

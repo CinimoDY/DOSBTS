@@ -35,7 +35,7 @@ struct AddMealIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let trimmed = mealDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = trimmed.isEmpty ? "meal" : trimmed
+        let label = trimmed.isEmpty ? PastRises.unnamed : trimmed
         let entry = MealEntry(timestamp: Date(), mealDescription: label, carbsGrams: carbs)
 
         try await SiriLogging.log(entry)

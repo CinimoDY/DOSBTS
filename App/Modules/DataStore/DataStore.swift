@@ -264,6 +264,7 @@ extension MealEntry: FetchableRecord, PersistableRecord {
         case timegroup
         case analysisSessionId
         case isImported
+        case foods
     }
 }
 

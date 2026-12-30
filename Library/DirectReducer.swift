@@ -730,6 +730,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         }
         state.labWindow = snapshot
 
+    // MARK: Meal card
+    case .setMealCard(card: let card):
+        state.mealCard = card
+
     // MARK: Hypo Recap
     case .setHypoLows(lows: let lows):
         state.hypoLows = lows

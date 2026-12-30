@@ -122,7 +122,8 @@ struct RootSheetContent: View {
                 exerciseEntries: store.state.exerciseEntryValues,
                 mealImpacts: computeMealImpactsDict(for: group),
                 personalFoodAvgs: computePersonalFoodAvgsDict(for: group),
-                curveFor: { MealCurve.build(meal: $0, readings: store.state.sensorGlucoseValues) },
+                card: store.state.mealCard,
+                newestReadingID: store.state.sensorGlucoseValues.last?.id,
                 glucoseUnit: store.state.glucoseUnit,
                 iobAtTime: { date in
                     let bolusModel = store.state.bolusInsulinPreset.model
@@ -136,17 +137,13 @@ struct RootSheetContent: View {
                     return result.total > 0.05 ? result.total : nil
                 },
                 confoundersFor: { meal in
-                    let c = detectMealConfounders(
+                    detectMealConfounders(
                         meal: meal,
                         insulinDeliveryValues: store.state.insulinDeliveryValues,
                         exerciseEntryValues: store.state.exerciseEntryValues,
-                        mealEntryValues: store.state.mealEntryValues
+                        // The meals just before the shown time count too.
+                        mealEntryValues: store.state.mealLeadIn + store.state.mealEntryValues
                     )
-                    var arr: [ConfounderType] = []
-                    if c.hasCorrectionBolus { arr.append(.correctionBolus) }
-                    if c.hasExercise { arr.append(.exercise) }
-                    if c.hasStackedMeal { arr.append(.stackedMeal) }
-                    return arr
                 },
                 onEditEntry: { marker in
                     // Edit just this one entry: synthesize a single-marker group
@@ -190,9 +187,11 @@ struct RootSheetContent: View {
                         }
                     }
                 },
+                onOpenMeal: { store.dispatch(.loadMealCard(meal: $0)) },
                 onDismiss: { sheets.dismiss() }
             )
-            .presentationDetents([.medium, .large])
+            // The card of a meal needs the height: its result is at the bottom.
+            .presentationDetents(group.markers.filter { $0.type == .meal }.count == 1 ? [.large] : [.medium, .large])
             .presentationDragIndicator(.visible)
 
         case .combinedEntryEdit(let group):

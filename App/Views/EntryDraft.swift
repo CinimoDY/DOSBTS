@@ -71,6 +71,7 @@ struct PlateDraft: Equatable {
     var followUpHistory: [ConversationTurn]
     var followUpText: String
     var followUpRoundsUsed: Int
+    var photo: Data?
 }
 
 // MARK: - Reporting

@@ -161,7 +161,7 @@ enum DirectAction {
     case loadScoredPersonalFoods
     case loadRecentFoodCorrections
     case reorderFavoriteFoods(favoriteFoodValues: [FavoriteFood])
-    case saveMealWithCorrections(meal: MealEntry, corrections: [FoodCorrection])
+    case saveMealWithCorrections(meal: MealEntry, corrections: [FoodCorrection], photo: Data?)
     case setPersonalFoods(personalFoods: [PersonalFood])
     case setScoredPersonalFoods(scoredPersonalFoods: [PersonalFood])
     case setServingPresets(servingPresets: [ServingPreset])
@@ -276,6 +276,10 @@ enum DirectAction {
     /// calling surface believes it needs.
     case loadLabWindow(interval: DateInterval, streams: Set<LabStream>)
     case setLabWindow(snapshot: LabWindowSnapshot?)
+
+    // MARK: Meal card
+    case loadMealCard(meal: MealEntry)
+    case setMealCard(card: MealCard)
 
     // MARK: Hypo Recap
     case loadHypoLows

@@ -63,6 +63,8 @@ struct MealItemRow: View {
 
     let meal: MealEntry
     let variant: Variant
+    /// `.list` only.
+    var onOpen: (() -> Void)? = nil
     var onLogAgain: (() -> Void)? = nil
     var onAddToFavorite: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
@@ -79,7 +81,9 @@ struct MealItemRow: View {
             content
 
         case .list:
-            content
+            Button { onOpen?() } label: { content }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows the meal")
                 .swipeActions(edge: .leading) {
                     if let onLogAgain {
                         Button {

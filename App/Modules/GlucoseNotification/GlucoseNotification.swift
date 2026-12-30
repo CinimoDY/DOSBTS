@@ -311,12 +311,8 @@ private class GlucoseNotificationService {
             }
 
             // Use the smoothed minuteChange that triggered the alarm (consistent with prediction logic)
-            let minutesToCross: Int
-            if smoothedMinuteChange < 0 {
-                minutesToCross = Int(Double(alarmLow - glucose.glucoseValue) / smoothedMinuteChange)
-            } else {
-                minutesToCross = 20
-            }
+            let minutes = minutesUntilLow(from: glucose.glucoseValue, minuteChange: smoothedMinuteChange, alarmLow: alarmLow) ?? 20
+            let minutesToCross = max(1, Int(minutes.rounded()))
 
             notification.title = LocalizedString("Trending Low")
             notification.body = String(format: LocalizedString("Glucose %1$@ predicted to drop below %2$@ in ~%3$d minutes. Eat now to prevent a low."),

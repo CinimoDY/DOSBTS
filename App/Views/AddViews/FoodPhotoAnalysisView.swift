@@ -179,6 +179,10 @@ struct FoodPhotoAnalysisView: View {
     // Progress animation
     @State private var analysisPhase = 0
     @State private var progressTimer: Timer?
+    /// The small copy kept with the meal.
+    @State private var photo: Data?
+    /// The photo while it is being looked at, coarse to sharp.
+    @State private var photoSteps: [UIImage] = []
 
     private let analysisPhases = [
         "Identifying foods...",
@@ -250,7 +254,11 @@ struct FoodPhotoAnalysisView: View {
     private var loadingSection: some View {
         Section {
             VStack(spacing: DOSSpacing.md) {
-                FiguresLoadingView(dotSize: DOSSpacing.xs, spacing: DOSSpacing.xxs)
+                if photoSteps.isEmpty {
+                    FiguresLoadingView(dotSize: DOSSpacing.xs, spacing: DOSSpacing.xxs)
+                } else {
+                    MealPhotoView(image: photoSteps[min(analysisPhase, photoSteps.count - 1)], isCoarse: analysisPhase < photoSteps.count - 1)
+                }
 
                 Text(analysisPhases[analysisPhase])
                     .font(DOSTypography.body)
@@ -869,10 +877,15 @@ struct FoodPhotoAnalysisView: View {
                 }
                 return
             }
+            // Drawn anew, so the place it was taken is not in it.
+            let copy = image.preparedForVisionAPI(maxDimension: MealPhotos.maxDimension)
+            let steps = copy.flatMap(UIImage.init(data:)).map(MealPhotoView.steps) ?? []
 
             await MainActor.run {
                 // Cancelled while the photo was being prepared.
                 guard store.state.foodAnalysisLoading else { return }
+                photo = copy
+                photoSteps = steps
                 store.dispatch(.analyzeFood(imageData: imageData))
             }
         }
@@ -916,11 +929,12 @@ struct FoodPhotoAnalysisView: View {
             calories: clamp(nutrients.calories),
             fiberGrams: clamp(nutrients.fiberG),
             sugarGrams: clamp(nutrients.sugarG),
-            analysisSessionId: sessionId
+            analysisSessionId: sessionId,
+            foods: stagedItems.count > 1 ? stagedItems.map { MealFood(name: $0.name, carbsG: $0.carbsG * portionMultiplier) } : nil
         )
 
         // Single dispatch — middleware chains to .addMealEntry
-        store.dispatch(.saveMealWithCorrections(meal: meal, corrections: corrections))
+        store.dispatch(.saveMealWithCorrections(meal: meal, corrections: corrections, photo: photo))
         sheets.entryLogged(in: ActiveSheet.meal.id, sheetStaysOpen: true)
         store.dispatch(.setFoodAnalysisResult(result: nil))
         addedHighlighter.flash(meal.id)
@@ -937,7 +951,8 @@ struct FoodPhotoAnalysisView: View {
                 result: result, relogMeal: relogMeal, items: stagedItems,
                 description: editDescription, timestamp: editTimestamp,
                 portionMultiplier: portionMultiplier, customPortionText: customPortionText,
-                followUpHistory: history, followUpText: unanswered ?? followUpText, followUpRoundsUsed: followUpRoundsUsed
+                followUpHistory: history, followUpText: unanswered ?? followUpText, followUpRoundsUsed: followUpRoundsUsed,
+                photo: photo
             )
         }
     }
@@ -955,6 +970,7 @@ struct FoodPhotoAnalysisView: View {
         followUpHistory = kept.followUpHistory
         followUpText = kept.followUpText
         followUpRoundsUsed = kept.followUpRoundsUsed
+        photo = kept.photo
         store.dispatch(.setFoodAnalysisResult(result: kept.result))
     }
 

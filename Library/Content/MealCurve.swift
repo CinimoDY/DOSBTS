@@ -22,6 +22,8 @@ struct MealCurve: Equatable {
     let before: Int?
     let highest: Int?
     let change: Int?
+    /// 2 hours after the meal, from a reading at most 10 minutes away.
+    let after: Int?
     let isInProgress: Bool
 
     /// nil when there are too few readings to draw.
@@ -32,6 +34,10 @@ struct MealCurve: Equatable {
         guard shown.count >= ResponseKernel.lowConfidenceReadings else { return nil }
 
         let summary = ResponseKernel.summarize(.meal(at: meal.timestamp), readings: readings, now: now)
+        let twoHoursLater = meal.timestamp.addingTimeInterval(ResponseKernel.mealLagSeconds)
+        let after = shown
+            .filter { abs($0.timestamp.timeIntervalSince(twoHoursLater)) <= 10 * 60 }
+            .min { abs($0.timestamp.timeIntervalSince(twoHoursLater)) < abs($1.timestamp.timeIntervalSince(twoHoursLater)) }
         let isCovered = FoodDay.isCovered(meal.timestamp, until: summary.end, by: readings)
         return MealCurve(
             mealTime: meal.timestamp,
@@ -39,6 +45,7 @@ struct MealCurve: Equatable {
             before: summary.baseline,
             highest: isCovered ? summary.extremum : nil,
             change: isCovered ? summary.delta : nil,
+            after: summary.isInProgress ? nil : after?.glucoseValue,
             isInProgress: summary.isInProgress
         )
     }

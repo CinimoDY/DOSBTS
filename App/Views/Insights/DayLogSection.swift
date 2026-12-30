@@ -119,6 +119,7 @@ struct DayLogSection: View {
             MealItemRow(
                 meal: meal,
                 variant: .list,
+                onOpen: { sheets.present(.entryGroupReadOverlay(markerGroup(for: meal))) },
                 onLogAgain: { logAgain(meal) },
                 onAddToFavorite: {
                     store.dispatch(.addFavoriteFoodValues(favoriteFoodValues: [FavoriteFood.from(mealEntry: meal)]))
@@ -171,7 +172,7 @@ struct DayLogSection: View {
                 time: glucose.timestamp,
                 title: "Blood glucose",
                 value: glucose.glucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true),
-                valueColor: store.state.isAlarm(glucoseValue: glucose.glucoseValue) == .none ? AmberTheme.amber : AmberTheme.cgaRed,
+                valueColor: AmberTheme.glucoseColor(forValue: glucose.glucoseValue, low: store.state.alarmLow, high: store.state.alarmHigh),
                 symbol: "drop",
                 symbolColor: AmberTheme.cgaRed
             )
@@ -197,6 +198,13 @@ struct DayLogSection: View {
         let newEntry = FavoriteFood.from(mealEntry: meal).toMealEntry()
         store.dispatch(.addMealEntry(mealEntryValues: [newEntry]))
         addedHighlighter.flash(newEntry.id)
+    }
+
+    /// The meal alone, for its card.
+    private func markerGroup(for meal: MealEntry) -> ConsolidatedMarkerGroup {
+        let id = "meal-\(meal.id.uuidString)"
+        let marker = EventMarker(id: id, time: meal.timestamp, type: .meal, label: "", rawValue: meal.carbsGrams ?? 0, sourceID: meal.id)
+        return ConsolidatedMarkerGroup(id: id, time: meal.timestamp, markers: [marker])
     }
 
     /// Wraps an insulin delivery in a single-marker ConsolidatedMarkerGroup

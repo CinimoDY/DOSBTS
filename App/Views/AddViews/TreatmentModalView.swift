@@ -66,7 +66,18 @@ struct TreatmentModalView: View {
                 Spacer()
 
                 // Glucose display
-                glucoseHeader
+                if let lowSoon {
+                    LowSoonView(
+                        glucose: lowSoon,
+                        readings: store.state.recentSensorGlucose,
+                        alarmLow: store.state.alarmLow,
+                        alarmHigh: store.state.alarmHigh,
+                        glucoseUnit: store.state.glucoseUnit,
+                        showsChart: !showTimePicker
+                    )
+                } else {
+                    glucoseHeader
+                }
 
                 // Timestamp nudge (if >5 min since alarm)
                 if needsTimestampNudge && !isRecheckMode {
@@ -82,7 +93,7 @@ struct TreatmentModalView: View {
             }
             .padding(.horizontal, DOSSpacing.lg)
             .background(AmberTheme.dosBlack)
-            .dosNavigationTitle(isRecheckMode ? "RECHECK" : "LOW GLUCOSE")
+            .dosNavigationTitle(isRecheckMode ? "RECHECK" : lowSoon == nil ? "LOW GLUCOSE" : "LOW SOON")
             .toolbar {
                 // Dim on purpose: eating is the action this sheet asks for.
                 SheetCloseItem(label: "DISMISS", tint: AmberTheme.amberSoft) {
@@ -118,6 +129,13 @@ struct TreatmentModalView: View {
             store.dispatch(.clearStaleTreatmentPrompt)
             dismiss()
         }
+    }
+
+    /// The reading when the prompt came early, for a low that is only predicted.
+    /// Becomes nil, and the prompt a real low, as soon as a reading is below the limit.
+    private var lowSoon: SensorGlucose? {
+        guard !isRecheckMode, let glucose = store.state.latestSensorGlucose, glucose.glucoseValue >= store.state.alarmLow else { return nil }
+        return glucose
     }
 
     // MARK: - Glucose Header

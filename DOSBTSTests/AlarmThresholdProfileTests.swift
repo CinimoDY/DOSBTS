@@ -544,3 +544,41 @@ struct RecentGlucoseTests {
         #expect(old.customCalibration.isEmpty)
     }
 }
+
+@Suite("Glucose colours and the way to a low")
+struct GlucoseLevelTests {
+    @Test("The colour changes only at a limit", arguments: [
+        (79, GlucoseLevel.low), (80, .inRange), (150, .inRange), (180, .inRange),
+        (181, .high), (250, .high), (251, .veryHigh)
+    ])
+    func levels(value: Int, level: GlucoseLevel) {
+        #expect(GlucoseLevel(value, low: 80, high: 180) == level)
+    }
+
+    @Test("A high limit above 250 stays green up to that limit")
+    func veryHighAlarmLimit() {
+        #expect(GlucoseLevel(260, low: 80, high: 270) == .inRange)
+        #expect(GlucoseLevel(271, low: 80, high: 270) == .veryHigh)
+    }
+
+    @Test("Minutes until low, only while falling and within the alarm's 20 minutes")
+    func minutes() {
+        #expect(minutesUntilLow(from: 84, minuteChange: -2, alarmLow: 70) == 7)
+        #expect(minutesUntilLow(from: 70, minuteChange: -2, alarmLow: 70) == 0)
+        #expect(minutesUntilLow(from: 84, minuteChange: -0.5, alarmLow: 70) == nil)
+        #expect(minutesUntilLow(from: 84, minuteChange: 0, alarmLow: 70) == nil)
+        #expect(minutesUntilLow(from: 84, minuteChange: 1, alarmLow: 70) == nil)
+        #expect(minutesUntilLow(from: 65, minuteChange: -1, alarmLow: 70) == nil)
+    }
+
+    @Test("The low warning counts down from now and doesn't guess from an old reading")
+    func headline() {
+        func text(_ minutes: Double?, age: Double) -> String { LowSoonView.headline(limit: "70", minutes: minutes, age: age * 60) }
+        #expect(text(7, age: 0) == "You may be below 70 in about 7 minutes.")
+        #expect(text(7, age: 4) == "You may be below 70 in about 3 minutes.")
+        #expect(text(3, age: 4) == "You may be below 70 any minute now.")
+        #expect(text(7, age: 9) == "The last reading is 9 minutes old. You may be below 70 by now.")
+        #expect(text(18, age: 6) == "The last reading is 6 minutes old.")
+        #expect(text(nil, age: 1) == "You are close to your low limit of 70.")
+    }
+}
