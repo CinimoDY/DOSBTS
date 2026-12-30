@@ -56,6 +56,12 @@ extension DailyDigest {
         Calendar.current.isDate(date, inSameDayAs: day)
     }
 
+    /// Insights cost money, and paging through old days must not add up: only today's is
+    /// asked for without a tap.
+    func getsInsightByItself(now: Date = Date()) -> Bool {
+        aiInsight == nil && isFor(now)
+    }
+
     /// How long today's insight stands before the day has moved on too far.
     static let insightLifetime: TimeInterval = 4 * 3600
 

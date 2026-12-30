@@ -2,9 +2,7 @@
 //  ChartReportViews.swift
 //  DOSBTS
 //
-//  Non-chart report bodies for the overview report selector (TIME IN RANGE,
-//  STATISTICS) plus the drag-selection tooltip overlay. Extracted from
-//  ChartView.swift; data comes from store.state.glucoseStatistics.
+//  The Time in range report, and the readout shown while dragging across the chart.
 //
 
 import SwiftUI
@@ -27,6 +25,19 @@ struct TimeInRangeReportView: View {
     @EnvironmentObject var store: DirectStore
 
     var body: some View {
+        ScrollView {
+            VStack(spacing: DOSSpacing.lg) {
+                DaysZoomRow()
+                report
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, DOSSpacing.md)
+        }
+        .background(AmberTheme.dosBlack)
+        .dosNavigationTitle("Time in range")
+    }
+
+    private var report: some View {
         VStack(spacing: DOSSpacing.lg) {
             if let stats = store.state.glucoseStatistics, stats.hasReadings {
                 HeroStatView(
@@ -53,62 +64,6 @@ struct TimeInRangeReportView: View {
                 NoStatisticsView()
             }
         }
-        .padding(.vertical, DOSSpacing.md)
-    }
-}
-
-// MARK: - StatisticsReportView
-
-struct StatisticsReportView: View {
-    @EnvironmentObject var store: DirectStore
-
-    // Scrolls: with an explanation open it is taller than the Overview has room for, and
-    // an overflowing Overview pushes the INSULIN and MEAL buttons off the screen.
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                report
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .onChange(of: explained) {
-                if explained != nil { proxy.scrollTo(Self.gridID, anchor: .bottom) }
-            }
-        }
-    }
-
-    // MARK: Private
-
-    private static let gridID = "stat-grid"
-
-    @State private var explained: StatTerm?
-
-    private var report: some View {
-        VStack(spacing: DOSSpacing.md) {
-            if let stats = store.state.glucoseStatistics, stats.hasReadings {
-                HeroStatView(
-                    value: Int(stats.avg.rounded()).asGlucose(glucoseUnit: store.state.glucoseUnit),
-                    unit: store.state.glucoseUnit.localizedDescription,
-                    label: "AVERAGE"
-                )
-                .padding(.bottom, DOSSpacing.xs)
-
-                GlucoseStatGrid(stats: stats, explained: $explained)
-                    .id(Self.gridID)
-                    .padding(.horizontal, DOSSpacing.md)
-
-                HStack {
-                    Text("\(stats.readings) readings")
-                    Spacer()
-                    Text("\(stats.days) of \(stats.maxDays) days")
-                }
-                .font(DOSTypography.caption)
-                .foregroundStyle(AmberTheme.amber)
-                .padding(.horizontal, DOSSpacing.md)
-            } else {
-                NoStatisticsView()
-            }
-        }
-        .padding(.vertical, DOSSpacing.md)
     }
 }
 

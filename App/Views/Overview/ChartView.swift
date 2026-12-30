@@ -13,29 +13,12 @@ struct ChartView: View {
 
     @EnvironmentObject var store: DirectStore
     @EnvironmentObject var sheets: SheetCoordinator
-    let selectedReportType: ReportType
     let onTapMarkerGroup: (ConsolidatedMarkerGroup) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
-            Group {
-                switch selectedReportType {
-                case .glucose:
-                    GlucoseChartContent
-                case .timeInRange:
-                    TimeInRangeReportView()
-                case .statistics:
-                    StatisticsReportView()
-                case .labNight: LabNightView()
-                }
-            }
-            .id(selectedReportType)
-            // The new report slides in a little; Reduce Motion fades it.
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: DOSSpacing.sm)))
-        }
-        .animation(AnimationTokens.adapted(animation: AnimationTokens.easeReveal, reduceMotion: reduceMotion), value: selectedReportType)
+        GlucoseChartContent
     }
 
     // MARK: - Glucose Chart Content

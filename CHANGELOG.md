@@ -7,6 +7,19 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+
+- {test} **The + button.** Next to INSULIN and MEAL, on every tab: a meal straight from a photo, a blood glucose value, or a note — DMNC-1919
+- {test} **Snooze before it rings.** Alarms → SNOOZE 30 MIN. A very low reading, a trending low and loss of signal still alarm — DMNC-1919
+- {test} **AI insight on a tap.** Only today's insight is written by itself. For a past day, tap GET INSIGHT, so looking up an old day costs nothing — DMNC-1919
+
+### Changed
+
+- {test} **Four tabs.** Home, Insights, Alarms and Settings. The Log and the Digest are one page now: Insights → DAY, with the summary on top and everything you logged below. It shows the same day as the chart on Home — DMNC-1919
+- {test} **All reports in one list.** Insights → REPORTS: time in range, statistics, nights, lows, food impact, food week, ratios, sensor readings and the clinic report. Home shows only the chart. The Chart Lab switch is gone, because nights are a normal report now — DMNC-1919
+- {test} **Alarms have their own tab.** The limits for day and night, snooze and what wakes you are on one page. The rest is under "Limits and volume" and "More" — DMNC-1919
+- {test} **Days left on the sensor.** Settings starts with one block per day of the sensor's life — DMNC-1919
+
 ### Fixed
 
 - {test} **The arrow follows the direction.** It now shows the mean of the last readings, like the dashed line in the chart. Before, one uneven reading could turn it up while glucose was falling. Notifications, widgets, Siri and Nightscout show the same arrow — DMNC-1921

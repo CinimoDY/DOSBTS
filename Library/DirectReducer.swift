@@ -153,7 +153,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         
     case .selectView(viewTag: let viewTag):
         state.selectedView = viewTag
-        
+
+    case .resetInsights:
+        state.insightsResets += 1
+
     case .setDayAlarmHigh(value: let value):
         state.dayAlarmHigh = value
 
@@ -184,7 +187,9 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         if let untilDate = untilDate {
             // Counted from the reading the user saw, or a 5-minute sensor would skip one more.
             let quietFrom = autosnooze ? Date() : min(Date(), state.latestSensorGlucose?.timestamp ?? Date())
-            state.criticalLowQuietUntil = min(untilDate, quietFrom.addingTimeInterval(criticalLowRepeatInterval))
+            // Snoozed ahead, with no low to answer, the first very low reading must sound.
+            let answersLow = autosnooze || state.latestSensorGlucose.map { state.isAlarm(glucoseValue: $0.glucoseValue) == .lowAlarm } ?? false
+            state.criticalLowQuietUntil = answersLow ? min(untilDate, quietFrom.addingTimeInterval(criticalLowRepeatInterval)) : nil
 
             // A very low reading broke through a longer snooze, which stays for milder lows.
             if autosnooze, let current = state.alarmSnoozeUntil, current > untilDate,
@@ -458,9 +463,6 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setAIConsentFoodPhoto(enabled: let enabled):
         state.aiConsentFoodPhoto = enabled
 
-    case .setHasSeenBGRelocationHint(seen: let seen):
-        state.hasSeenBGRelocationHint = seen
-
     case .incrementAppOpenCount:
         state.appOpenCount += 1
         if state.appOpenCountFirstRecordedAt == nil {
@@ -635,17 +637,6 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .clearTightControlCelebration:
         state.tightControlCelebration = nil
 
-    // MARK: View State Persistence (DMNC-1293)
-    case .setSelectedReportType(reportType: let reportType):
-        // Seen again later, a meal logged on another report would drop in as if it were new.
-        state.droppingMealID = nil
-        state.risingDoseIDs = []
-
-        // The Chart Lab gate is the single authority: a lab tab can never be
-        // selected while the lab is off, whichever surface dispatches it
-        // (P1-P5 add dispatch sites).
-        state.selectedReportType = (reportType.isLab && !state.showChartLab) ? .glucose : reportType
-
     // MARK: What's New / changelog (DMNC-1147)
     case .setLastSeenBuild(build: let build):
         state.lastSeenBuild = build
@@ -656,15 +647,6 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     // MARK: Heart Rate Overlay (DMNC-848)
     case .setShowHeartRateOverlay(enabled: let enabled):
         state.showHeartRateOverlay = enabled
-
-    // MARK: Chart Lab (DMNC-1500)
-    case .setShowChartLab(enabled: let enabled):
-        state.showChartLab = enabled
-        // Turning the lab off must not strand a persisted lab selection —
-        // the row would hide the tab the chart is still rendering.
-        if !enabled, state.selectedReportType.isLab {
-            state.selectedReportType = .glucose
-        }
 
     // MARK: Meal sweep (DMNC-1503)
     case .setLabSweeps(evidence: let evidence):
@@ -806,16 +788,8 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setDailyDigestInsightError:
         state.dailyDigestInsightLoading = false
 
-    case .setDailyDigestEvents(date: let date, events: let events):
-        if state.currentDailyDigest?.isFor(date) == true {
-            state.dailyDigestEvents = events
-        }
-
-    case .setDigestFood(food: let food, events: let events):
+    case .setDigestFood(food: let food):
         state.digestFood = food
-        if let events {
-            state.dailyDigestEvents = events
-        }
 
     case .setAIConsentDailyDigestV2(enabled: let enabled):
         state.aiConsentDailyDigestV2 = enabled

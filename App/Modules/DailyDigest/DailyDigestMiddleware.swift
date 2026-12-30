@@ -55,48 +55,19 @@ private func dailyDigestMiddleware(service: LazyService<ClaudeService>) -> Middl
             }
             .eraseToAnyPublisher()
 
-        case .setDailyDigest(digest: let digest):
-            // After stats are set, load events for timeline display
-            guard let digest = digest, state.currentDailyDigest == digest else {
-                return Empty().eraseToAnyPublisher()
+        case .setDailyDigest, .setDailyDigestInsight:
+            // Also once an insight for another day is done: today's had to wait for it.
+            guard let digest = state.currentDailyDigest, digest.getsInsightByItself(),
+                  !state.dailyDigestInsightLoading,
+                  state.aiConsentDailyDigestV2,
+                  KeychainService.read(key: ClaudeService.keychainKey) != nil
+            else {
+                break
             }
 
-            // Load events, then optionally trigger AI insight
-            return Future<DirectAction, DirectError> { promise in
-                Task {
-                    if let events = try? await DataStore.shared.getDailyEvents(date: digest.date).asyncValue() {
-                        // First dispatch events, then check AI
-                        promise(.success(.setDailyDigestEvents(date: digest.date, events: events)))
-                    } else {
-                        promise(.success(.setDailyDigestEvents(date: digest.date, events: DailyDigestEvents(meals: [], insulin: [], exercise: []))))
-                    }
-                }
-            }
-            .eraseToAnyPublisher()
-
-        case .setDailyDigestEvents, .setDailyDigestInsight:
-            // After events are loaded, check if AI insight should be generated. Also once one for
-            // another day is done: the day on screen had to wait for it.
-            guard let digest = state.currentDailyDigest else {
-                return Empty().eraseToAnyPublisher()
-            }
-
-            // `!dailyDigestInsightLoading` keeps a refresh that lands mid-flight
-            // from firing a second, concurrent paid generation — `aiInsight` is
-            // still nil until the first one returns, and the events array can
-            // now be refreshed independently (adding a journal note does it).
-            // The reducer runs before middlewares, so this reads the flag's
-            // current value.
-            if digest.aiInsight == nil,
-               !state.dailyDigestInsightLoading,
-               state.aiConsentDailyDigestV2,
-               KeychainService.read(key: ClaudeService.keychainKey) != nil {
-                return Just(DirectAction.generateDailyDigestInsight(date: digest.date))
-                    .setFailureType(to: DirectError.self)
-                    .eraseToAnyPublisher()
-            }
-
-            return Empty().eraseToAnyPublisher()
+            return Just(DirectAction.generateDailyDigestInsight(date: digest.date))
+                .setFailureType(to: DirectError.self)
+                .eraseToAnyPublisher()
 
         case .generateDailyDigestInsight(date: let date, force: let force):
             guard state.aiConsentDailyDigestV2 else {

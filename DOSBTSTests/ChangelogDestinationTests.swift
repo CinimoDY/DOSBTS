@@ -19,14 +19,16 @@ struct ChangelogDestinationTests {
     @Test("Tab keys resolve to the matching view tag")
     func tabKeys() {
         #expect(ChangelogDestination(key: "overview") == .tab(DirectConfig.overviewViewTag))
-        #expect(ChangelogDestination(key: "lists") == .tab(DirectConfig.listsViewTag))
-        #expect(ChangelogDestination(key: "digest") == .tab(DirectConfig.digestViewTag))
+        #expect(ChangelogDestination(key: "lists") == .tab(DirectConfig.insightsViewTag))
+        #expect(ChangelogDestination(key: "digest") == .tab(DirectConfig.insightsViewTag))
+        #expect(ChangelogDestination(key: "insights") == .tab(DirectConfig.insightsViewTag))
+        #expect(ChangelogDestination(key: "alarms") == .tab(DirectConfig.alarmsViewTag))
+        #expect(ChangelogDestination(key: "settings/alarms") == .tab(DirectConfig.alarmsViewTag))
     }
 
     @Test("Settings keys resolve to the settings tab + category")
     func settingsKeys() {
         #expect(ChangelogDestination(key: "settings") == .settings(nil))
-        #expect(ChangelogDestination(key: "settings/alarms") == .settings(.alarms))
         #expect(ChangelogDestination(key: "settings/glucose") == .settings(.glucose))
         #expect(ChangelogDestination(key: "settings/insulin") == .settings(.insulin))
         #expect(ChangelogDestination(key: "settings/sensor") == .settings(.sensor))
@@ -37,11 +39,11 @@ struct ChangelogDestinationTests {
     @Test("Every closed-set key resolves; the whole set is covered")
     func closedSetComplete() {
         let keys = [
-            "overview", "lists", "digest", "settings",
-            "settings/alarms", "settings/glucose", "settings/insulin",
+            "overview", "insights", "alarms", "settings",
+            "settings/glucose", "settings/insulin",
             "settings/sensor", "settings/integrations", "settings/about",
         ]
-        // 4 tabs (overview/lists/digest/settings-root) + 6 categories = 10.
+        // 4 tabs (overview/insights/alarms/settings-root) + 5 categories = 9.
         #expect(keys.count == 4 + SettingsCategory.allCases.count)
         for key in keys {
             #expect(ChangelogDestination(key: key) != nil, "unresolved key: \(key)")
@@ -59,22 +61,30 @@ struct ChangelogDestinationTests {
 
     @Test("A tab destination selects the tab and clears any pushed category")
     func tabActions() {
-        let actions = ChangelogDestination.tab(DirectConfig.listsViewTag).actions()
+        let actions = ChangelogDestination.tab(DirectConfig.alarmsViewTag).actions()
         #expect(actions.count == 2)
-        if case let .selectView(viewTag) = actions[0] { #expect(viewTag == DirectConfig.listsViewTag) }
+        if case let .selectView(viewTag) = actions[0] { #expect(viewTag == DirectConfig.alarmsViewTag) }
         else { Issue.record("expected selectView first") }
         if case let .setSettingsCategory(category) = actions[1] { #expect(category == nil) }
         else { Issue.record("expected setSettingsCategory(nil) second") }
     }
 
+    @Test("A link to Insights starts it over, so an open report doesn't cover the day")
+    func insightsStartsOver() {
+        var state: DirectState = AppState(defaults: makeTestDefaults())
+        ChangelogDestination.tab(DirectConfig.insightsViewTag).actions().forEach { directReducer(state: &state, action: $0) }
+        #expect(state.insightsResets == 1)
+        #expect(state.selectedView == DirectConfig.insightsViewTag)
+    }
+
     @Test("A settings-category destination selects Settings then pushes the category")
     func settingsActions() {
-        let actions = ChangelogDestination.settings(.alarms).actions()
+        let actions = ChangelogDestination.settings(.insulin).actions()
         #expect(actions.count == 2)
         if case let .selectView(viewTag) = actions[0] { #expect(viewTag == DirectConfig.settingsViewTag) }
         else { Issue.record("expected selectView(settings) first") }
-        if case let .setSettingsCategory(category) = actions[1] { #expect(category == .alarms) }
-        else { Issue.record("expected setSettingsCategory(.alarms) second") }
+        if case let .setSettingsCategory(category) = actions[1] { #expect(category == .insulin) }
+        else { Issue.record("expected setSettingsCategory(.insulin) second") }
     }
 
     // MARK: Reducer set / clear

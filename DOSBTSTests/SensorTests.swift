@@ -27,6 +27,15 @@ struct SensorLifecycleTests {
         )
     }
 
+    @Test("a sensor day counts as used once it is over", arguments: [
+        (0, 14), (60, 14), (1440, 13), (13 * 1440 + 1, 1), (14 * 1440, 0), (15 * 1440, 0)
+    ])
+    func sensorDays(age: Int, left: Int) {
+        let days = SensorDays(makeSensor(age: age, lifetime: 14 * 1440))
+        #expect(days.total == 14)
+        #expect(days.total - days.used == left)
+    }
+
     @Test("remainingWarmupTime returns time when age <= warmupTime")
     func warmupRemaining() {
         let sensor = makeSensor(age: 30, lifetime: 20160, warmupTime: 60)

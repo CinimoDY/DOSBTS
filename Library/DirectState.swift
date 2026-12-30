@@ -99,7 +99,6 @@ protocol DirectState {
     var showBloodGlucoseInput: Bool { get set }
     var showScanlines: Bool { get set }
     var aiConsentFoodPhoto: Bool { get set }
-    var hasSeenBGRelocationHint: Bool { get set }
     var appOpenCount: Int { get set }
     var appOpenCountFirstRecordedAt: Date? { get set }
     var claudeAPIKeyValid: Bool { get set }
@@ -135,11 +134,6 @@ protocol DirectState {
 
     // MARK: Heart Rate Overlay (DMNC-848)
     var showHeartRateOverlay: Bool { get set }
-
-    // MARK: Chart Lab (DMNC-1500)
-    /// Gates the experimental LAB report-type tabs on the Overview. Off by
-    /// default; nothing in the lab is dosing advice.
-    var showChartLab: Bool { get set }
 
     // MARK: Meal sweep (DMNC-1503)
     /// Transient — loaded on demand when Food Impact's MEAL SWEEP opens, and again
@@ -220,7 +214,8 @@ protocol DirectState {
     var dailyDigestDate: Date? { get set }
     var dailyDigestLoading: Bool { get set }
     var dailyDigestInsightLoading: Bool { get set }
-    var dailyDigestEvents: DailyDigestEvents? { get set }
+    /// Counts how often Insights was told to start over.
+    var insightsResets: Int { get set }
     /// Transient: food day and week grid for one Digest date. nil = not loaded yet.
     var digestFood: DigestFood? { get set }
     /// Daily-digest reminder time. nil hour OR nil minute = reminder is off.
@@ -243,11 +238,6 @@ protocol DirectState {
     /// Ephemeral (not persisted): set by the middleware when a celebration should be
     /// presented, observed by ContentView to drive the toast, then cleared.
     var tightControlCelebration: TightControlCelebration? { get set }
-
-    // MARK: View State Persistence (DMNC-1293)
-    /// Chart report type tab (GLUCOSE / TIME IN RANGE / STATISTICS). Persisted
-    /// so kill + relaunch restores the last-viewed chart mode.
-    var selectedReportType: ReportType { get set }
 
     // MARK: What's New / changelog (DMNC-1147)
     /// Highest build whose "What's New" the user has seen. `0` is the

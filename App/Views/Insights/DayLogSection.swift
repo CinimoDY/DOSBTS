@@ -1,126 +1,42 @@
 //
-//  ListView.swift
+//  DayLogSection.swift
 //  DOSBTS
 //
 
 import SwiftUI
 
-// MARK: - ListsView
+// MARK: - DayLogSection
 
-/// The Log: everything logged, one list per day, newest first.
-struct ListsView: View {
+/// Everything logged on one day, newest first. Belongs in a `List`, whose owner keeps
+/// the filter and the swiped rows: rows scrolled away lose their own state.
+struct DayLogSection: View {
     @EnvironmentObject var store: DirectStore
     @EnvironmentObject var sheets: SheetCoordinator
     @EnvironmentObject var addedHighlighter: AddedEntryHighlighter
     @EnvironmentObject var loggedEntryToast: LoggedEntryToastController
 
-    @State private var showingMigrationHint: Bool = false
-    @State private var filter: DayLogFilter = .all
+    @Binding var filter: DayLogFilter
     /// Swiped away, but still in the store until the next load.
-    @State private var deletedIDs: Set<UUID> = []
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        // GlucoseFramedTab owns the NavigationStack; passing the root List
-        // directly lets the bottom-bar safeAreaInset propagate to pushed
-        // detail screens as well as this root.
-        GlucoseFramedTab {
-            List {
-                Section {
-                    LogDayPager()
-                    filterRow
-                }
-                .listRowBackground(AmberTheme.dosBlack)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.md, bottom: 0, trailing: DOSSpacing.md))
-
-                ForEach(days) { day in
-                    section(day)
-                }
-
-                reportsSection
-            }
-            .dosLogList()
-            // A newly logged entry slides into its place instead of popping in.
-            .animation(
-                AnimationTokens.adapted(animation: AnimationTokens.easeReveal, reduceMotion: reduceMotion),
-                value: days.flatMap { $0.entries.map(\.id) }
-            )
-            .dosNavigationTitle("Log")
-            .toolbar {
-                if showsBloodGlucose {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button {
-                            // Routes through the app's single presentation
-                            // root — a local .sheet here was a second root
-                            // (sibling-sheet collision class, R8a).
-                            sheets.present(.bloodGlucose)
-                        } label: {
-                            Image(systemName: "plus")
-                                .accessibilityLabel("Add blood glucose")
-                        }
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        sheets.present(.journalNote)
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                            .accessibilityLabel("Add note")
-                    }
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
-            .alert("Blood glucose moved", isPresented: $showingMigrationHint) {
-                Button("Got it") {
-                    store.dispatch(.setHasSeenBGRelocationHint(seen: true))
-                }
-            } message: {
-                Text("BG entry is now in the Log tab. Tap the + button above to log a new reading.")
-            }
-            .onChange(of: store.state.selectedDate) { deletedIDs = [] }
-            .onChange(of: showsInsulin) { _, showsInsulin in
-                if !showsInsulin, filter == .insulin { filter = .all }
-            }
-            .onAppear {
-                // A delete that failed must not hide its entry for good.
-                deletedIDs = []
-                if !store.state.hasSeenBGRelocationHint && showsBloodGlucose {
-                    showingMigrationHint = true
-                }
-            }
-            // Once the reload has dropped a deleted entry, forget its id: UNDO brings the
-            // entry back with the same one.
-            .onChange(of: entries.map(\.id)) { _, ids in
-                deletedIDs.formIntersection(ids)
-            }
-        }
-    }
+    @Binding var deletedIDs: Set<UUID>
 
     // MARK: - Entries
 
-    private var showsInsulin: Bool {
-        DirectConfig.showInsulinInput && store.state.showInsulinInput
-    }
-
-    private var showsBloodGlucose: Bool {
-        DirectConfig.bloodGlucoseInput && store.state.showBloodGlucoseInput
-    }
-
-    private var entries: [DayLogEntry] {
-        var entries = store.state.mealEntryValues.map(DayLogEntry.meal)
-            + store.state.journalNoteValues.map(DayLogEntry.note)
-            + store.state.exerciseEntryValues.map(DayLogEntry.exercise)
-        if showsInsulin { entries += store.state.insulinDeliveryValues.map(DayLogEntry.insulin) }
-        if showsBloodGlucose { entries += store.state.bloodGlucoseValues.map(DayLogEntry.bloodGlucose) }
+    static func entries(in state: DirectState) -> [DayLogEntry] {
+        var entries = state.mealEntryValues.map(DayLogEntry.meal)
+            + state.journalNoteValues.map(DayLogEntry.note)
+            + state.exerciseEntryValues.map(DayLogEntry.exercise)
+        if showsInsulin(in: state) { entries += state.insulinDeliveryValues.map(DayLogEntry.insulin) }
+        if DirectConfig.bloodGlucoseInput, state.showBloodGlucoseInput { entries += state.bloodGlucoseValues.map(DayLogEntry.bloodGlucose) }
         return entries
     }
 
-    private var days: [DayLog] {
+    static func showsInsulin(in state: DirectState) -> Bool {
+        DirectConfig.showInsulinInput && state.showInsulinInput
+    }
+
+    private var day: DayLog {
         DayLog.build(
-            entries.filter { !deletedIDs.contains($0.id) },
+            Self.entries(in: store.state).filter { !deletedIDs.contains($0.id) },
             filter: filter,
             selectedDate: store.state.selectedDate
         )
@@ -129,7 +45,7 @@ struct ListsView: View {
     private var filterRow: some View {
         // Text only, like the chart's labels: the list starts higher.
         HStack(spacing: DOSSpacing.md) {
-            ForEach(DayLogFilter.allCases.filter { $0 != .insulin || showsInsulin }, id: \.self) { option in
+            ForEach(DayLogFilter.allCases.filter { $0 != .insulin || Self.showsInsulin(in: store.state) }, id: \.self) { option in
                 let isSelected = filter == option
                 Button { filter = option } label: {
                     Text(verbatim: option.label)
@@ -147,14 +63,27 @@ struct ListsView: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
             Spacer(minLength: 0)
+            Button { sheets.present(.journalNote) } label: {
+                Text("+ NOTE")
+                    .font(DOSTypography.mono(size: 13, weight: .semibold))
+                    .foregroundStyle(AmberTheme.amber)
+                    .frame(minHeight: 36)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Add note")
         }
         .buttonStyle(.plain)
     }
 
     // MARK: - Day
 
-    private func section(_ day: DayLog) -> some View {
-        Section {
+    var body: some View {
+        let day = day
+        return Section {
+            filterRow
+                .listRowBackground(AmberTheme.dosBlack)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: DOSSpacing.md, bottom: 0, trailing: DOSSpacing.md))
             if day.entries.isEmpty {
                 Text(verbatim: filter.emptyText)
                     .font(DOSTypography.bodySmall)
@@ -169,7 +98,7 @@ struct ListsView: View {
             }
         } header: {
             HStack {
-                Text(verbatim: title(day)).dosHeader(AmberTheme.amber)
+                Text("Everything that day").dosHeader(AmberTheme.amber)
                 Spacer()
                 if let totals = day.totals {
                     // Not through dosHeader: it would turn "148g" into "148G".
@@ -181,14 +110,6 @@ struct ListsView: View {
             }
             .accessibilityElement(children: .combine)
         }
-    }
-
-    private func title(_ day: DayLog) -> String {
-        let calendar = Calendar.current
-        let name = calendar.isDateInToday(day.date) ? "Today"
-            : calendar.isDateInYesterday(day.date) ? "Yesterday"
-            : day.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-        return day.since.map { "\(name) · since \($0.toLocalTime())" } ?? name
     }
 
     @ViewBuilder
@@ -292,42 +213,11 @@ struct ListsView: View {
         )
         return ConsolidatedMarkerGroup(id: id, time: delivery.starts, markers: [marker])
     }
-
-    // MARK: - Reports
-
-    private var reportsSection: some View {
-        Section {
-            reportLink("Food Impact", icon: "chart.bar.doc.horizontal") { FoodImpactView() }
-            reportLink("Hypo Recap", icon: "cross.case") { HypoRecapView() }
-            if DirectConfig.glucoseStatistics {
-                reportLink("Statistics", icon: "lightbulb") {
-                    List {
-                        StatisticsView()
-                            .listRowBackground(AmberTheme.dosBlack)
-                    }
-                    .dosLogList()
-                    .dosNavigationTitle("Statistics")
-                }
-            }
-            reportLink("Sensor readings", icon: "sensor.tag.radiowaves.forward") { SensorReadingsView() }
-        } header: {
-            Text("Reports").dosHeader()
-        }
-        .listRowBackground(AmberTheme.dosBlack)
-        .listRowSeparatorTint(AmberTheme.borderFaint)
-    }
-
-    private func reportLink(_ title: LocalizedStringKey, icon: String, @ViewBuilder destination: () -> some View) -> some View {
-        NavigationLink(destination: destination) {
-            Label(title, systemImage: icon)
-                .font(DOSTypography.body)
-        }
-    }
 }
 
 // MARK: - Day pager
 
-/// The day shown in the Log and on the chart.
+/// The day shown in Insights and on the chart.
 struct LogDayPager: View {
     @EnvironmentObject var store: DirectStore
 
@@ -339,12 +229,12 @@ struct LogDayPager: View {
             } label: {
                 HStack(spacing: DOSSpacing.sm) {
                     if let selectedDate = store.state.selectedDate {
-                        Text(verbatim: selectedDate.toLocalDate())
+                        Text(verbatim: selectedDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)).uppercased())
                             .foregroundStyle(AmberTheme.amber)
                         Text("SHOW TODAY")
                             .foregroundStyle(AmberTheme.amberSoft)
                     } else {
-                        Text("LAST \(DirectConfig.lastChartHours) HOURS")
+                        Text("TODAY")
                             .foregroundStyle(AmberTheme.amber)
                     }
                 }
@@ -353,7 +243,9 @@ struct LogDayPager: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(store.state.selectedDate == nil)
+            // Not .disabled: that would dim the day it names.
+            .allowsHitTesting(store.state.selectedDate != nil)
+            .accessibilityRemoveTraits(store.state.selectedDate == nil ? .isButton : [])
             DayStepButton(direction: .forward)
         }
     }

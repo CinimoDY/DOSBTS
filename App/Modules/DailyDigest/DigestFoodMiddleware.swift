@@ -11,14 +11,12 @@ import Combine
 import Foundation
 import GRDB
 
-/// The food and the day's glucose, plus the day's events for the timeline.
-typealias DigestFoodLoader = (Date, GlucoseLimits) -> AnyPublisher<(DigestFood, DailyDigestEvents), DirectError>
+/// The food and the day's glucose.
+typealias DigestFoodLoader = (Date, GlucoseLimits) -> AnyPublisher<DigestFood, DirectError>
 
 func digestFoodMiddleware() -> Middleware<DirectState, DirectAction> {
     digestFoodMiddleware { date, limits in
-        Publishers.Zip(DataStore.shared.getDigestFood(date: date, limits: limits), DataStore.shared.getDailyEvents(date: date))
-            .map { ($0, $1) }
-            .eraseToAnyPublisher()
+        DataStore.shared.getDigestFood(date: date, limits: limits).eraseToAnyPublisher()
     }
 }
 
@@ -27,17 +25,17 @@ func digestFoodMiddleware(load: @escaping DigestFoodLoader) -> Middleware<Direct
     return { state, action, _ in
         switch action {
         case .loadDigestFood(date: let date):
-            // DigestView asks again when the app becomes active.
+            // InsightsDayView asks again when the app becomes active.
             guard state.appState == .active else {
                 break
             }
 
             // The day profile, not the active one: the same day must read the same at night.
             return load(date, GlucoseLimits(low: state.dayAlarmLow, high: state.dayAlarmHigh))
-                .map { DirectAction.setDigestFood(food: $0, events: $1) }
+                .map { DirectAction.setDigestFood(food: $0) }
                 .catch { error -> Just<DirectAction> in
                     DirectLog.error("Digest food load failed: \(error)")
-                    return Just(.setDigestFood(food: DigestFood(date: date.startOfDay, content: nil), events: nil))
+                    return Just(.setDigestFood(food: DigestFood(date: date.startOfDay, content: nil)))
                 }
                 .setFailureType(to: DirectError.self)
                 .eraseToAnyPublisher()

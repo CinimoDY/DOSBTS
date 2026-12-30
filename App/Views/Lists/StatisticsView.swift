@@ -23,8 +23,7 @@ struct StatisticsView: View {
     }
 
     /// Lifetime tight-control streak count (DMNC-772). Always visible when Celebrations
-    /// is on, independent of the statistics date window and the 3-day minimum that
-    /// gates the rest of this view.
+    /// is on, independent of the statistics date window.
     @ViewBuilder
     private var tightControlSection: some View {
         Section {
@@ -41,13 +40,12 @@ struct StatisticsView: View {
 
     @ViewBuilder
     private var statisticsBody: some View {
-        if let glucoseStatistics = store.state.glucoseStatistics, glucoseStatistics.maxDays >= 3 {
+        if let glucoseStatistics = store.state.glucoseStatistics {
             Section {
                 VStack(alignment: .leading, spacing: DOSSpacing.md) {
                     periodPicker(stats: glucoseStatistics)
 
                     if glucoseStatistics.hasReadings {
-                        // Hero AVG glucose, mirrors the Overview chart's Statistics tab.
                         if let avg = glucoseStatistics.avg.toInteger() {
                             HeroStatView(
                                 value: avg.asGlucose(glucoseUnit: store.state.glucoseUnit),
@@ -103,7 +101,7 @@ struct StatisticsView: View {
 
     @State private var explained: StatTerm?
 
-    /// Period chips (3d / 7d / 30d / 90d) — kept above the hero so users can change scope.
+    /// Period chips (3d / 7d / 30d / 90d / ALL) — kept above the hero so users can change scope.
     @ViewBuilder
     private func periodPicker(stats: GlucoseStatistics) -> some View {
         HStack(spacing: DOSSpacing.sm) {
@@ -133,11 +131,15 @@ struct StatisticsView: View {
                                 .stroke(AmberTheme.amberDark, lineWidth: 1)
                         )
                 }
-                .disabled(level.days > stats.maxDays)
-                .opacity(level.days > stats.maxDays ? 0.4 : 1)
+                .disabled(!isAvailable(level, stats))
+                .opacity(isAvailable(level, stats) ? 1 : 0.4)
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    private func isAvailable(_ level: ChartLevel, _ stats: GlucoseStatistics) -> Bool {
+        level.days <= stats.maxDays || level.days == DaysZoom.allDays
     }
 
     private enum Config {
@@ -145,7 +147,8 @@ struct StatisticsView: View {
             ChartLevel(days: 3, name: "3d"),
             ChartLevel(days: 7, name: "7d"),
             ChartLevel(days: 30, name: "30d"),
-            ChartLevel(days: 90, name: "90d")
+            ChartLevel(days: 90, name: "90d"),
+            ChartLevel(days: DaysZoom.allDays, name: "ALL")
         ]
     }
 

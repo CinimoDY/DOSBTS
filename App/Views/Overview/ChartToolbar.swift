@@ -7,10 +7,7 @@ import SwiftUI
 
 // MARK: - Shared visual primitives
 
-/// A tab-like text row with bottom underline, used by both the report-type
-/// selector (above the chart) and the time-range / day-window zoom row
-/// (below the chart). Both rows share the same font, padding, and accent
-/// treatment so the chart sits in a visually balanced sandwich.
+/// A tab-like text button with a line under the selected one.
 private struct ChartTabButton: View {
     let label: String
     let isSelected: Bool
@@ -39,91 +36,16 @@ private struct ChartTabButton: View {
     }
 }
 
-// MARK: - ChartReportTypeRow
-
-/// Top selector: GLUCOSE · TIME IN RANGE · STATISTICS, plus LAB: NIGHT
-/// when the Chart Lab is switched on (DMNC-1500). Sits above the chart.
-struct ChartReportTypeRow: View {
-    @EnvironmentObject var store: DirectStore
-
-    var body: some View {
-        Group {
-            if store.state.showChartLab {
-                // The extra tab overflows phone width, so the row scrolls and
-                // follows the selection. The shipping three-tab layout is
-                // untouched when the lab is off.
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        tabs.padding(.horizontal, DOSSpacing.sm)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .onAppear { proxy.scrollTo(store.state.selectedReportType, anchor: .center) }
-                    .onChange(of: store.state.selectedReportType) {
-                        withAnimation(AnimationTokens.snappy) {
-                            proxy.scrollTo(store.state.selectedReportType, anchor: .center)
-                        }
-                    }
-                }
-            } else {
-                tabs
-            }
-        }
-        .padding(.vertical, DOSSpacing.xs)
-        .background(AmberTheme.dosBlack)
-        .onAppear(perform: normaliseDaysIfNeeded)
-        .onChange(of: store.state.selectedReportType) { normaliseDaysIfNeeded() }
-    }
-
-    private var tabs: some View {
-        HStack(spacing: DOSSpacing.md) {
-            ForEach(ReportType.visible(labEnabled: store.state.showChartLab), id: \.self) { type in
-                ChartTabButton(
-                    label: type.label,
-                    isSelected: store.state.selectedReportType == type,
-                    action: { store.dispatch(.setSelectedReportType(reportType: type)) }
-                )
-                .id(type)
-            }
-        }
-    }
-
-    /// When the user switches to a day-window report (TIR, STATISTICS, or the
-    /// multi-day lab tabs) and the persisted `statisticsDays` is not one of the
-    /// day chips exposed by `ChartZoomRow`, bump it to `30d` so a chip always
-    /// reflects the active aggregation window.
-    private func normaliseDaysIfNeeded() {
-        guard store.state.selectedReportType.usesDayWindow else { return }
-        let validDays: Set<Int> = Set(DaysZoom.allCases.map(\.days))
-        guard !validDays.contains(store.state.statisticsDays) else { return }
-        store.dispatch(.setStatisticsDays(days: 30))
-    }
-}
-
 // MARK: - ChartZoomRow
 
-/// Bottom selector: day buttons and hours zoom (< 3h · 6h · 12h · 24h >) for the GLUCOSE tab,
-/// or day window (7d · 30d · 90d · ALL) for TIME IN RANGE / STATISTICS.
-/// Sits below the chart for natural reading order: pick a view, see the
-/// chart, then pick a window.
+/// The row under the chart: day buttons and hours zoom (< 3h · 6h · 12h · 24h >).
 struct ChartZoomRow: View {
     @EnvironmentObject var store: DirectStore
 
     var body: some View {
-        Group {
-            switch store.state.selectedReportType {
-            case .glucose:
-                hoursRow
-            case .timeInRange, .statistics:
-                daysRow
-            case .labNight:
-                // The night window is fixed (20:00 → 10:00): there is nothing
-                // for an hour chip to choose. The tab draws its own
-                // NIGHT · DAY · WK row in this space instead.
-                EmptyView()
-            }
-        }
-        .padding(.vertical, DOSSpacing.xs)
-        .background(AmberTheme.dosBlack)
+        hoursRow
+            .padding(.vertical, DOSSpacing.xs)
+            .background(AmberTheme.dosBlack)
     }
 
     private var hoursRow: some View {
@@ -144,7 +66,15 @@ struct ChartZoomRow: View {
         }
     }
 
-    private var daysRow: some View {
+}
+
+// MARK: - DaysZoomRow
+
+/// The days a report counts (7d · 30d · 90d · ALL).
+struct DaysZoomRow: View {
+    @EnvironmentObject var store: DirectStore
+
+    var body: some View {
         HStack(spacing: DOSSpacing.md) {
             ForEach(DaysZoom.allCases, id: \.self) { zoom in
                 ChartTabButton(
@@ -152,6 +82,12 @@ struct ChartZoomRow: View {
                     isSelected: store.state.statisticsDays == zoom.days,
                     action: { store.dispatch(.setStatisticsDays(days: zoom.days)) }
                 )
+            }
+        }
+        .onAppear {
+            // Statistics also offers 3 days, which has no button here.
+            if !DaysZoom.allCases.map(\.days).contains(store.state.statisticsDays) {
+                store.dispatch(.setStatisticsDays(days: 30))
             }
         }
     }
@@ -176,7 +112,7 @@ private enum HoursZoom: CaseIterable {
 
 // MARK: - DaysZoom
 
-private enum DaysZoom: CaseIterable {
+enum DaysZoom: CaseIterable {
     case seven, thirty, ninety, all
 
     /// Sentinel for "All" — large enough that the stats SQL window covers every available reading.
@@ -206,7 +142,6 @@ private enum DaysZoom: CaseIterable {
 struct ChartToolbar_Previews: PreviewProvider {
     static var previews: some View {
         VStack {
-            ChartReportTypeRow()
             Spacer()
             ChartZoomRow()
         }

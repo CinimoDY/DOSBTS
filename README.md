@@ -56,8 +56,9 @@ If you use DOSBTS, please consider **supporting the upstream project first** via
 - **Stale data indicator** — warns when the latest reading is >5 min old
 - **Insulin, carbs, exercise overlays** on the chart
 
-### Daily digest
-- **Daily digest tab** — per-day stats, AI-generated insight (Haiku), and an event timeline for the day
+### Insights
+- **Day** — the day in a sentence, AI-generated insight (Haiku), and everything logged
+- **Reports** — time in range, statistics, nights, lows, food impact, ratios and a clinic report
 
 ## Requirements
 

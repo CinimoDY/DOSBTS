@@ -5,8 +5,8 @@
 
 import SwiftUI
 
-/// Top-level settings hub: six category rows, each pushing a focused
-/// sub-screen. Section views live in the category containers under
+/// Top-level settings hub: the sensor, and five category rows, each pushing a
+/// focused sub-screen. Alarms have their own tab. Section views live in the category containers under
 /// App/Views/Settings/.
 struct SettingsView: View {
     @EnvironmentObject var store: DirectStore
@@ -21,20 +21,18 @@ struct SettingsView: View {
             GeometryReader { geometry in
             ScrollView {
             VStack(spacing: 0) {
+                NavigationLink {
+                    categoryView(for: .sensor)
+                } label: {
+                    SensorCard()
+                }
+                .buttonStyle(.plain)
+                .padding(DOSSpacing.md)
+
                 // Destinations route through categoryView(for:) — the single
                 // source of truth shared with the deep-link navigationDestination
                 // below, so the two paths can never drift (DMNC-1147 review).
                 Group {
-                    NavigationLink {
-                        categoryView(for: .alarms)
-                    } label: {
-                        SettingsHubRow(
-                            icon: "alarm",
-                            title: "Alarms & Alerts",
-                            subtitle: "Limits, sounds, day/night profiles, Bellman"
-                        )
-                    }
-
                     NavigationLink {
                         categoryView(for: .glucose)
                     } label: {
@@ -122,12 +120,64 @@ struct SettingsView: View {
     @ViewBuilder
     private func categoryView(for category: SettingsCategory) -> some View {
         switch category {
-        case .alarms: AlarmsCategoryView()
         case .glucose: GlucoseDisplayCategoryView()
         case .insulin: InsulinCategoryView()
         case .sensor: SensorConnectionCategoryView()
         case .integrations: SettingsConnectionsView()
         case .about: SystemAboutCategoryView()
         }
+    }
+}
+
+// MARK: - SensorCard
+
+/// How long the sensor still lasts, one block per day.
+private struct SensorCard: View {
+    @EnvironmentObject var store: DirectStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DOSSpacing.sm) {
+            HStack {
+                Text("Sensor").dosHeader()
+                Spacer()
+                Text(verbatim: store.state.connectionState.localizedDescription)
+                    .font(DOSTypography.caption)
+                    .foregroundStyle(store.state.connectionState == .connected ? AmberTheme.cgaGreen : AmberTheme.amberSoft)
+            }
+            if let sensor = store.state.sensor {
+                Text(verbatim: "\(sensor.remainingLifetime.inTimeCompact) left")
+                    .font(DOSTypography.bodyLarge)
+                    .foregroundStyle(AmberTheme.amber)
+                let days = SensorDays(sensor)
+                HStack(spacing: 3) {
+                    ForEach(0 ..< days.total, id: \.self) { day in
+                        Rectangle()
+                            .fill(day < days.used ? AmberTheme.borderFaint : AmberTheme.amber)
+                            .frame(height: 10)
+                    }
+                }
+                .accessibilityHidden(true)
+            } else {
+                Text("No sensor")
+                    .font(DOSTypography.bodyLarge)
+                    .foregroundStyle(AmberTheme.amber)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .dosCard(.panel)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Whole days of a sensor's life; a day counts as used once it is over.
+struct SensorDays: Equatable {
+    let total: Int
+    let used: Int
+
+    init(_ sensor: Sensor) {
+        let day = 24 * 60
+        total = max(1, (sensor.lifetime + day - 1) / day)
+        used = min(total, total - (sensor.remainingLifetime + day - 1) / day)
     }
 }

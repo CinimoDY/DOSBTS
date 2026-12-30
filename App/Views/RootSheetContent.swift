@@ -80,6 +80,9 @@ struct RootSheetContent: View {
                 DirectNotifications.shared.hapticNotification(.success)
             }
 
+        case .logOther:
+            LogOtherView()
+
         case .treatmentModal(let alarmFiredAt):
             TreatmentModalView(
                 alarmFiredAt: alarmFiredAt,

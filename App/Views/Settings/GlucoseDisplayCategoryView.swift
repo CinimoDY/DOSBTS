@@ -42,7 +42,7 @@ private struct BloodGlucoseEntrySection: View {
             Section(
                 content: {
                     Toggle(isOn: showBloodGlucoseInput) {
-                        DOSSettingLabel(title: "Show blood glucose input", detail: "Log finger-prick readings with + in the Log tab.")
+                        DOSSettingLabel(title: "Show blood glucose input", detail: "Log finger-prick readings with + at the bottom of every tab.")
                     }
                     .toggleStyle(.dos)
                 },
@@ -132,7 +132,7 @@ private struct DisplaySettingsSection: View {
 
                 VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
                     Toggle("Show usual range", isOn: showUsualRange).toggleStyle(.dos)
-                    Text("Shades where your glucose usually sits at that time of day on the Overview chart: the middle half of your readings from the last \(UsualRangeEvidence.lookbackDays) days. Hours with fewer than \(UsualRangeEvidence.minDays) days of readings stay unshaded. It looks back. It is not a forecast or dosing advice.")
+                    Text("Shades where your glucose usually sits at that time of day on the Home chart: the middle half of your readings from the last \(UsualRangeEvidence.lookbackDays) days. Hours with fewer than \(UsualRangeEvidence.minDays) days of readings stay unshaded. It looks back. It is not a forecast or dosing advice.")
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
                     if store.state.usualRange?.usableHours.isEmpty == true {
@@ -140,14 +140,6 @@ private struct DisplaySettingsSection: View {
                             .font(DOSTypography.caption)
                             .foregroundStyle(AmberTheme.amberSoft)
                     }
-                }
-                .padding(.vertical, 4)
-
-                VStack(alignment: .leading, spacing: DOSSpacing.xxs) {
-                    Toggle("Chart Lab", isOn: showChartLab).toggleStyle(.dos)
-                    Text("Adds a LAB: NIGHT tab on the Overview: one night from 20:00 to 10:00, with sleep, heart rate and insulin. Experimental. Not dosing advice.")
-                        .font(DOSTypography.caption)
-                        .foregroundStyle(AmberTheme.amber)
                 }
                 .padding(.vertical, 4)
             },
@@ -189,13 +181,6 @@ private struct DisplaySettingsSection: View {
         Binding(
             get: { store.state.showUsualRange },
             set: { store.dispatch(.setShowUsualRange(enabled: $0)) }
-        )
-    }
-
-    private var showChartLab: Binding<Bool> {
-        Binding(
-            get: { store.state.showChartLab },
-            set: { store.dispatch(.setShowChartLab(enabled: $0)) }
         )
     }
 }

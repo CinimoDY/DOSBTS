@@ -466,60 +466,6 @@ struct JournalNotePromptTests {
     }
 }
 
-// MARK: - Digest refresh guard
-
-/// Adding a note from the Digest screen has to refresh that screen's timeline —
-/// but only by reloading its events. Reloading the whole digest would recompute
-/// today with `aiInsight` unset, `insert(onConflict: .replace)` over the stored
-/// insight, and fire a paid Claude call per note added.
-@Suite("JournalNote digest refresh guard")
-struct JournalNoteDigestRefreshTests {
-    private let day = Date(timeIntervalSince1970: 1_786_363_020) // 2026-08-09, mid-morning
-
-    @Test("no refresh when the Digest tab has no digest loaded")
-    func noDigestNoRefresh() {
-        #expect(shouldRefreshDigestEvents(digestDate: nil, noteTimestamps: [day]) == false)
-    }
-
-    @Test("refresh when the note lands on the day being shown")
-    func sameDayRefreshes() {
-        #expect(shouldRefreshDigestEvents(digestDate: day.startOfDay, noteTimestamps: [day]) == true)
-
-        // Same day, last minute before midnight. Built by subtracting from the
-        // next day's start rather than adding hours, so a DST day (23h or 25h)
-        // can't push it over the boundary.
-        guard let nextMidnight = Calendar.current.date(byAdding: .day, value: 1, to: day.startOfDay),
-              let lateSameDay = Calendar.current.date(byAdding: .minute, value: -1, to: nextMidnight)
-        else {
-            Issue.record("calendar arithmetic failed")
-            return
-        }
-        #expect(shouldRefreshDigestEvents(digestDate: day.startOfDay, noteTimestamps: [lateSameDay]) == true)
-    }
-
-    @Test("no refresh when the note belongs to a different day")
-    func otherDayDoesNotRefresh() {
-        guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: day),
-              let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: day)
-        else {
-            Issue.record("calendar arithmetic failed")
-            return
-        }
-        #expect(shouldRefreshDigestEvents(digestDate: day.startOfDay, noteTimestamps: [yesterday]) == false)
-        #expect(shouldRefreshDigestEvents(digestDate: day.startOfDay, noteTimestamps: [tomorrow]) == false)
-    }
-
-    @Test("a batch refreshes if ANY note lands on the shown day")
-    func anyMatchingNoteRefreshes() {
-        guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: day) else {
-            Issue.record("calendar arithmetic failed")
-            return
-        }
-        #expect(shouldRefreshDigestEvents(digestDate: day.startOfDay, noteTimestamps: [yesterday, day]) == true)
-        #expect(shouldRefreshDigestEvents(digestDate: day.startOfDay, noteTimestamps: []) == false)
-    }
-}
-
 // MARK: - Day bounds
 
 /// `DailyDigestStore.getDailyEvents` and `JournalNoteStore.getJournalNoteValues`

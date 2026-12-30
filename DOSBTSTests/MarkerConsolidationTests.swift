@@ -571,9 +571,6 @@ struct FoodAbsorptionTests {
         #expect(state.droppingMealID == logged.id)
         directReducer(state: &state, action: .mealDropPlayed)
         #expect(state.droppingMealID == nil)
-        add(logged)
-        directReducer(state: &state, action: .setSelectedReportType(reportType: .glucose))
-        #expect(state.droppingMealID == nil)
 
         let span = DateInterval(start: now, duration: 60)
         directReducer(state: &state, action: .setSleepSpans(spans: [span], selectedDate: now.addingTimeInterval(-86400)))

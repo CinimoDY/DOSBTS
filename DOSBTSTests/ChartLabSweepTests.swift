@@ -1074,7 +1074,6 @@ struct LabSweepLoadingTests {
         state.appState = .active
         #expect(!emits(state, .setAppState(appState: .active)))
         #expect(!emits(state, .setStatisticsDays(days: 7)))
-        #expect(!emits(state, .setSelectedReportType(reportType: .statistics)))
         #expect(!emits(state, .addMealEntry(mealEntryValues: [makeMeal(at: fixedNow, carbs: 60)])))
         #expect(!emits(state, .addSensorGlucose(glucoseValues: [])))
     }
@@ -1106,22 +1105,18 @@ struct LabSweepLoadingTests {
         return condition()
     }
 
-    @Test("opening the screen asks for its data, whatever the Overview has selected")
+    @Test("opening the screen asks for its data")
     func openingLoads() async throws {
-        for type in [ReportType.glucose, .statistics] {
-            var state = makeState()
-            state.appState = .active
-            state.showChartLab = false
-            state.selectedReportType = type
-            state.statisticsDays = 7
-            let recorder = Recorder()
-            let (_, window) = host(state, recorder)
-            defer { window.isHidden = true }
+        var state = makeState()
+        state.appState = .active
+        state.statisticsDays = 7
+        let recorder = Recorder()
+        let (_, window) = host(state, recorder)
+        defer { window.isHidden = true }
 
-            #expect(try await waitUntil { !recorder.days.isEmpty })
-            // Its own window, not the Overview's day chip.
-            #expect(recorder.days == [30])
-        }
+        #expect(try await waitUntil { !recorder.days.isEmpty })
+        // Its own window, not the one the statistics use.
+        #expect(recorder.days == [30])
     }
 
     @Test("the open screen asks again when the scene returns, and when a meal is logged")

@@ -15,16 +15,13 @@ struct OverviewView: View {
 
             SensorLineView()
 
-            // Treatment countdown banner (between sensor line and chart toolbar)
+            // Treatment countdown banner (between sensor line and chart)
             if store.state.treatmentCycleActive {
                 TreatmentBannerView()
             }
 
-            ChartReportTypeRow()
-
             if showsChart {
                 ChartView(
-                    selectedReportType: store.state.selectedReportType,
                     onTapMarkerGroup: { group in
                         sheets.present(.entryGroupReadOverlay(group))
                     }
@@ -42,12 +39,10 @@ struct OverviewView: View {
         }
     }
 
-    /// A day without readings keeps the chart: its day buttons are the way back. The other
-    /// reports have data of their own.
+    /// A day without readings keeps the chart: its day buttons are the way back.
     private var showsChart: Bool {
         !store.state.sensorGlucoseValues.isEmpty
             || !store.state.bloodGlucoseValues.isEmpty
             || store.state.selectedDate != nil
-            || store.state.selectedReportType != .glucose
     }
 }

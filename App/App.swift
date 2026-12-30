@@ -247,7 +247,9 @@ extension DOSBTSAppDelegate: UNUserNotificationCenterDelegate {
             case "openOverview", "snooze":
                 store.dispatch(.selectView(viewTag: DirectConfig.overviewViewTag))
             case "openDailyDigest":
-                store.dispatch(.selectView(viewTag: DirectConfig.digestViewTag))
+                store.dispatch(.setSelectedDate(selectedDate: nil))
+                store.dispatch(.resetInsights)
+                store.dispatch(.selectView(viewTag: DirectConfig.insightsViewTag))
             default:
                 if isPredictive {
                     store.dispatch(.selectView(viewTag: DirectConfig.overviewViewTag))

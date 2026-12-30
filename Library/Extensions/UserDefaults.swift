@@ -60,7 +60,6 @@ private enum Keys: String {
     case showBloodGlucoseInput = "libre-direct.settings.show-blood-glucose-input"
     case showScanlines = "libre-direct.settings.show-scanlines"
     case aiConsentFoodPhoto = "libre-direct.settings.ai-consent-food-photo"
-    case hasSeenBGRelocationHint = "libre-direct.settings.has-seen-bg-relocation-hint"
     case appOpenCount = "libre-direct.settings.app-open-count"
     case appOpenCountFirstRecordedAt = "libre-direct.settings.app-open-count-first-recorded-at"
     /// Superseded by `aiConsentDailyDigestV2` (DMNC-1485). Deliberately still
@@ -82,7 +81,6 @@ private enum Keys: String {
     case predictiveLowAlarmFired = "libre-direct.settings.predictive-low-alarm-fired"
     case showMissedBolusNudge = "libre-direct.settings.show-missed-bolus-nudge"
     case showHeartRateOverlay = "libre-direct.settings.show-heart-rate-overlay"
-    case showChartLab = "libre-direct.settings.show-chart-lab"
     case showUsualRange = "libre-direct.settings.show-usual-range"
     case markerLanePosition = "libre-direct.settings.marker-lane-position"
     case bolusInsulinPreset = "libre-direct.settings.bolus-insulin-preset"
@@ -114,8 +112,6 @@ private enum Keys: String {
 
     // Ratio Lab
     case confirmedICR = "libre-direct.settings.confirmed-icr"
-    // View state persistence (DMNC-1293)
-    case selectedReportType = "libre-direct.settings.selected-report-type"
 
     // Widget shared data (App Group)
     case sharedTIR = "glucosedirect--tir"
@@ -875,15 +871,6 @@ extension UserDefaults {
         }
     }
 
-    var hasSeenBGRelocationHint: Bool {
-        get {
-            return bool(forKey: Keys.hasSeenBGRelocationHint.rawValue)
-        }
-        set {
-            set(newValue, forKey: Keys.hasSeenBGRelocationHint.rawValue)
-        }
-    }
-
     var appOpenCount: Int {
         get {
             return integer(forKey: Keys.appOpenCount.rawValue)
@@ -1142,16 +1129,6 @@ extension UserDefaults {
         set { set(newValue, forKey: Keys.showHeartRateOverlay.rawValue) }
     }
 
-    var showChartLab: Bool {
-        get {
-            if object(forKey: Keys.showChartLab.rawValue) != nil {
-                return bool(forKey: Keys.showChartLab.rawValue)
-            }
-            return false
-        }
-        set { set(newValue, forKey: Keys.showChartLab.rawValue) }
-    }
-
     var showUsualRange: Bool {
         get { bool(forKey: Keys.showUsualRange.rawValue) }
         set { set(newValue, forKey: Keys.showUsualRange.rawValue) }
@@ -1383,13 +1360,6 @@ extension UserDefaults {
                 removeObject(forKey: Keys.confirmedICR.rawValue)
             }
         }
-    }
-
-    // MARK: View State Persistence (DMNC-1293)
-
-    var selectedReportType: ReportType {
-        get { ReportType(rawValue: string(forKey: Keys.selectedReportType.rawValue) ?? "") ?? .glucose }
-        set { set(newValue.rawValue, forKey: Keys.selectedReportType.rawValue) }
     }
 
     // MARK: Migration helpers

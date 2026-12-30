@@ -34,7 +34,7 @@ struct LabNightView: View {
         .onAppear { load() }
         .onChange(of: store.state.selectedDate) { load() }
         .onChange(of: store.state.appState) { _, phase in
-            // A cold launch straight onto a persisted NIGHT tab runs `onAppear`
+            // When the app was not active yet, `onAppear` runs
             // BEFORE ContentView sets `.active`, and the middleware's `.active`
             // guard drops that load — leaving `labWindow == nil`, which this
             // view reads as "still loading", forever. Later returns load too: the
@@ -140,17 +140,15 @@ struct LabNightView: View {
     @ViewBuilder
     private func loadedWindow(_ snapshot: LabWindowSnapshot) -> some View {
         LabChartView(
-            overlays: ReportType.labNight.labOverlays,
+            overlays: [.nightContext],
             inputs: LabChartInputs(
                 window: snapshot,
                 state: store.state,
-                overlays: ReportType.labNight.labOverlays
+                overlays: [.nightContext]
             )
         )
 
         LabCoverageStrip(snapshot: snapshot)
-
-        modeRow
 
         LabLegendRow(items: [
             LabLegendItem(glyph: "▮", label: "2H RESPONSE", color: AmberTheme.amber),
@@ -159,31 +157,6 @@ struct LabNightView: View {
             LabLegendItem(glyph: "╌╌", label: "HR", color: AmberTheme.cgaMagenta),
             LabLegendItem(glyph: "POST", label: "COVERAGE PER STREAM", color: AmberTheme.amberLight),
         ])
-    }
-
-    /// `NIGHT · DAY · WK`. V1 ships NIGHT; the other two are dimmed rather than
-    /// hidden, so the shape of what is coming is visible (CLAUDE.md: dependent
-    /// controls dim, they do not disappear).
-    private var modeRow: some View {
-        HStack(spacing: DOSSpacing.md) {
-            ForEach(NightMode.allCases, id: \.self) { mode in
-                VStack(spacing: DOSSpacing.xxs) {
-                    Text(mode.label)
-                        .font(DOSTypography.mono(size: 15, weight: mode == .night ? .bold : .regular))
-                        .foregroundStyle(mode == .night ? AmberTheme.amber : AmberTheme.amberSoft)
-                    Rectangle()
-                        .fill(AmberTheme.amber)
-                        .frame(height: 2)
-                        .opacity(mode == .night ? 1 : 0)
-                }
-                .fixedSize()
-                .opacity(mode == .night ? 1 : 0.5)
-                .disabled(mode != .night)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, DOSSpacing.xs)
-        .accessibilityHidden(true)
     }
 
     /// `NightSummary` stores mg/dL — the storage unit — so this is the ONE
@@ -200,21 +173,5 @@ struct LabNightView: View {
     /// window on screen until the fresh one lands, so there is no flash of empty.
     private func load() {
         store.dispatch(.loadLabWindow(interval: requestedInterval, streams: LabNightStreams.all))
-    }
-}
-
-// MARK: - NightMode
-
-private enum NightMode: CaseIterable {
-    case night
-    case day
-    case week
-
-    var label: String {
-        switch self {
-        case .night: return "NIGHT"
-        case .day: return "DAY"
-        case .week: return "WK"
-        }
     }
 }
