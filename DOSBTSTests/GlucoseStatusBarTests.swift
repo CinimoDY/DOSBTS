@@ -47,10 +47,10 @@ struct GlucoseStatusBarModelTests {
     func freshReading() {
         let glucose = makeGlucose(value: 117, minutesAgo: 2, now: now)
         let model = GlucoseStatusBarModel.make(
-            hasSensor: true, latestGlucose: glucose, glucoseUnit: .mgdL,
+            hasSensor: true, latestGlucose: .sensor(glucose), glucoseUnit: .mgdL,
             treatmentCycleActive: false, now: now
         )
-        guard case .reading(let value, _, let staleness, let countdown) = model.mode else {
+        guard case .reading(let value, _, _, let staleness, let countdown) = model.mode else {
             Issue.record("expected .reading"); return
         }
         #expect(value == "117")
@@ -62,10 +62,10 @@ struct GlucoseStatusBarModelTests {
     func staleReading() {
         let glucose = makeGlucose(value: 110, minutesAgo: 8, now: now)
         let model = GlucoseStatusBarModel.make(
-            hasSensor: true, latestGlucose: glucose, glucoseUnit: .mgdL,
+            hasSensor: true, latestGlucose: .sensor(glucose), glucoseUnit: .mgdL,
             treatmentCycleActive: false, now: now
         )
-        guard case .reading(_, _, let staleness, _) = model.mode else {
+        guard case .reading(_, _, _, let staleness, _) = model.mode else {
             Issue.record("expected .reading"); return
         }
         #expect(staleness == .stale(minutes: 8))
@@ -76,10 +76,10 @@ struct GlucoseStatusBarModelTests {
     func veryStaleReading() {
         let glucose = makeGlucose(value: 110, minutesAgo: 22, now: now)
         let model = GlucoseStatusBarModel.make(
-            hasSensor: true, latestGlucose: glucose, glucoseUnit: .mgdL,
+            hasSensor: true, latestGlucose: .sensor(glucose), glucoseUnit: .mgdL,
             treatmentCycleActive: false, now: now
         )
-        guard case .reading(_, _, let staleness, _) = model.mode else {
+        guard case .reading(_, _, _, let staleness, _) = model.mode else {
             Issue.record("expected .reading"); return
         }
         #expect(staleness == .veryStale(minutes: 22))
@@ -89,10 +89,10 @@ struct GlucoseStatusBarModelTests {
     func treatmentCycleCountdown() {
         let glucose = makeGlucose(value: 72, minutesAgo: 1, now: now)
         let model = GlucoseStatusBarModel.make(
-            hasSensor: true, latestGlucose: glucose, glucoseUnit: .mgdL,
+            hasSensor: true, latestGlucose: .sensor(glucose), glucoseUnit: .mgdL,
             treatmentCycleActive: true, now: now
         )
-        guard case .reading(_, _, _, let countdown) = model.mode else {
+        guard case .reading(_, _, _, _, let countdown) = model.mode else {
             Issue.record("expected .reading"); return
         }
         #expect(countdown == true)
@@ -107,13 +107,13 @@ struct GlucoseStatusBarModelTests {
         let glucose = makeGlucose(value: 72, minutesAgo: 1, now: now)
 
         let inCycle = GlucoseStatusBarModel.make(
-            hasSensor: true, latestGlucose: glucose, glucoseUnit: .mgdL,
+            hasSensor: true, latestGlucose: .sensor(glucose), glucoseUnit: .mgdL,
             treatmentCycleActive: true, now: now
         )
         #expect(inCycle.mealSheet.id == "filteredFoodEntry")
 
         let outOfCycle = GlucoseStatusBarModel.make(
-            hasSensor: true, latestGlucose: glucose, glucoseUnit: .mgdL,
+            hasSensor: true, latestGlucose: .sensor(glucose), glucoseUnit: .mgdL,
             treatmentCycleActive: false, now: now
         )
         #expect(outOfCycle.mealSheet.id == "meal")
@@ -172,10 +172,10 @@ extension GlucoseStatusBarModelTests {
     func mmolLValueText() {
         let glucose = makeGlucose(value: 117, minutesAgo: 1, now: now)
         let model = GlucoseStatusBarModel.make(
-            hasSensor: true, latestGlucose: glucose, glucoseUnit: .mmolL,
+            hasSensor: true, latestGlucose: .sensor(glucose), glucoseUnit: .mmolL,
             treatmentCycleActive: false, now: now
         )
-        guard case .reading(let value, _, _, _) = model.mode else {
+        guard case .reading(let value, _, _, _, _) = model.mode else {
             Issue.record("expected .reading"); return
         }
         // 117 mg/dL -> 6.5 mmol/L (pin the converted rendering, not mg/dL)

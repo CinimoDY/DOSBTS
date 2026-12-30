@@ -11,7 +11,7 @@
 //    safeAreaInset (KTD-3's fallback container — the Liquid Glass
 //    accessory capsule showed glass edges around the DOS content).
 //
-//  Both read the same state the hero reads — `latestSensorGlucose`, the
+//  Both read the same state the hero reads — `displayedGlucose`, the
 //  shared GlucoseStaleness tiers, `treatmentCycleActive` — one source, no
 //  copy, no separate refresh path (KTD-4).
 //
@@ -28,10 +28,11 @@ struct GlucoseStatusBarModel: Equatable {
         case noSensor
         /// Sensor paired, no reading yet — placeholder glyph + actions.
         case awaitingReading
-        /// A reading: value (display units), optional trend arrow,
+        /// A reading: value (display units), whether it is a finger-prick,
+        /// optional trend arrow,
         /// staleness tier, and whether the treatment-cycle countdown
         /// indicator replaces the trend.
-        case reading(valueText: String, trendText: String?, staleness: GlucoseStaleness, showsCountdown: Bool)
+        case reading(valueText: String, isManual: Bool, trendText: String?, staleness: GlucoseStaleness, showsCountdown: Bool)
     }
 
     let mode: Mode
@@ -40,7 +41,7 @@ struct GlucoseStatusBarModel: Equatable {
 
     static func make(
         hasSensor: Bool,
-        latestGlucose: SensorGlucose?,
+        latestGlucose: DisplayedGlucose?,
         glucoseUnit: GlucoseUnit,
         treatmentCycleActive: Bool,
         now: Date = Date()
@@ -49,7 +50,8 @@ struct GlucoseStatusBarModel: Equatable {
         if let glucose = latestGlucose {
             mode = .reading(
                 valueText: glucose.glucoseValue.asGlucose(glucoseUnit: glucoseUnit),
-                trendText: glucose.trend == .unknown ? nil : glucose.trend.description,
+                isManual: glucose.isManual,
+                trendText: glucose.trend.flatMap { $0 == .unknown ? nil : $0.description },
                 staleness: GlucoseStaleness.of(readingTimestamp: glucose.timestamp, now: now),
                 showsCountdown: treatmentCycleActive
             )
@@ -85,7 +87,7 @@ struct GlucoseStatusBar: View {
     private var model: GlucoseStatusBarModel {
         GlucoseStatusBarModel.make(
             hasSensor: store.state.sensor != nil,
-            latestGlucose: store.state.latestSensorGlucose,
+            latestGlucose: store.state.displayedGlucose(),
             glucoseUnit: store.state.glucoseUnit,
             treatmentCycleActive: store.state.treatmentCycleActive
         )
@@ -177,7 +179,7 @@ struct GlucoseTopBar: View {
     private func model(now: Date) -> GlucoseStatusBarModel {
         GlucoseStatusBarModel.make(
             hasSensor: store.state.sensor != nil,
-            latestGlucose: store.state.latestSensorGlucose,
+            latestGlucose: store.state.displayedGlucose(now: now),
             glucoseUnit: store.state.glucoseUnit,
             treatmentCycleActive: store.state.treatmentCycleActive,
             now: now
@@ -209,7 +211,7 @@ struct GlucoseTopBar: View {
                     .font(DOSTypography.mono(size: 14, weight: .bold))
                     .foregroundStyle(AmberTheme.amberSoft)
 
-            case .reading(let valueText, let trendText, let staleness, let showsCountdown):
+            case .reading(let valueText, let isManual, let trendText, let staleness, let showsCountdown):
                 // The value never truncates (R7 content priority).
                 Text(verbatim: valueText)
                     .font(DOSTypography.numeral.bold())
@@ -232,6 +234,10 @@ struct GlucoseTopBar: View {
                         .foregroundStyle(valueColor)
                         .glucoseFlight(.trend, at: .strip)
                         .layoutPriority(-1)
+                } else if isManual {
+                    Image(systemName: "drop")
+                        .font(DOSTypography.caption)
+                        .foregroundStyle(AmberTheme.amber)
                 }
 
                 if let staleLabel = staleness.minutesAgoLabel {
@@ -267,11 +273,11 @@ struct GlucoseTopBar: View {
             return LocalizedString("No sensor paired")
         case .awaitingReading:
             return LocalizedString("Waiting for glucose reading")
-        case .reading(let valueText, _, let staleness, let showsCountdown):
-            var parts = ["\(LocalizedString("Glucose")) \(valueText) \(store.state.glucoseUnit.localizedDescription)"]
+        case .reading(let valueText, let isManual, _, let staleness, let showsCountdown):
+            var parts = ["\(LocalizedString(isManual ? "Finger-prick" : "Glucose")) \(valueText) \(store.state.glucoseUnit.localizedDescription)"]
             if showsCountdown {
                 parts.append(LocalizedString("treatment recheck countdown running"))
-            } else if let trend = store.state.latestSensorGlucose?.trend, trend != .unknown {
+            } else if let trend = store.state.displayedGlucose()?.trend, trend != .unknown {
                 parts.append("\(LocalizedString("trend")) \(trend.description)")
             }
             if let staleLabel = staleness.minutesAgoLabel {
@@ -284,7 +290,7 @@ struct GlucoseTopBar: View {
     /// Mirrors the hero/alarm color state (R7b "alarm firing" row): the
     /// same gradient the hero uses, red below low / above high.
     private var valueColor: Color {
-        guard let glucose = store.state.latestSensorGlucose else { return AmberTheme.amber }
+        guard let glucose = store.state.displayedGlucose() else { return AmberTheme.amber }
         return AmberTheme.glucoseColor(
             forValue: glucose.glucoseValue,
             low: store.state.alarmLow,

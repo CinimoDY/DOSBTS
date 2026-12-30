@@ -214,6 +214,22 @@ private func keepAppRunning() -> () -> Void {
 
 typealias AppleHealthExportHandler = (_ granted: Bool) -> Void
 
+// MARK: - HealthExportTypes
+
+enum HealthExportTypes {
+    /// Everything the app writes. A type added here is asked for in the Apple Health settings.
+    static let all = Set<HKSampleType>([
+        HKQuantityType(.bloodGlucose),
+        HKQuantityType(.insulinDelivery),
+        HKQuantityType(.dietaryCarbohydrates),
+        HKQuantityType(.dietaryProtein),
+        HKQuantityType(.dietaryFatTotal),
+        HKQuantityType(.dietaryEnergyConsumed),
+        HKQuantityType(.dietaryFiber),
+        HKQuantityType(.dietarySugar),
+    ])
+}
+
 // MARK: - AppleHealthExportService
 
 private class AppleHealthExportService {
@@ -257,17 +273,6 @@ private class AppleHealthExportService {
         HKObjectType.quantityType(forIdentifier: .dietarySugar)!
     }
 
-    var requiredPermissions: Set<HKSampleType> {
-        Set([glucoseType, insulinType, carbType, proteinType, fatType, calorieType, fiberType])
-    }
-
-    /// Sugar came later, so an install that already exports hasn't been asked for it. It
-    /// stays out of `requiredPermissions`: a reading exported in the background would then
-    /// ask, where iOS can't show the question, and glucose would stop reaching Health.
-    var allPermissions: Set<HKSampleType> {
-        requiredPermissions.union([sugarType])
-    }
-    
     var healthStoreAvailable: Bool {
         HKHealthStore.isHealthDataAvailable()
     }
@@ -277,7 +282,7 @@ private class AppleHealthExportService {
             return
         }
         
-        healthStore.requestAuthorization(toShare: allPermissions, read: nil) { granted, error in
+        healthStore.requestAuthorization(toShare: HealthExportTypes.all, read: nil) { granted, error in
             if granted, error == nil {
                 completionHandler(true)
             } else {
@@ -286,82 +291,28 @@ private class AppleHealthExportService {
         }
     }
     
+    // Writing never asks for permission: `requestAuthorization` shows its question for as long
+    // as one type is unanswered, so every logged entry brought it back. The Apple Health
+    // settings ask (`.completeAppleHealthAccess`).
+
     func addGlucose(glucoseValues: [any Glucose]) {
-        guard let healthStore = healthStore else {
-            return
-        }
-        
-        healthStore.requestAuthorization(toShare: requiredPermissions, read: nil) { granted, error in
-            guard granted else {
-                DirectLog.info("Guard: HKHealthStore.requestAuthorization failed, error: \(error?.localizedDescription)")
-                return
-            }
-            
-            let healthGlucoseValues = glucoseValues.map { glucose in
-                HKQuantitySample(
-                    type: self.glucoseType,
-                    quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: Double(glucose.glucoseValue)),
-                    start: glucose.timestamp,
-                    end: glucose.timestamp,
-                    metadata: [
-                        HKMetadataKeyExternalUUID: glucose.id.uuidString,
-                        HKMetadataKeySyncIdentifier: glucose.id.uuidString,
-                        HKMetadataKeySyncVersion: 1
-                    ]
-                )
-            }.compactMap { $0 }
-            
-            guard !healthGlucoseValues.isEmpty else {
-                return
-            }
-            
-            healthStore.save(healthGlucoseValues) { success, error in
-                if !success {
-                    DirectLog.info("Guard: Writing data to apple health store failed, error: \(error?.localizedDescription)")
-                }
-            }
-        }
+        save(glucoseValues.map { glucose in
+            HKQuantitySample(
+                type: glucoseType,
+                quantity: HKQuantity(unit: .milligramsPerDeciliter, doubleValue: Double(glucose.glucoseValue)),
+                start: glucose.timestamp,
+                end: glucose.timestamp,
+                metadata: [
+                    HKMetadataKeyExternalUUID: glucose.id.uuidString,
+                    HKMetadataKeySyncIdentifier: glucose.id.uuidString,
+                    HKMetadataKeySyncVersion: 1
+                ]
+            )
+        })
     }
-    
+
     func addMealNutrition(meals: [MealEntry], completion: @escaping () -> Void = {}) {
-        guard let healthStore = healthStore else {
-            completion()
-            return
-        }
-
-        guard !meals.isEmpty else {
-            completion()
-            return
-        }
-
-        // Middlewares and `deleteMealNutrition` call this on the main thread.
-        let isActive = MainActor.assumeIsolated { UIApplication.shared.applicationState == .active }
-        let asksForSugar = isActive && meals.contains { $0.sugarGrams != nil && !$0.isImported }
-
-        healthStore.requestAuthorization(toShare: asksForSugar ? allPermissions : requiredPermissions, read: nil) { granted, error in
-            // Sugar left unanswered must not cost the meal its other nutrients.
-            guard granted || asksForSugar else {
-                DirectLog.info("Guard: HKHealthStore.requestAuthorization failed, error: \(error?.localizedDescription)")
-                completion()
-                return
-            }
-
-            // One sample that isn't allowed makes Health refuse all of them.
-            let samples = meals.flatMap { $0.toHealthNutritionSamples() }
-                .filter { healthStore.authorizationStatus(for: $0.sampleType) == .sharingAuthorized }
-
-            guard !samples.isEmpty else {
-                completion()
-                return
-            }
-
-            healthStore.save(samples) { success, error in
-                if !success {
-                    DirectLog.info("Guard: Writing nutrition data to apple health store failed, error: \(error?.localizedDescription)")
-                }
-                completion()
-            }
-        }
+        save(meals.flatMap { $0.toHealthNutritionSamples() }, completion: completion)
     }
 
     /// Delete-then-add of every nutrition sample keyed to this entry id
@@ -373,100 +324,31 @@ private class AppleHealthExportService {
     }
 
     func deleteMealNutrition(meal: MealEntry, completion: @escaping () -> Void = {}) {
-        guard let healthStore = healthStore else {
-            return
-        }
-
-        healthStore.requestAuthorization(toShare: requiredPermissions, read: nil) { granted, error in
-            guard granted else {
-                DirectLog.info("Guard: HKHealthStore.requestAuthorization failed, error: \(error?.localizedDescription)")
-                return
-            }
-
-            let predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: [meal.id.uuidString])
-            let types: [HKQuantityType] = [self.carbType, self.proteinType, self.fatType, self.calorieType, self.fiberType, self.sugarType]
-            let group = DispatchGroup()
-
-            for type in types {
-                group.enter()
-                healthStore.deleteObjects(of: type, predicate: predicate) { success, _, error in
-                    if !success {
-                        DirectLog.info("Guard: Deleting nutrition data in apple health store failed, error: \(error?.localizedDescription)")
-                    }
-                    group.leave()
-                }
-            }
-
-            group.notify(queue: .main, execute: completion)
-        }
+        delete(meal.id, of: [carbType, proteinType, fatType, calorieType, fiberType, sugarType], completion: completion)
     }
 
     func deleteGlucose(glucose: any Glucose) {
-        guard let healthStore = healthStore else {
-            return
-        }
-        
-        healthStore.requestAuthorization(toShare: requiredPermissions, read: nil) { granted, error in
-            guard granted else {
-                DirectLog.info("Guard: HKHealthStore.requestAuthorization failed, error: \(error?.localizedDescription)")
-                return
-            }
-            
-            healthStore.deleteObjects(of: self.glucoseType, predicate: HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier,
-                                                                                                   allowedValues: [glucose.id.uuidString])) { success, numberDeleted, error in
-                if !success {
-                    DirectLog.info("Guard: Deleting glucose data in apple health store failed, error: \(error?.localizedDescription)")
-                    return
-                }
+        delete(glucose.id, of: [glucoseType])
+    }
 
-                DirectLog.info("Deleted \(numberDeleted) glucose records from HealthKit")
-            }
-        }
-    }
-    
     func addInsulinDelivery(insulinDeliveryValues: [InsulinDelivery], completion: @escaping () -> Void = {}) {
-        guard let healthStore = healthStore else {
-            completion()
-            return
-        }
-        
-        healthStore.requestAuthorization(toShare: requiredPermissions, read: nil) { granted, error in
-            guard granted else {
-                DirectLog.info("Guard: HKHealthStore.requestAuthorization failed, error: \(error?.localizedDescription)")
-                completion()
-                return
-            }
-            
-            let healthInsulinDeliveryValues = insulinDeliveryValues.map { insulinDelivery in
-                HKQuantitySample(
-                    type: self.insulinType,
-                    quantity: HKQuantity(unit: .internationalUnit(), doubleValue: Double(insulinDelivery.units)),
-                    start: insulinDelivery.starts,
-                    end: insulinDelivery.ends,
-                    metadata: [
-                        HKMetadataKeyExternalUUID: insulinDelivery.id.uuidString,
-                        HKMetadataKeySyncIdentifier: insulinDelivery.id.uuidString,
-                        HKMetadataKeySyncVersion: 1,
-                        HKMetadataKeyInsulinDeliveryReason: insulinDelivery.type.hkInsulinDeliveryReason().rawValue,
-                        HKMetadataKeyWasUserEntered: true
-                    ]
-                )
-            }.compactMap { $0 }
-            
-            guard !healthInsulinDeliveryValues.isEmpty else {
-                completion()
-                return
-            }
-            
-            healthStore.save(healthInsulinDeliveryValues) { success, error in
-                if !success {
-                    DirectLog.info("Guard: Writing insulin data to apple health store failed, error: \(error?.localizedDescription)")
-                }
-                completion()
-            }
-        }
+        save(insulinDeliveryValues.map { insulinDelivery in
+            HKQuantitySample(
+                type: insulinType,
+                quantity: HKQuantity(unit: .internationalUnit(), doubleValue: Double(insulinDelivery.units)),
+                start: insulinDelivery.starts,
+                end: insulinDelivery.ends,
+                metadata: [
+                    HKMetadataKeyExternalUUID: insulinDelivery.id.uuidString,
+                    HKMetadataKeySyncIdentifier: insulinDelivery.id.uuidString,
+                    HKMetadataKeySyncVersion: 1,
+                    HKMetadataKeyInsulinDeliveryReason: insulinDelivery.type.hkInsulinDeliveryReason().rawValue,
+                    HKMetadataKeyWasUserEntered: true
+                ]
+            )
+        }, completion: completion)
     }
-    
+
     /// Delete-then-add, like `replaceMealNutrition`.
     func replaceInsulinDelivery(insulinDelivery: InsulinDelivery) {
         deleteInsulinDelivery(insulinDelivery: insulinDelivery) {
@@ -475,32 +357,53 @@ private class AppleHealthExportService {
     }
 
     func deleteInsulinDelivery(insulinDelivery: InsulinDelivery, completion: @escaping () -> Void = {}) {
-        guard let healthStore = healthStore else {
+        delete(insulinDelivery.id, of: [insulinType], completion: completion)
+    }
+
+    // MARK: Private
+
+    private func isAllowed(_ type: HKSampleType) -> Bool {
+        healthStore?.authorizationStatus(for: type) == .sharingAuthorized
+    }
+
+    /// One sample that isn't allowed makes Health refuse all of them, so those are left out.
+    private func save(_ samples: [HKQuantitySample], completion: @escaping () -> Void = {}) {
+        let allowed = samples.filter { isAllowed($0.sampleType) }
+        if allowed.count < samples.count {
+            DirectLog.info("Guard: \(samples.count - allowed.count) of \(samples.count) samples not allowed in Apple Health")
+        }
+
+        guard let healthStore, !allowed.isEmpty else {
+            completion()
             return
         }
-        
-        healthStore.requestAuthorization(toShare: requiredPermissions, read: nil) { granted, error in
-            guard granted else {
-                DirectLog.info("Guard: HKHealthStore.requestAuthorization failed, error: \(error?.localizedDescription)")
-                return
-            }
-            
-            healthStore.deleteObjects(of: self.insulinType, predicate: HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier,
-                                                                                                   allowedValues: [insulinDelivery.id.uuidString])) { success, numberDeleted, error in
-                if !success {
-                    DirectLog.info("Guard: Deleting insulin data in apple health store failed, error: \(error?.localizedDescription)")
-                } else {
-                    DirectLog.info("Deleted \(numberDeleted) insulin delivery records from HealthKit")
-                }
 
-                // Also after a failure: a dose that was never exported must still be added.
-                completion()
+        healthStore.save(allowed) { success, error in
+            if !success {
+                DirectLog.info("Guard: Writing data to apple health store failed, error: \(error?.localizedDescription)")
             }
+            completion()
         }
     }
-    
-    // MARK: Private
-    
+
+    /// `completion` also runs after a failure: an entry that was never exported must still be added.
+    private func delete(_ id: UUID, of types: [HKQuantityType], completion: @escaping () -> Void = {}) {
+        let predicate = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: [id.uuidString])
+        let group = DispatchGroup()
+
+        for type in types where isAllowed(type) {
+            group.enter()
+            healthStore?.deleteObjects(of: type, predicate: predicate) { success, _, error in
+                if !success {
+                    DirectLog.info("Guard: Deleting data in apple health store failed, error: \(error?.localizedDescription)")
+                }
+                group.leave()
+            }
+        }
+
+        group.notify(queue: .main, execute: completion)
+    }
+
     private lazy var healthStore: HKHealthStore? = {
         if HKHealthStore.isHealthDataAvailable() {
             return HKHealthStore()

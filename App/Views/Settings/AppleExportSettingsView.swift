@@ -18,6 +18,9 @@ struct AppleExportSettingsView: View {
         Section(
             content: {
                 Toggle("Export to Apple Health", isOn: appleHealthExport).toggleStyle(.dos)
+                    .onAppear {
+                        store.dispatch(.completeAppleHealthAccess)
+                    }
                 Toggle("Export to Apple Calendar", isOn: appleCalendarExport).toggleStyle(.dos)
 
                 DOSMenuRow(title: "Selected calendar", selection: selectedCalendar, valueText: store.state.selectedCalendarTarget ?? LocalizedString("Please select")) {
@@ -40,9 +43,6 @@ struct AppleExportSettingsView: View {
         Section(
             content: {
                 Toggle("Import from Apple Health", isOn: appleHealthImport).toggleStyle(.dos)
-                    .onAppear {
-                        store.dispatch(.completeAppleHealthImportAccess)
-                    }
 
                 Group {
                     NavigationLink("Source apps") {

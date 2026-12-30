@@ -38,8 +38,8 @@ private func appleHealthImportMiddleware(service: LazyService<AppleHealthImportS
                     .eraseToAnyPublisher()
             }
 
-        case .completeAppleHealthImportAccess:
-            guard state.appleHealthImport, service.value.healthStoreAvailable else { break }
+        case .completeAppleHealthAccess:
+            guard state.appleHealthImport || state.appleHealthExport, service.value.healthStoreAvailable else { break }
 
             let publisher = PassthroughSubject<DirectAction, DirectError>()
             service.value.requestMissingAccess(state: state, publisher: publisher)
@@ -141,18 +141,26 @@ private class AppleHealthImportService {
         }
     }
 
-    /// Asks for what an update added to the permissions, and imports it. Does nothing when all is answered.
+    /// Asks for whatever is not answered yet, for export and import in one question, and
+    /// imports what that allows. Does nothing when all is answered.
     func requestMissingAccess(state: DirectState, publisher: PassthroughSubject<DirectAction, DirectError>) {
+        let share = state.appleHealthExport ? HealthExportTypes.all : []
+        let read = state.appleHealthImport ? readPermissions : []
+
         Task {
             do {
-                guard try await healthStore.statusForAuthorizationRequest(toShare: [], read: readPermissions) == .shouldRequest else {
+                guard try await healthStore.statusForAuthorizationRequest(toShare: share, read: read) == .shouldRequest else {
                     publisher.send(completion: .finished)
                     return
                 }
-                try await healthStore.requestAuthorization(toShare: [], read: readPermissions)
+                try await healthStore.requestAuthorization(toShare: share, read: read)
+                guard state.appleHealthImport else {
+                    publisher.send(completion: .finished)
+                    return
+                }
                 syncAll(state: state, publisher: publisher, againIfRunning: true)
             } catch {
-                DirectLog.error("HealthKit import authorization error: \(error.localizedDescription)")
+                DirectLog.error("HealthKit authorization error: \(error.localizedDescription)")
                 publisher.send(completion: .finished)
             }
         }

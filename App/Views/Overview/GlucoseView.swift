@@ -24,8 +24,8 @@ struct GlucoseView: View {
         // status lines from the left, insulin on board and buttons from the right.
         VStack(alignment: .leading, spacing: DOSSpacing.xs) {
             HStack(alignment: .lastTextBaseline, spacing: DOSSpacing.sm) {
-                if let latestGlucose = store.state.latestSensorGlucose {
-                    reading(latestGlucose)
+                if let displayed {
+                    reading(displayed)
                 } else {
                     Text("No Data")
                         .font(DOSTypography.mono(size: 42, weight: .bold))
@@ -39,7 +39,7 @@ struct GlucoseView: View {
                 }
             }
 
-            if store.state.latestSensorGlucose != nil {
+            if displayed != nil {
                 statusLine
             }
 
@@ -85,6 +85,10 @@ struct GlucoseView: View {
 
     // MARK: Private
 
+    private var displayed: DisplayedGlucose? {
+        store.state.displayedGlucose(now: max(now, Date()))
+    }
+
     private var warning: String? {
         if let sensor = store.state.sensor, sensor.state != .ready {
             return sensor.state.localizedDescription
@@ -100,22 +104,22 @@ struct GlucoseView: View {
     /// Shared with GlucoseStatusBar (KTD-4) — hero and bar never disagree
     /// on stale salience.
     private var staleness: GlucoseStaleness {
-        guard let glucose = store.state.latestSensorGlucose else { return .fresh }
+        guard let glucose = displayed else { return .fresh }
         return GlucoseStaleness.of(readingTimestamp: glucose.timestamp, now: max(now, Date()))
     }
 
     @ViewBuilder
-    private func reading(_ latestGlucose: SensorGlucose) -> some View {
-        let color = getGlucoseColor(glucose: latestGlucose)
+    private func reading(_ glucose: DisplayedGlucose) -> some View {
+        let color = AmberTheme.glucoseColor(forValue: glucose.glucoseValue, low: store.state.alarmLow, high: store.state.alarmHigh)
 
-        if latestGlucose.type != .high {
-            Text(verbatim: latestGlucose.glucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit))
+        if !glucose.isAboveRange {
+            Text(verbatim: glucose.glucoseValue.asGlucose(glucoseUnit: store.state.glucoseUnit))
                 .font(DOSTypography.glucoseHero)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 // A new reading rolls the digits; Reduce Motion just swaps them.
-                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(latestGlucose.glucoseValue)))
-                .animation(AnimationTokens.adapted(animation: AnimationTokens.snappy, reduceMotion: reduceMotion), value: latestGlucose.glucoseValue)
+                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(glucose.glucoseValue)))
+                .animation(AnimationTokens.adapted(animation: AnimationTokens.snappy, reduceMotion: reduceMotion), value: glucose.glucoseValue)
                 .foregroundStyle(color)
                 .dosGlowLarge(color: color)
                 .opacity(isDangerouslyLow ? (lowPulse ? 0.4 : 1.0) : 1.0)
@@ -124,12 +128,14 @@ struct GlucoseView: View {
                 .glucoseFlight(.value, at: .overview)
 
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: latestGlucose.trend.description)
-                    .foregroundStyle(color)
-                    .font(DOSTypography.mono(size: 26, weight: .bold))
-                    .glucoseFlight(.trend, at: .overview)
-                Text(verbatim: latestGlucose.minuteChange?.asMinuteChange(glucoseUnit: store.state.glucoseUnit) ?? "?")
-                    .font(DOSTypography.caption)
+                if case .sensor(let reading) = glucose {
+                    Text(verbatim: reading.trend.description)
+                        .foregroundStyle(color)
+                        .font(DOSTypography.mono(size: 26, weight: .bold))
+                        .glucoseFlight(.trend, at: .overview)
+                    Text(verbatim: reading.minuteChange?.asMinuteChange(glucoseUnit: store.state.glucoseUnit) ?? "?")
+                        .font(DOSTypography.caption)
+                }
                 Text(verbatim: store.state.glucoseUnit.localizedDescription)
                     .font(DOSTypography.caption)
                     .foregroundStyle(AmberTheme.amberSoft)
@@ -146,11 +152,30 @@ struct GlucoseView: View {
         }
     }
 
-    /// Reading age and connection problem. Absent while both are fine.
+    private var manualTime: Date? {
+        guard case .manual(let glucose) = displayed else { return nil }
+        return glucose.timestamp
+    }
+
+    /// When a finger-prick was measured, reading age and connection problem. Absent
+    /// while a sensor reading is fresh and connected.
     @ViewBuilder
     private var statusLine: some View {
-        if staleness.minutesAgoLabel != nil || warning != nil {
+        if manualTime != nil || staleness.minutesAgoLabel != nil || warning != nil {
             HStack(spacing: DOSSpacing.sm) {
+                if let manualTime {
+                    HStack(spacing: DOSSpacing.xs) {
+                        Image(systemName: "drop")
+                        // Beside its age the time explains itself, and the row stays on one line.
+                        Text(verbatim: staleness == .fresh ? "MEASURED \(manualTime.toLocalTime())" : manualTime.toLocalTime())
+                    }
+                    .fixedSize()
+                    .font(DOSTypography.caption)
+                    .foregroundStyle(AmberTheme.amber)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Finger-prick, measured at \(manualTime.toLocalTime())")
+                }
+
                 if let staleLabel = staleness.minutesAgoLabel {
                     HStack(spacing: DOSSpacing.xs) {
                         Image(systemName: "exclamationmark.triangle.fill")
@@ -271,11 +296,7 @@ struct GlucoseView: View {
     }
 
     private var isDangerouslyLow: Bool {
-        guard let glucose = store.state.latestSensorGlucose else { return false }
+        guard let glucose = displayed else { return false }
         return glucose.glucoseValue < store.state.alarmLow
-    }
-
-    private func getGlucoseColor(glucose: any Glucose) -> Color {
-        AmberTheme.glucoseColor(forValue: glucose.glucoseValue, low: store.state.alarmLow, high: store.state.alarmHigh)
     }
 }
