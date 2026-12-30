@@ -117,7 +117,7 @@ struct ShownTrendTests {
         SensorGlucose(timestamp: now.addingTimeInterval(-minutesAgo * 60), rawGlucoseValue: value, intGlucoseValue: value, minuteChange: change)
     }
 
-    private func point(_ minutes: Double, _ level: String) -> GlucoseDatapoint {
+    private func point(_ minutes: Double, _ level: GlucoseLevel) -> GlucoseDatapoint {
         GlucoseDatapoint(id: "\(minutes)", time: now.addingTimeInterval(minutes * 60), value: 100, info: "", level: level)
     }
 
@@ -176,16 +176,16 @@ struct ShownTrendTests {
 
     @Test("The curve stops where readings are missing and goes on after them")
     func curveBreaks() {
-        let segments = segmentGlucoseSeries([point(0, "inRange"), point(1, "inRange"), point(600, "high"), point(601, "high")])
+        let segments = segmentGlucoseSeries([point(0, .inRange), point(1, .inRange), point(600, .high), point(601, .high)])
         #expect(segments.map { $0.points.count } == [2, 2])
-        #expect(segments.map(\.level) == ["inRange", "high"])
+        #expect(segments.map(\.level) == [.inRange, .high])
         #expect(Set(segments.map(\.id)).count == 2)
     }
 
     @Test("One missed reading of a 15-minute transmitter doesn't break it, and a new level still connects")
     func shortBreak() {
-        #expect(segmentGlucoseSeries([point(0, "inRange"), point(30, "inRange")]).count == 1)
-        let segments = segmentGlucoseSeries([point(0, "inRange"), point(5, "high"), point(100, "high")])
+        #expect(segmentGlucoseSeries([point(0, .inRange), point(30, .inRange)]).count == 1)
+        let segments = segmentGlucoseSeries([point(0, .inRange), point(5, .high), point(100, .high)])
         #expect(segments.map { $0.points.count } == [2, 2, 1])
     }
 }

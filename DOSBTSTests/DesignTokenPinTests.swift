@@ -472,8 +472,3 @@ struct DesignTokenPinTests {
 /// will migrate to DMNC-801's generated tokens. Until then, this guard
 /// assumes the current code values are the baseline truth and fails if
 /// they drift locally without intention.
-///
-/// **Computed-blend tokens (out of scope):**
-/// `glucoseLowBuffer`, `glucoseRising`, `glucoseHighBuffer` are derived
-/// via RGB interpolation, not pinned. Changes to the three RGB base vectors
-/// (greenRGB, amberRGB, redRGB) will change the blends; this is intentional.

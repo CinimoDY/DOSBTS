@@ -248,6 +248,14 @@ func smoothedMinuteChange(of readings: [SensorGlucose]) -> Double? {
     return recent.reduce(0, +) / Double(recent.count)
 }
 
+/// How many minutes until glucose reaches the low limit when it goes on like this;
+/// nil when it doesn't fall, or not within the predictive alarm's 20 minutes.
+func minutesUntilLow(from value: Int, minuteChange: Double, alarmLow: Int) -> Double? {
+    guard minuteChange < 0, value >= alarmLow else { return nil }
+    let minutes = Double(alarmLow - value) / minuteChange
+    return minutes <= 20 ? minutes : nil
+}
+
 /// Forwarder: inside the `DirectState` extension the unqualified name would
 /// resolve to the method itself (member lookup shadows the global function).
 private func promptCurrency(

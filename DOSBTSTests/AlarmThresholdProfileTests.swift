@@ -544,3 +544,30 @@ struct RecentGlucoseTests {
         #expect(old.customCalibration.isEmpty)
     }
 }
+
+@Suite("Glucose colours and the way to a low")
+struct GlucoseLevelTests {
+    @Test("The colour changes only at a limit", arguments: [
+        (79, GlucoseLevel.low), (80, .inRange), (150, .inRange), (180, .inRange),
+        (181, .high), (250, .high), (251, .veryHigh)
+    ])
+    func levels(value: Int, level: GlucoseLevel) {
+        #expect(GlucoseLevel(value, low: 80, high: 180) == level)
+    }
+
+    @Test("A high limit above 250 stays green up to that limit")
+    func veryHighAlarmLimit() {
+        #expect(GlucoseLevel(260, low: 80, high: 270) == .inRange)
+        #expect(GlucoseLevel(271, low: 80, high: 270) == .veryHigh)
+    }
+
+    @Test("Minutes until low, only while falling and within the alarm's 20 minutes")
+    func minutes() {
+        #expect(minutesUntilLow(from: 84, minuteChange: -2, alarmLow: 70) == 7)
+        #expect(minutesUntilLow(from: 70, minuteChange: -2, alarmLow: 70) == 0)
+        #expect(minutesUntilLow(from: 84, minuteChange: -0.5, alarmLow: 70) == nil)
+        #expect(minutesUntilLow(from: 84, minuteChange: 0, alarmLow: 70) == nil)
+        #expect(minutesUntilLow(from: 84, minuteChange: 1, alarmLow: 70) == nil)
+        #expect(minutesUntilLow(from: 65, minuteChange: -1, alarmLow: 70) == nil)
+    }
+}

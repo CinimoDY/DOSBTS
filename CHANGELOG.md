@@ -7,6 +7,11 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Changed
+
+- {test} **Colours change at your limits.** Green for your whole range, amber above your high limit, red below your low limit and above 250. Before, green faded away from 100 on, so 150 looked like a warning. The widgets and the Live Activity follow the same rule — DMNC-1919
+- {test} **Trending low shows the way down.** The prompt says in how many minutes you may be low, and draws it. Before, it said LOW GLUCOSE DETECTED although you weren't low yet — DMNC-1919
+
 ## [Build 179] — 2026-12-30
 
 ### Added

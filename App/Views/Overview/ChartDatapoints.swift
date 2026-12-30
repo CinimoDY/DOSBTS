@@ -33,7 +33,7 @@ struct GlucoseDatapoint: Identifiable {
     let time: Date
     let value: Double
     let info: String
-    var level: String = "inRange"
+    var level: GlucoseLevel = .inRange
 }
 
 // MARK: Equatable
@@ -48,21 +48,8 @@ extension GlucoseDatapoint: Equatable {
 
 struct GlucoseSegment: Identifiable {
     let id: String
-    let level: String
+    let level: GlucoseLevel
     let points: [GlucoseDatapoint]
-
-    var color: Color {
-        switch level {
-        case "low": return AmberTheme.cgaRed
-        case "lowBuffer": return AmberTheme.glucoseLowBuffer
-        case "inRange": return AmberTheme.cgaGreen
-        case "rising": return AmberTheme.glucoseRising
-        case "approaching": return AmberTheme.amber
-        case "highBuffer": return AmberTheme.glucoseHighBuffer
-        case "high": return AmberTheme.cgaRed
-        default: return AmberTheme.cgaGreen
-        }
-    }
 }
 
 extension Array {
@@ -90,7 +77,7 @@ func segmentGlucoseSeries(_ series: [GlucoseDatapoint]) -> [GlucoseSegment] {
         let point = series[i]
         if point.time.timeIntervalSince(series[i - 1].time) > RecentGlucose.maxDrawnGap {
             segments.append(GlucoseSegment(
-                id: "seg-\(segments.count)-\(currentLevel)",
+                id: "seg-\(segments.count)-\(currentLevel.rawValue)",
                 level: currentLevel,
                 points: currentPoints
             ))
@@ -102,7 +89,7 @@ func segmentGlucoseSeries(_ series: [GlucoseDatapoint]) -> [GlucoseSegment] {
             // Include this boundary point in the current segment so the line reaches it
             currentPoints.append(point)
             segments.append(GlucoseSegment(
-                id: "seg-\(segments.count)-\(currentLevel)",
+                id: "seg-\(segments.count)-\(currentLevel.rawValue)",
                 level: currentLevel,
                 points: currentPoints
             ))
@@ -114,7 +101,7 @@ func segmentGlucoseSeries(_ series: [GlucoseDatapoint]) -> [GlucoseSegment] {
 
     if !currentPoints.isEmpty {
         segments.append(GlucoseSegment(
-            id: "seg-\(segments.count)-\(currentLevel)",
+            id: "seg-\(segments.count)-\(currentLevel.rawValue)",
             level: currentLevel,
             points: currentPoints
         ))
@@ -237,7 +224,7 @@ extension SensorGlucose {
     func toSmoothDatapoint(glucoseUnit: GlucoseUnit, alarmLow: Int, alarmHigh: Int, shiftY: Int = 0) -> GlucoseDatapoint {
         let glucose = (smoothGlucoseValue ?? Double(glucoseValue))
         let info = glucose.toInteger()?.asGlucose(glucoseUnit: glucoseUnit, withUnit: true) ?? ""
-        let level = AmberTheme.glucoseLevel(forValue: Int(glucose), low: alarmLow, high: alarmHigh)
+        let level = GlucoseLevel(Int(glucose), low: alarmLow, high: alarmHigh)
 
         if glucoseUnit == .mmolL {
             return GlucoseDatapoint(
@@ -267,7 +254,7 @@ extension SensorGlucose {
             info = glucoseValue.asGlucose(glucoseUnit: glucoseUnit, withUnit: true)
         }
 
-        let level = AmberTheme.glucoseLevel(forValue: glucoseValue, low: alarmLow, high: alarmHigh)
+        let level = GlucoseLevel(glucoseValue, low: alarmLow, high: alarmHigh)
 
         if glucoseUnit == .mmolL {
             return GlucoseDatapoint(

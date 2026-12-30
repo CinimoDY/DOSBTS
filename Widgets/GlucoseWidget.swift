@@ -178,13 +178,9 @@ struct GlucoseView: View {
         return DataStaleness(since: glucose.timestamp, now: entry.date)
     }
 
-    private var isAlarm: Bool {
-        guard let glucose = glucose else { return false }
-        return glucose.glucoseValue < entry.alarmLow || glucose.glucoseValue > entry.alarmHigh
-    }
-
     private var glucoseColor: Color {
-        isAlarm ? AmberTheme.cgaRed : AmberTheme.amber
+        guard let glucose else { return AmberTheme.amber }
+        return AmberTheme.glucoseColor(forValue: glucose.glucoseValue, low: entry.alarmLow, high: entry.alarmHigh)
     }
 
     var body: some View {

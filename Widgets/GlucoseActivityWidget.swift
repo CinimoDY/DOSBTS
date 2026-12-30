@@ -138,13 +138,9 @@ extension GlucoseStatusContext {
         return resolved.profile == .night && context.nightStartHour != nil
     }
 
-    func isAlarm(glucose: any Glucose) -> Bool {
-        let resolved = effectiveAlarmThresholds(at: Date())
-        return glucose.glucoseValue < resolved.low || glucose.glucoseValue > resolved.high
-    }
-
     func getGlucoseColor(glucose: any Glucose) -> Color {
-        isAlarm(glucose: glucose) ? AmberTheme.cgaRed : AmberTheme.amber
+        let limits = effectiveAlarmThresholds(at: Date())
+        return AmberTheme.glucoseColor(forValue: glucose.glucoseValue, low: limits.low, high: limits.high)
     }
 }
 

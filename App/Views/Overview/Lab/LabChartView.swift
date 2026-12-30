@@ -208,7 +208,7 @@ struct LabChartView: View {
                         series: .value("Series", segment.id)
                     )
                     .interpolationMethod(.monotone)
-                    .foregroundStyle(segment.color)
+                    .foregroundStyle(segment.level.color)
                     .lineStyle(Config.smoothLineStyle)
                 }
 
@@ -216,7 +216,7 @@ struct LabChartView: View {
                 if segment.points.count == 1, let point = segment.points.first {
                     PointMark(x: .value("Time", point.time), y: .value("Glucose", point.value))
                         .symbolSize(Config.bloodSymbolSize)
-                        .foregroundStyle(segment.color)
+                        .foregroundStyle(segment.level.color)
                 }
             }
 
