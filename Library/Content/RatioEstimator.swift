@@ -80,7 +80,7 @@ struct RatioEvidence: Equatable {
 /// Why a candidate meal did not qualify for empirical-ICR estimation. These double as the
 /// teaching tags the UI shows in the evidence table — the exclusion reason *is* the lesson.
 enum MealExclusionReason: Equatable {
-    /// The meal's glucose response is confounded (correction bolus in the pairing window,
+    /// The meal's glucose response is confounded (a correction or late meal bolus,
     /// overlapping exercise, or a stacked meal) — `MealImpact.isClean == false`. This is the
     /// plan's meal criterion 1; the wiring layer (WP-R2) also pre-filters on it, but the
     /// estimator enforces it here too so a loader regression can't pollute the empirical median.

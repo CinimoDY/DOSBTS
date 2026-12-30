@@ -10,14 +10,14 @@ import SwiftUI
 // MARK: - Supporting Types
 
 enum ConfounderType {
-    case correctionBolus
+    case bolus
     case exercise
     case stackedMeal
 }
 
 extension MealConfounders {
     var types: [ConfounderType] {
-        [correctionBolus.map { _ in .correctionBolus }, exercise.map { _ in .exercise }, stackedMeal.map { _ in .stackedMeal }].compactMap { $0 }
+        [bolus.map { _ in .bolus }, exercise.map { _ in .exercise }, stackedMeal.map { _ in .stackedMeal }].compactMap { $0 }
     }
 }
 
@@ -59,7 +59,7 @@ struct EntryGroupListOverlay: View {
     /// whole-record delete; the overlay removes the row locally.
     let onDeleteEntry: (EventMarker) -> Void
     /// Asks for the card of this meal.
-    let onOpenMeal: (MealEntry) -> Void
+    let onLoadCard: (_ meal: MealEntry, _ isRefresh: Bool) -> Void
     let onDismiss: () -> Void
 
     /// Chronological rows, held locally so a swipe-delete animates one entry out
@@ -82,7 +82,7 @@ struct EntryGroupListOverlay: View {
         confoundersFor: @escaping (MealEntry) -> MealConfounders,
         onEditEntry: @escaping (EventMarker) -> Void,
         onDeleteEntry: @escaping (EventMarker) -> Void,
-        onOpenMeal: @escaping (MealEntry) -> Void,
+        onLoadCard: @escaping (_ meal: MealEntry, _ isRefresh: Bool) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         self.group = group
@@ -98,7 +98,7 @@ struct EntryGroupListOverlay: View {
         self.confoundersFor = confoundersFor
         self.onEditEntry = onEditEntry
         self.onDeleteEntry = onDeleteEntry
-        self.onOpenMeal = onOpenMeal
+        self.onLoadCard = onLoadCard
         self.onDismiss = onDismiss
         _markers = State(initialValue: group.markers.sorted { $0.time < $1.time })
     }
@@ -112,8 +112,12 @@ struct EntryGroupListOverlay: View {
         .safeAreaInset(edge: .bottom) { okBar }
         .background(AmberTheme.dosBlack.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .onChange(of: [meal?.id, newestReadingID], initial: true) {
-            if let meal { onOpenMeal(meal) }
+        // A deleted entry must leave the card's list too.
+        .onChange(of: markers.map(\.id), initial: true) {
+            if let meal { onLoadCard(meal, false) }
+        }
+        .onChange(of: newestReadingID) {
+            if let meal, Date() <= meal.timestamp.addingTimeInterval(MealCurve.tail) { onLoadCard(meal, true) }
         }
         .task(id: meal?.id) {
             guard let meal else {
@@ -515,7 +519,7 @@ struct EntryGroupListOverlay: View {
 
     private static func confounderSymbol(for c: ConfounderType) -> String {
         switch c {
-        case .correctionBolus: return "💉"
+        case .bolus: return "💉"
         case .exercise: return "🏃"
         case .stackedMeal: return "🍽"
         }

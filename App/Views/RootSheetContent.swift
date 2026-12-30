@@ -187,7 +187,7 @@ struct RootSheetContent: View {
                         }
                     }
                 },
-                onOpenMeal: { store.dispatch(.loadMealCard(meal: $0)) },
+                onLoadCard: { store.dispatch(.loadMealCard(meal: $0, isRefresh: $1)) },
                 onDismiss: { sheets.dismiss() }
             )
             // The card of a meal needs the height: its result is at the bottom.

@@ -556,11 +556,11 @@ struct SweepParityTests {
         let time = Self.time
         let rows = readings(anchor: time, from: -30, to: 240, baseValue: 100) { max(0, $0) }
 
-        func bolus(_ minute: Int) -> InsulinDelivery {
+        func bolus(_ minute: Int, _ type: InsulinType = .correctionBolus) -> InsulinDelivery {
             InsulinDelivery(
                 starts: time.addingTimeInterval(minutes(minute)),
                 ends: time.addingTimeInterval(minutes(minute)),
-                units: 2, type: .correctionBolus
+                units: 2, type: type
             )
         }
         func run(_ from: Int, _ to: Int) -> ExerciseEntry {
@@ -578,6 +578,12 @@ struct SweepParityTests {
             ("correction exactly on t+120", false, [bolus(120)], [], []),
             ("correction one minute past the window", true, [bolus(121)], [], []),
             ("correction one minute before the meal", false, [bolus(-1)], [], []),
+            ("meal bolus 30 minutes after the meal", true, [bolus(30, .mealBolus)], [], []),
+            ("meal bolus 31 minutes after the meal", false, [bolus(31, .mealBolus)], [], []),
+            ("snack bolus exactly on t+120", false, [bolus(120, .snackBolus)], [], []),
+            ("meal bolus one minute past the window", true, [bolus(121, .mealBolus)], [], []),
+            ("meal bolus an hour before the meal", true, [bolus(-60, .mealBolus)], [], []),
+            ("basal an hour after the meal", true, [bolus(60, .basal)], [], []),
             ("exercise ending exactly on t", false, [], [run(-30, 0)], []),
             ("exercise starting exactly on t+120", false, [], [run(120, 150)], []),
             ("exercise ending one minute before the meal", true, [], [run(-30, -1)], []),
