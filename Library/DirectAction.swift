@@ -22,6 +22,7 @@ enum DirectAction {
     case connectConnection
     case deleteBloodGlucose(glucose: BloodGlucose)
     case restoreBloodGlucose(glucose: BloodGlucose)
+    case bloodGlucoseSyncedFromHealth
     case restoreInsulinDelivery(insulinDelivery: InsulinDelivery)
     case restoreSensorGlucose(glucose: SensorGlucose)
     case addExerciseEntry(exerciseEntryValues: [ExerciseEntry])

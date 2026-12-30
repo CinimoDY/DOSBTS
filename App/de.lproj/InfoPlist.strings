@@ -17,7 +17,7 @@
 "NSCalendarsUsageDescription" = "Um aktuelle Glukosewerte auf der Apple Watch anzeigen zu können, ist der Zugriff auf den Kalender erforderlich.";
 
 /* Privacy - Health Share Usage Description */
-"NSHealthShareUsageDescription" = "Für den Export von Glukosedaten ist ein Zugang zu Apple Health erforderlich.";
+"NSHealthShareUsageDescription" = "DOSBTS liest die Daten, die du auswählst, aus Apple Health und zeigt sie an: Blutzucker, Ernährung, Trainings, Herzfrequenz und Schlaf.";
 
 /* Privacy - Health Update Usage Description */
 "NSHealthUpdateUsageDescription" = "Für den Export von Glukosedaten ist ein Zugang zu Apple Health erforderlich.";

@@ -38,6 +38,10 @@ func bloodGlucoseStoreMiddleware() -> Middleware<DirectState, DirectAction> {
 
             return reloadBloodGlucose()
 
+        // Written by `appleHealthImportMiddleware`.
+        case .bloodGlucoseSyncedFromHealth:
+            return reloadBloodGlucose()
+
         case .clearBloodGlucoseValues:
             DataStore.shared.deleteAllBloodGlucose()
 
@@ -80,7 +84,7 @@ private func reloadBloodGlucose() -> AnyPublisher<DirectAction, DirectError> {
         .eraseToAnyPublisher()
 }
 
-private extension DataStore {
+extension DataStore {
     func createBloodGlucoseTable() {
         if let dbQueue = dbQueue {
             do {
@@ -98,6 +102,23 @@ private extension DataStore {
                             .indexed()
                     }
                 }
+            } catch {
+                DirectLog.error("\(error)")
+            }
+
+            var migrator = DatabaseMigrator()
+
+            migrator.registerMigration("Add isImported to BloodGlucose") { db in
+                try db.alter(table: BloodGlucose.Table) { t in
+                    t.add(column: BloodGlucose.Columns.isImported.name, .boolean)
+                        .notNull()
+                        .defaults(to: false)
+                }
+                try SeenHealthGlucose.createTable(db)
+            }
+
+            do {
+                try migrator.migrate(dbQueue)
             } catch {
                 DirectLog.error("\(error)")
             }
@@ -142,6 +163,10 @@ private extension DataStore {
                 try dbQueue.write { db in
                     values.forEach { value in
                         do {
+                            // Typed into Health first and imported: the entry made here stays.
+                            if !value.isImported {
+                                for copy in try value.sameMeasurements(db) where copy.isImported { try copy.delete(db) }
+                            }
                             try value.insert(db)
                         } catch {
                             DirectLog.error("\(error)")

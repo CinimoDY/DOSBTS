@@ -26,6 +26,7 @@
 		TE0100010000000A000A000A /* HasSeenBGRelocationHintReducerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TE0100020000000A000A000A /* HasSeenBGRelocationHintReducerTests.swift */; };
 		7E57B6000000000000000001 /* ShowBloodGlucoseInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57B6000000000000000002 /* ShowBloodGlucoseInputTests.swift */; };
 		7E57B9000000000000000001 /* DisplayedGlucoseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57B9000000000000000002 /* DisplayedGlucoseTests.swift */; };
+		7E57BA000000000000000001 /* HealthBloodGlucoseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57BA000000000000000002 /* HealthBloodGlucoseTests.swift */; };
 		TE0100010000000B000A000B /* FavoriteFoodTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TE0100020000000B000A000B /* FavoriteFoodTests.swift */; };
 		TE0100010000000C000A000C /* AppOpenCountReducerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TE0100020000000C000A000C /* AppOpenCountReducerTests.swift */; };
 		TE0100010000000D000A000D /* AmberChipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TE0100020000000D000A000D /* AmberChipTests.swift */; };
@@ -131,6 +132,7 @@
 		TE0100020000000A000A000A /* HasSeenBGRelocationHintReducerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HasSeenBGRelocationHintReducerTests.swift; sourceTree = "<group>"; };
 		7E57B6000000000000000002 /* ShowBloodGlucoseInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowBloodGlucoseInputTests.swift; sourceTree = "<group>"; };
 		7E57B9000000000000000002 /* DisplayedGlucoseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayedGlucoseTests.swift; sourceTree = "<group>"; };
+		7E57BA000000000000000002 /* HealthBloodGlucoseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthBloodGlucoseTests.swift; sourceTree = "<group>"; };
 		TE0100020000000B000A000B /* FavoriteFoodTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteFoodTests.swift; sourceTree = "<group>"; };
 		TE0100020000000C000A000C /* AppOpenCountReducerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppOpenCountReducerTests.swift; sourceTree = "<group>"; };
 		TE0100020000000D000A000D /* AmberChipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmberChipTests.swift; sourceTree = "<group>"; };
@@ -313,6 +315,7 @@
 				TE0100020000000A000A000A /* HasSeenBGRelocationHintReducerTests.swift */,
 				7E57B6000000000000000002 /* ShowBloodGlucoseInputTests.swift */,
 				7E57B9000000000000000002 /* DisplayedGlucoseTests.swift */,
+				7E57BA000000000000000002 /* HealthBloodGlucoseTests.swift */,
 				TE0100020000000B000A000B /* FavoriteFoodTests.swift */,
 				TE0100020000000C000A000C /* AppOpenCountReducerTests.swift */,
 				TE0100020000000D000A000D /* AmberChipTests.swift */,
@@ -547,6 +550,7 @@
 				TE0100010000000A000A000A /* HasSeenBGRelocationHintReducerTests.swift in Sources */,
 				7E57B6000000000000000001 /* ShowBloodGlucoseInputTests.swift in Sources */,
 				7E57B9000000000000000001 /* DisplayedGlucoseTests.swift in Sources */,
+				7E57BA000000000000000001 /* HealthBloodGlucoseTests.swift in Sources */,
 				TE0100010000000B000A000B /* FavoriteFoodTests.swift in Sources */,
 				TE0100010000000C000A000C /* AppOpenCountReducerTests.swift in Sources */,
 				TE0100010000000D000A000D /* AmberChipTests.swift in Sources */,

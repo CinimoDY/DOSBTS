@@ -153,7 +153,7 @@ private func appleHealthExportMiddleware(service: LazyService<AppleHealthExportS
 
         // Undo of a swipe-delete: the delete removed the sample, so put it back.
         case .restoreBloodGlucose(glucose: let glucose):
-            guard state.appleHealthExport, service.value.healthStoreAvailable else {
+            guard state.appleHealthExport, !glucose.isImported, service.value.healthStoreAvailable else {
                 break
             }
 

@@ -16,8 +16,5 @@
 /* Privacy - Calendars Usage Description */
 "NSCalendarsUsageDescription" = "კალენდარზე წვდომა საჭიროა Apple Watch-ზე გლუკოზის განახლებული მნიშვნელობების საჩვენებლად.";
 
-/* Privacy - Health Share Usage Description */
-"NSHealthShareUsageDescription" = "Apple Health-ზე წვდომა საჭიროა, თუ გლუკოზის მონაცემების ექსპორტი გსურს.";
-
 /* Privacy - Health Update Usage Description */
 "NSHealthUpdateUsageDescription" = "Apple Health-ზე წვდომა საჭიროა, თუ გლუკოზის მონაცემების ექსპორტი გსურს.";

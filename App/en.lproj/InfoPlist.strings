@@ -17,7 +17,7 @@
 "NSCalendarsUsageDescription" = "Access to the calendar is required to display up-to-date glucose values on the Apple Watch.";
 
 /* Privacy - Health Share Usage Description */
-"NSHealthShareUsageDescription" = "Access to Apple Health is required if glucose data should be exported.";
+"NSHealthShareUsageDescription" = "DOSBTS reads the data you choose from Apple Health and shows it: blood glucose, nutrition, workouts, heart rate and sleep.";
 
 /* Privacy - Health Update Usage Description */
 "NSHealthUpdateUsageDescription" = "Access to Apple Health is required if glucose data should be exported.";

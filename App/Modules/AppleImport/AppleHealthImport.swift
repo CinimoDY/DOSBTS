@@ -122,6 +122,7 @@ private class AppleHealthImportService {
     private var readPermissions: Set<HKObjectType> {
         Set([
             HKObjectType.quantityType(forIdentifier: .dietaryCarbohydrates)!,
+            HKQuantityType(.bloodGlucose),
             HKObjectType.quantityType(forIdentifier: .heartRate)!,
             HKObjectType.quantityType(forIdentifier: .activeEnergyBurned)!,
             HKObjectType.workoutType(),
@@ -222,6 +223,14 @@ private class AppleHealthImportService {
                 }
             }
 
+            do {
+                if try await syncBloodGlucose(ownBundleID: ownBundleID, excludedSources: excludedSources) {
+                    publisher.send(.bloodGlucoseSyncedFromHealth)
+                }
+            } catch {
+                DirectLog.error("HealthKit blood glucose sync error: \(error.localizedDescription)")
+            }
+
             // Nutrition sync
             do {
                 try await syncRecentMeals(ownBundleID: ownBundleID, excludedSources: excludedSources, publisher: publisher)
@@ -250,6 +259,16 @@ private class AppleHealthImportService {
                 DirectLog.error("HealthKit heart rate query error: \(error.localizedDescription)")
             }
         }
+    }
+
+    // MARK: - Private: Blood Glucose
+
+    private func syncBloodGlucose(ownBundleID: String, excludedSources: Set<String>) async throws -> Bool {
+        let now = Date()
+        let samples = try await HealthBloodGlucose.samples(from: healthStore, ownBundleID: ownBundleID, excludedSources: excludedSources, now: now)
+        let imported = try await DataStore.shared.importedBloodGlucoseIDs(since: HealthBloodGlucose.firstTime(now: now))
+        let deleted = try await HealthBloodGlucose.deleted(among: imported, from: healthStore)
+        return try await DataStore.shared.syncHealthBloodGlucose(samples: samples, deletedInHealth: deleted)
     }
 
     // MARK: - Heart Rate Only

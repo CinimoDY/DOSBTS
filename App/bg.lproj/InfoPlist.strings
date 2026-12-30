@@ -16,8 +16,5 @@
 /* Privacy - Calendars Usage Description */
 "NSCalendarsUsageDescription" = "За показване на актуални стойности на глюкозата на Apple Watch е необходим достъп до календара.";
 
-/* Privacy - Health Share Usage Description */
-"NSHealthShareUsageDescription" = "За експортиране на данни за глюкозата е необходим достъп до Apple Здраве.";
-
 /* Privacy - Health Update Usage Description */
 "NSHealthUpdateUsageDescription" = "За експортиране на данни за глюкозата е необходим достъп до Apple Здраве.";
