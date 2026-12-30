@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 179] — 2026-12-30
+
 ### Added
 
 - {test} **The + button.** Next to INSULIN and MEAL, on every tab: a meal straight from a photo, a blood glucose value, or a note — DMNC-1919
