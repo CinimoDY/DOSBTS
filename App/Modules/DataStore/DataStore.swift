@@ -90,6 +90,7 @@ extension BloodGlucose: FetchableRecord, PersistableRecord {
         case timestamp
         case glucoseValue
         case timegroup
+        case isImported
     }
 }
 

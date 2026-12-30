@@ -68,7 +68,7 @@ struct AppleExportSettingsView: View {
                 Label("Apple import settings", systemImage: "square.and.arrow.down").dosHeader()
             },
             footer: {
-                Text("Import nutrition, exercise, and heart rate data from other apps via Apple Health. If you correct or delete a meal there, it changes here too, for 48 hours.")
+                Text("Import nutrition, exercise, and heart rate data from other apps via Apple Health. If you correct or delete a meal there, it changes here too, for 48 hours. Blood glucose you type into Apple Health is shown like a finger-prick. Readings from sensors and meters are left out.")
             }
         )
     }

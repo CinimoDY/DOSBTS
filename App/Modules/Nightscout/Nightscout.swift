@@ -39,7 +39,7 @@ private func nightscoutMiddleware(service: LazyService<NightscoutService>) -> Mi
             case .clearSensorGlucoseValues:
                 service.value.clearSensorGlucoseValues(nightscoutURL: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1())
 
-            case .restoreBloodGlucose(glucose: let glucose):
+            case .restoreBloodGlucose(glucose: let glucose) where !glucose.isImported:
                 service.value.addBloodGlucose(nightscoutURL: nightscoutURL, apiSecret: nightscoutApiSecret.toSha1(), glucoseValues: [glucose])
 
             case .restoreSensorGlucose(glucose: let glucose):

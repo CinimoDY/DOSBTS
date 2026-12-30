@@ -16,8 +16,5 @@
 /* Privacy - Calendars Usage Description */
 "NSCalendarsUsageDescription" = "Toegang tot de agenda is vereist om actuele glucosewaarden op de Apple Watch weer te geven.";
 
-/* Privacy - Health Share Usage Description */
-"NSHealthShareUsageDescription" = "Toegang tot Apple Health is vereist als glucosegegevens moeten worden geëxporteerd.";
-
 /* Privacy - Health Update Usage Description */
 "NSHealthUpdateUsageDescription" = "Toegang tot Apple Health is vereist als glucosegegevens moeten worden geëxporteerd.";

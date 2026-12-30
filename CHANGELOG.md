@@ -7,6 +7,10 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+
+- {test} **Blood glucose from Apple Health.** A value you type into Apple Health shows up in the chart, the Log and the big display like a finger-prick. If you log the same one in both apps, it is shown once. Alarms don't use these values. Readings from sensors and meters are left out. Open Settings → Integrations → Apple Health & Calendar once, with "Import from Apple Health" on: iOS asks there for access to blood glucose.
+
 ## [Build 176] — 2026-12-30
 
 ### Added

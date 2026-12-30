@@ -67,22 +67,26 @@ struct HealthImportSourcesView: View {
 
         let ownBundleID = Bundle.main.bundleIdentifier ?? ""
         // Workouts are imported and excluded by source too.
-        let types: [HKSampleType] = [HKQuantityType(.dietaryCarbohydrates), HKObjectType.workoutType()]
+        let types: [(HKSampleType, NSPredicate?)] = [
+            (HKQuantityType(.dietaryCarbohydrates), nil),
+            (HKObjectType.workoutType(), nil),
+            (HKQuantityType(.bloodGlucose), HealthBloodGlucose.typedByHand),
+        ]
 
         Task {
             // An app already turned off stays listed, so it can be turned on again.
             var names = Set(store.state.healthImportExcludedSources)
-            for type in types {
-                names.formUnion(await Self.sourceNames(for: type, excluding: ownBundleID))
+            for (type, predicate) in types {
+                names.formUnion(await Self.sourceNames(for: type, predicate: predicate, excluding: ownBundleID))
             }
             availableSources = names.sorted()
             isLoading = false
         }
     }
 
-    private static func sourceNames(for type: HKSampleType, excluding ownBundleID: String) async -> [String] {
+    private static func sourceNames(for type: HKSampleType, predicate: NSPredicate?, excluding ownBundleID: String) async -> [String] {
         await withCheckedContinuation { continuation in
-            let query = HKSourceQuery(sampleType: type, samplePredicate: nil) { _, sources, _ in
+            let query = HKSourceQuery(sampleType: type, samplePredicate: predicate) { _, sources, _ in
                 continuation.resume(returning: (sources ?? []).filter { $0.bundleIdentifier != ownBundleID }.map(\.name))
             }
             HKHealthStore().execute(query)
