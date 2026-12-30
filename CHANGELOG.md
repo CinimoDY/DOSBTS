@@ -7,6 +7,13 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Added
+- {test} **What else was going on.** The meal card lists the insulin, food and exercise from 2 hours before to 2 hours after the meal, with times and amounts. — DMNC-1919
+- {test} **Big or small, for you.** The meal card says if a rise was small, usual or big, measured by your own meals of the last 30 days. It needs 10 meals with nothing else close by. Tap "How this is measured" for the details. — DMNC-1919
+
+### Changed
+- {test} **Late meal insulin counts.** A meal with meal insulin more than 30 minutes after it gives no result any more, because the rise shows the wait and not the food. The Ratio Lab, Meal Sweep and Food Impact leave those meals out too, also earlier ones, so their numbers can change. — DMNC-1919
+
 ## [Build 180] — 2026-12-30
 
 ### Added

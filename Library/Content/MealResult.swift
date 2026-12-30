@@ -30,11 +30,57 @@ struct MealCard: Equatable {
     /// nil when it couldn't be read.
     let around: MealSurroundings?
     let pastRises: PastRises
+    /// nil with too few meals to compare with.
+    let usualRise: UsualRise?
 }
 
 struct MealSurroundings: Equatable {
     let curve: MealCurve?
     let confounders: MealConfounders
+    /// Everything else logged in the 2 hours before and after, oldest first.
+    let factors: [DayLogEntry]
+
+    /// The lists may reach further than the 2 hours to both sides.
+    init(meal: MealEntry, readings: [SensorGlucose], insulin: [InsulinDelivery], exercise: [ExerciseEntry], meals: [MealEntry], now: Date = Date()) {
+        curve = .build(meal: meal, readings: readings, now: now)
+        confounders = detectMealConfounders(meal: meal, insulinDeliveryValues: insulin, exerciseEntryValues: exercise, mealEntryValues: meals)
+
+        let start = meal.timestamp.addingTimeInterval(-MealConfounders.window)
+        let end = meal.timestamp.addingTimeInterval(MealConfounders.window)
+        factors = (
+            insulin.filter { $0.starts >= start && $0.starts <= end }.map(DayLogEntry.insulin)
+                + exercise.filter { $0.endTime >= start && $0.startTime <= end }.map(DayLogEntry.exercise)
+                + meals.filter { $0.id != meal.id && $0.timestamp >= start && $0.timestamp <= end }.map(DayLogEntry.meal)
+        ).sorted { $0.time < $1.time }
+    }
+}
+
+/// How far glucose rose after the user's own meals, whatever they were. Clean meals only.
+struct UsualRise: Equatable {
+    static let needed = 10
+
+    enum Size { case small, usual, big }
+
+    let mealCount: Int
+    /// Half of the meals rose between these two.
+    let low: Int
+    let high: Int
+
+    init?(rises: [Int]) {
+        guard rises.count >= Self.needed else { return nil }
+        let sorted = rises.sorted().map(Double.init)
+        mealCount = sorted.count
+        // Below 0 glucose only fell: that is no rise.
+        low = max(0, Int(RatioEstimator.percentile(sorted, 0.25).rounded()))
+        high = max(0, Int(RatioEstimator.percentile(sorted, 0.75).rounded()))
+    }
+
+    /// In the unit shown, so the word never contradicts the numbers beside it.
+    func size(of rise: Int, glucoseUnit: GlucoseUnit) -> Size {
+        func shown(_ value: Int) -> String { value.asGlucose(glucoseUnit: glucoseUnit) }
+        if rise > high, shown(rise) != shown(high) { return .big }
+        return rise < low && shown(rise) != shown(low) ? .small : .usual
+    }
 }
 
 /// How far glucose rose after the same meal before, newest first. Clean meals only.
@@ -95,8 +141,11 @@ extension MealConfounders {
             let name = stackedMeal.mealDescription.isEmpty ? "something else" : stackedMeal.mealDescription
             return "You also ate \(name) \(Self.distance(from: meal.timestamp, to: stackedMeal.timestamp)), so the rise can't be put down to this meal alone."
         }
-        if let correctionBolus {
-            return "You took correction insulin \(Self.distance(from: meal.timestamp, to: correctionBolus.starts)), which lowers glucose too."
+        if let bolus {
+            let distance = Self.distance(from: meal.timestamp, to: bolus.starts)
+            return bolus.type == .correctionBolus
+                ? "You took correction insulin \(distance), which lowers glucose too."
+                : "You took meal insulin \(distance). That changes how far glucose rises."
         }
         if let exercise {
             return "You were active in the 2 hours after it (\(exercise.activityType)), which can lower glucose."
@@ -104,7 +153,7 @@ extension MealConfounders {
         return nil
     }
 
-    private static func distance(from meal: Date, to other: Date) -> String {
+    static func distance(from meal: Date, to other: Date) -> String {
         let minutes = Int((other.timeIntervalSince(meal) / 60).rounded())
         switch minutes {
         case 0: return "at the same time"

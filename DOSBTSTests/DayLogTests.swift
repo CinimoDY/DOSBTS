@@ -317,10 +317,7 @@ struct MealCardTests {
     private func result(readings: [SensorGlucose], meals: [MealEntry] = [], insulin: [InsulinDelivery] = [], now: Date = at(18)) -> MealResult {
         MealResult(
             meal: lunch,
-            around: MealSurroundings(
-                curve: .build(meal: lunch, readings: readings, now: now),
-                confounders: detectMealConfounders(meal: lunch, insulinDeliveryValues: insulin, exerciseEntryValues: [], mealEntryValues: meals + [lunch])
-            ),
+            around: MealSurroundings(meal: lunch, readings: readings, insulin: insulin, exercise: [], meals: meals + [lunch], now: now),
             now: now
         )
     }
@@ -337,8 +334,32 @@ struct MealCardTests {
         let meals = [meal(at(14, 20), 20, "Cake"), meal(at(13, 10), 12, "Apple")]
         #expect(result(readings: readings, meals: meals) == .none(reason: "You also ate Apple 40 min later, so the rise can't be put down to this meal alone."))
         #expect(result(readings: readings, insulin: [dose(at(12, 10), 2, .correctionBolus)]) == .none(reason: "You took correction insulin 20 min before, which lowers glucose too."))
+        #expect(result(readings: readings, insulin: [dose(at(13), 5)]) == .rise(67))
+        #expect(result(readings: readings, insulin: [dose(at(12, 20), 2), dose(at(14, 22), 5)]) == .none(reason: "You took meal insulin 112 min later. That changes how far glucose rises."))
         #expect(result(readings: Array(readings.prefix(5))) == .none(reason: "Gaps in the readings could hide the highest value."))
         #expect(result(readings: []) == .none(reason: "Gaps in the readings could hide the highest value."))
+    }
+
+    @Test("Everything 2 hours before and after is listed, oldest first, without the meal itself")
+    func factors() {
+        let run = ExerciseEntry(startTime: at(10), endTime: at(10, 40), activityType: "Running", durationMinutes: 40, activeCalories: nil, source: nil)
+        let doses = [dose(at(14, 22), 5), dose(at(12, 25), 6), dose(at(10, 29), 1), dose(at(14, 31), 1)]
+        let around = MealSurroundings(meal: lunch, readings: readings, insulin: doses, exercise: [run], meals: [lunch, meal(at(11), 12, "Apple")])
+        #expect(around.factors.map(\.time) == [at(10), at(11), at(12, 25), at(14, 22)])
+        // Over before the meal: listed, but no reason against a result.
+        #expect(around.confounders.exercise == nil)
+    }
+
+    @Test("Big and small are measured by the user's own meals, once there are 10")
+    func usualRise() {
+        #expect(UsualRise(rises: Array(repeating: 40, count: 9)) == nil)
+        let usual = UsualRise(rises: [90, 10, 20, 30, 40, 50, 60, 70, 80, 0, 100])
+        #expect(usual?.low == 25)
+        #expect(usual?.high == 75)
+        #expect([24, 25, 75, 76].map { usual?.size(of: $0, glucoseUnit: .mgdL) } == [.small, .usual, .usual, .big])
+        #expect(UsualRise(rises: Array(repeating: 40, count: 10))?.size(of: 40, glucoseUnit: .mgdL) == .usual)
+        #expect(usual?.size(of: 76, glucoseUnit: .mmolL) == .usual)
+        #expect(UsualRise(rises: Array(repeating: -5, count: 10))?.low == 0)
     }
 
     @Test("The foods count only while they add up to the meal's carbs, and an edit keeps them")
@@ -362,6 +383,7 @@ struct MealCardTests {
         try queue.write { db in
             try db.execute(sql: "CREATE TABLE SensorGlucose(id, timestamp, minuteChange, rawGlucoseValue, intGlucoseValue, smoothGlucoseValue, timegroup)")
             try db.execute(sql: "CREATE TABLE ExerciseEntry(id, startTime, endTime, activityType, durationMinutes, activeCalories, source, timegroup)")
+            try db.execute(sql: "CREATE TABLE TreatmentEvent(id, mealEntryId, alarmFiredAt, treatmentLoggedAt, treatmentType, glucoseAtTreatment, countdownMinutes, timegroup)")
             for day in 5 ... 11 {
                 try MealEntry(id: UUID(), timestamp: at(day: day, 12), mealDescription: day == 11 ? "spaghetti" : "Spaghetti", carbsGrams: 62, foods: foods).insert(db)
                 for step in 0 ... 14 {
@@ -374,8 +396,55 @@ struct MealCardTests {
         let past = try queue.read { try PastRises.load(of: lunch, from: $0) }
         #expect(past.rises == [11, 8, 7, 6])
         #expect(past.average == 8)
+        // Clean ones only, the corrected one and the one with an apple left out: 5 are too few.
+        #expect(try queue.read { try UsualRise.load(before: lunch, from: $0) } == nil)
+        try queue.write { db in
+            for day in 5 ... 11 {
+                try meal(at(day: day, 18), 50, "Rice").insert(db)
+                for step in 0 ... 14 {
+                    try reading(at(day: day, 17, 50).addingTimeInterval(Double(step) * 600), step == 5 ? 150 : 100).insert(db)
+                }
+            }
+        }
+        let usual = try queue.read { try UsualRise.load(before: lunch, from: $0) }
+        #expect(usual?.mealCount == 12)
+        #expect(usual?.high == 50)
+        // Sugar against a low is no meal to compare with.
+        try queue.write { db in
+            let rice = try #require(try MealEntry.filter(sql: "mealDescription = 'Rice'").fetchOne(db))
+            try TreatmentEvent(mealEntryId: rice.id, alarmFiredAt: rice.timestamp, treatmentLoggedAt: rice.timestamp, treatmentType: "Rice", glucoseAtTreatment: 60, countdownMinutes: 15).insert(db)
+        }
+        #expect(try queue.read { try UsualRise.load(before: lunch, from: $0) }?.mealCount == 11)
         #expect(try queue.read { try MealEntry.fetchOne($0) }?.breakdown == foods)
         #expect(try queue.read { try PastRises.load(of: meal(at(day: 11, 12), 12, "Apple"), from: $0) }.average == nil)
+    }
+
+    @Test("Scores with a late meal bolus are taken back once, out of the food's average too")
+    func lateBolusScores() throws {
+        let queue = try DatabaseQueue()
+        let store = DataStore(dbQueue: queue)
+        store.createMealEntryTable()
+        store.createInsulinDeliveryTable()
+        let session = UUID()
+        let late = MealEntry(id: UUID(), timestamp: at(12), mealDescription: "Pizza", carbsGrams: 80, analysisSessionId: session)
+        let inTime = meal(at(18), 60, "Pasta")
+        try queue.write { db in
+            try db.execute(sql: "CREATE TABLE MealImpact(id, mealEntryId, baselineGlucose, peakGlucose, deltaMgDL, timeToPeakMinutes, isClean, timestamp)")
+            try db.execute(sql: "CREATE TABLE PersonalFood(id, analysisSessionId, avgDeltaMgDL, observationCount)")
+            try db.execute(sql: "INSERT INTO PersonalFood VALUES('a', ?, 60, 3)", arguments: [session.uuidString])
+            for entry in [late, inTime] {
+                try entry.insert(db)
+                try MealImpact(mealEntryId: entry.id, baselineGlucose: 100, peakGlucose: 200, deltaMgDL: 100, timeToPeakMinutes: 60, isClean: true, timestamp: entry.timestamp).insert(db)
+            }
+            try dose(at(13), 6).insert(db)
+            try dose(at(18, 10), 6).insert(db)
+            try MealImpact.removeThoseWithLateBolus(from: db)
+
+            #expect(try MealImpact.fetchAll(db).map(\.mealEntryId) == [inTime.id])
+            let food = try #require(try Row.fetchOne(db, sql: "SELECT avgDeltaMgDL, observationCount FROM PersonalFood"))
+            #expect(food["avgDeltaMgDL"] == 40.0)
+            #expect(food["observationCount"] == 2)
+        }
     }
 
     @Test("A late dinner is judged with what came after midnight")

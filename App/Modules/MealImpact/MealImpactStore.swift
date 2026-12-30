@@ -73,6 +73,12 @@ private extension DataStore {
                     t.column(MealImpact.Columns.timestamp.name, .date).notNull().indexed()
                 }
             }
+
+            var migrator = DatabaseMigrator()
+            migrator.registerMigration("Late meal bolus is no clean meal") { db in
+                try MealImpact.removeThoseWithLateBolus(from: db)
+            }
+            try migrator.migrate(dbQueue)
         } catch {
             DirectLog.error("\(error)")
         }
@@ -230,26 +236,53 @@ private extension DataStore {
                     .filter(Column(MealImpact.Columns.mealEntryId.name) == meal.id.uuidString.uppercased())
                     .fetchOne(db),
                     abs(impact.timestamp.timeIntervalSince(meal.timestamp)) > 1 else { return }
-
-                try MealImpact
-                    .filter(Column(MealImpact.Columns.mealEntryId.name) == meal.id.uuidString.uppercased())
-                    .deleteAll(db)
-
-                guard impact.isClean, let sessionId = meal.analysisSessionId else { return }
-                try db.execute(
-                    sql: """
-                        UPDATE \(PersonalFood.Table)
-                        SET \(PersonalFood.Columns.avgDeltaMgDL.name) = CASE WHEN \(PersonalFood.Columns.observationCount.name) > 1
-                                THEN (\(PersonalFood.Columns.avgDeltaMgDL.name) * \(PersonalFood.Columns.observationCount.name) - ?) / (\(PersonalFood.Columns.observationCount.name) - 1)
-                                ELSE NULL END,
-                            \(PersonalFood.Columns.observationCount.name) = \(PersonalFood.Columns.observationCount.name) - 1
-                        WHERE \(PersonalFood.Columns.analysisSessionId.name) = ? AND \(PersonalFood.Columns.observationCount.name) > 0
-                    """,
-                    arguments: [Double(impact.deltaMgDL), sessionId.uuidString.uppercased()]
-                )
+                try impact.remove(of: meal, from: db)
             }
         } catch {
             DirectLog.error("\(error)")
+        }
+    }
+}
+
+extension MealImpact {
+    /// A clean score is also taken back out of the foods' averages.
+    func remove(of meal: MealEntry, from db: Database) throws {
+        try MealImpact
+            .filter(Column(MealImpact.Columns.mealEntryId.name) == meal.id.uuidString.uppercased())
+            .deleteAll(db)
+
+        guard isClean, let sessionId = meal.analysisSessionId else { return }
+        try db.execute(
+            sql: """
+                UPDATE \(PersonalFood.Table)
+                SET \(PersonalFood.Columns.avgDeltaMgDL.name) = CASE WHEN \(PersonalFood.Columns.observationCount.name) > 1
+                        THEN (\(PersonalFood.Columns.avgDeltaMgDL.name) * \(PersonalFood.Columns.observationCount.name) - ?) / (\(PersonalFood.Columns.observationCount.name) - 1)
+                        ELSE NULL END,
+                    \(PersonalFood.Columns.observationCount.name) = \(PersonalFood.Columns.observationCount.name) - 1
+                WHERE \(PersonalFood.Columns.analysisSessionId.name) = ? AND \(PersonalFood.Columns.observationCount.name) > 0
+            """,
+            arguments: [Double(deltaMgDL), sessionId.uuidString.uppercased()]
+        )
+    }
+
+    /// Scores from before a late meal bolus counted against a meal. Those of the last 30 days
+    /// are worked out again, as not clean.
+    static func removeThoseWithLateBolus(from db: Database) throws {
+        // A new install has nothing to correct.
+        guard try [MealEntry.Table, InsulinDelivery.Table, PersonalFood.Table].allSatisfy({ try db.tableExists($0) }) else { return }
+
+        let doseTime = Column(InsulinDelivery.Columns.starts.name)
+        for impact in try MealImpact.filter(Column(MealImpact.Columns.isClean.name) == true).fetchAll(db) {
+            guard let meal = try MealEntry
+                .filter(Column(MealEntry.Columns.id.name) == impact.mealEntryId.uuidString.uppercased())
+                .fetchOne(db) else { continue }
+            let doses = try InsulinDelivery
+                .filter(doseTime >= meal.timestamp && doseTime <= meal.timestamp.addingTimeInterval(MealConfounders.window))
+                .fetchAll(db)
+                .filter { $0.type != .correctionBolus }
+            if !detectMealConfounders(meal: meal, insulinDeliveryValues: doses, exerciseEntryValues: [], mealEntryValues: []).isClean {
+                try impact.remove(of: meal, from: db)
+            }
         }
     }
 }

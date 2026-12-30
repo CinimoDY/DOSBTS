@@ -17,12 +17,16 @@ struct MealConfounders: Equatable {
     /// is no more clean than its first.
     static let window: TimeInterval = 2 * 60 * 60
 
-    /// The one closest to the meal, each.
-    let correctionBolus: InsulinDelivery?
+    /// A meal or snack bolus later than this is no longer the insulin that went with the meal:
+    /// the rise shows the wait, not the food.
+    static let lateBolus: TimeInterval = 30 * 60
+
+    /// The one closest to the meal, each. The bolus is a correction or a late meal bolus.
+    let bolus: InsulinDelivery?
     let exercise: ExerciseEntry?
     let stackedMeal: MealEntry?
 
-    var isClean: Bool { correctionBolus == nil && exercise == nil && stackedMeal == nil }
+    var isClean: Bool { bolus == nil && exercise == nil && stackedMeal == nil }
 }
 
 /// The lists must reach `MealConfounders.window` to both sides of the meal.
@@ -37,9 +41,17 @@ func detectMealConfounders(
 
     func distance(_ time: Date) -> TimeInterval { abs(time.timeIntervalSince(meal.timestamp)) }
 
+    func disturbs(_ dose: InsulinDelivery) -> Bool {
+        switch dose.type {
+        case .correctionBolus: return true
+        case .mealBolus, .snackBolus: return dose.starts.timeIntervalSince(meal.timestamp) > MealConfounders.lateBolus
+        case .basal: return false
+        }
+    }
+
     return MealConfounders(
-        correctionBolus: insulinDeliveryValues
-            .filter { $0.type == .correctionBolus && $0.starts >= start && $0.starts <= end }
+        bolus: insulinDeliveryValues
+            .filter { disturbs($0) && $0.starts >= start && $0.starts <= end }
             .min { distance($0.starts) < distance($1.starts) },
         exercise: exerciseEntryValues
             .filter { $0.startTime <= end && $0.endTime >= meal.timestamp }

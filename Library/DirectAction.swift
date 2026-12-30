@@ -278,7 +278,8 @@ enum DirectAction {
     case setLabWindow(snapshot: LabWindowSnapshot?)
 
     // MARK: Meal card
-    case loadMealCard(meal: MealEntry)
+    /// A refresh reads only what a new reading can change.
+    case loadMealCard(meal: MealEntry, isRefresh: Bool)
     case setMealCard(card: MealCard)
 
     // MARK: Hypo Recap
