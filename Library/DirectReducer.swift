@@ -26,7 +26,18 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         state.customCalibration.append(CustomCalibration(x: Double(latestGlucoseValue), y: Double(bloodGlucoseValue)))
         
     case .addBloodGlucose(glucoseValues: let glucoseValues):
-        state.latestBloodGlucose = glucoseValues.last
+        // An entry can be backdated: the latest is the one measured last.
+        state.latestBloodGlucose = (glucoseValues + [state.latestBloodGlucose].compactMap { $0 })
+            .max { $0.timestamp < $1.timestamp }
+
+    case .deleteBloodGlucose(glucose: let glucose):
+        // The store then looks up the one before it.
+        if state.latestBloodGlucose?.id == glucose.id {
+            state.latestBloodGlucose = nil
+        }
+
+    case .setLatestBloodGlucose(glucose: let glucose):
+        state.latestBloodGlucose = glucose
         
     case .addInsulinDelivery(insulinDeliveryValues: let insulinDeliveryValues):
         // Most-recent by starts, not array position: a batch commit (DMNC-1413)

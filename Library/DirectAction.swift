@@ -64,8 +64,8 @@ enum DirectAction {
     case requestAppleCalendarAccess(enabled: Bool)
     case requestAppleHealthAccess(enabled: Bool)
     case requestAppleHealthImportAccess(enabled: Bool)
-    /// Import is on: ask for permissions that an update added.
-    case completeAppleHealthImportAccess
+    /// Export or import is on: ask for the permissions not answered yet.
+    case completeAppleHealthAccess
     case resetSensor
     case resetError
     case selectCalendarTarget(id: String?)
@@ -93,6 +93,7 @@ enum DirectAction {
     case setBellmanConnectionState(connectionState: BellmanConnectionState)
     case setBellmanNotification(enabled: Bool)
     case setBloodGlucoseValues(glucoseValues: [BloodGlucose])
+    case setLatestBloodGlucose(glucose: BloodGlucose?)
     case setExerciseEntryValues(exerciseEntryValues: [ExerciseEntry])
     case setFavoriteFoodValues(favoriteFoodValues: [FavoriteFood])
     case setHeartRateSeries(heartRateSeries: [(Date, Double)])

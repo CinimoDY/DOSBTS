@@ -26,30 +26,22 @@ func bloodGlucoseStoreMiddleware() -> Middleware<DirectState, DirectAction> {
 
             DataStore.shared.insertBloodGlucose(glucoseValues)
 
-            return Just(DirectAction.loadBloodGlucoseValues)
-                .setFailureType(to: DirectError.self)
-                .eraseToAnyPublisher()
+            return reloadBloodGlucose()
 
         case .restoreBloodGlucose(glucose: let glucose):
             DataStore.shared.insertBloodGlucose([glucose])
 
-            return Just(DirectAction.loadBloodGlucoseValues)
-                .setFailureType(to: DirectError.self)
-                .eraseToAnyPublisher()
+            return reloadBloodGlucose()
 
         case .deleteBloodGlucose(glucose: let glucose):
             DataStore.shared.deleteBloodGlucose(glucose)
 
-            return Just(DirectAction.loadBloodGlucoseValues)
-                .setFailureType(to: DirectError.self)
-                .eraseToAnyPublisher()
+            return reloadBloodGlucose()
 
         case .clearBloodGlucoseValues:
             DataStore.shared.deleteAllBloodGlucose()
 
-            return Just(DirectAction.loadBloodGlucoseValues)
-                .setFailureType(to: DirectError.self)
-                .eraseToAnyPublisher()
+            return reloadBloodGlucose()
 
         case .setSelectedDate(selectedDate: _):
             return Just(DirectAction.loadBloodGlucoseValues)
@@ -70,9 +62,7 @@ func bloodGlucoseStoreMiddleware() -> Middleware<DirectState, DirectAction> {
                 break
             }
 
-            return Just(DirectAction.loadBloodGlucoseValues)
-                .setFailureType(to: DirectError.self)
-                .eraseToAnyPublisher()
+            return reloadBloodGlucose()
 
         default:
             break
@@ -80,6 +70,14 @@ func bloodGlucoseStoreMiddleware() -> Middleware<DirectState, DirectAction> {
 
         return Empty().eraseToAnyPublisher()
     }
+}
+
+/// The shown day's values and the latest one, which can be older than that day.
+private func reloadBloodGlucose() -> AnyPublisher<DirectAction, DirectError> {
+    Just(DirectAction.loadBloodGlucoseValues)
+        .setFailureType(to: DirectError.self)
+        .append(DataStore.shared.getLatestBloodGlucose().map(DirectAction.setLatestBloodGlucose))
+        .eraseToAnyPublisher()
 }
 
 private extension DataStore {
@@ -171,6 +169,29 @@ private extension DataStore {
                     } catch {
                         promise(.failure(.withError(error)))
                     }
+                }
+            }
+        }
+    }
+
+    func getLatestBloodGlucose(now: Date = Date()) -> Future<BloodGlucose?, DirectError> {
+        return Future { promise in
+            guard let dbQueue = self.dbQueue else {
+                promise(.failure(.withMessage("No database")))
+                return
+            }
+
+            dbQueue.asyncRead { asyncDB in
+                do {
+                    let latest = try BloodGlucose
+                        .filter(Column(BloodGlucose.Columns.timestamp.name) <= DisplayedGlucose.latestTimestamp(now: now))
+                        // Two in the same minute: the one entered last.
+                        .order(Column(BloodGlucose.Columns.timestamp.name).desc, Column.rowID.desc)
+                        .fetchOne(asyncDB.get())
+
+                    promise(.success(latest))
+                } catch {
+                    promise(.failure(.withError(error)))
                 }
             }
         }
