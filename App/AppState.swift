@@ -360,6 +360,9 @@ struct AppState: DirectState {
     var labWindow: LabWindowSnapshot? // transient — loaded on demand, not persisted
     var labWindowRequest: DateInterval? // transient — the in-flight window request
 
+    // MARK: Meal card
+    var mealCard: MealCard? // transient
+
     // MARK: Hypo Recap
     var hypoLows: [HypoLow]? // transient — loaded on demand, not persisted
 

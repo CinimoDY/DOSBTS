@@ -54,6 +54,7 @@ struct AISettingsView: View {
                     Text("Enter your Anthropic API key to enable AI food analysis from photos and text, and AI Daily Insights.")
                     Text("Estimated cost: less than $0.01 per analysis or daily insight")
                         .foregroundStyle(AmberTheme.amber)
+                    Text("A small copy of a food photo is kept with the meal, only on this phone and not in its backup. Deleting the meal deletes it.")
                 }
             }
         )

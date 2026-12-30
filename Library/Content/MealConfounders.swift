@@ -17,11 +17,12 @@ struct MealConfounders: Equatable {
     /// is no more clean than its first.
     static let window: TimeInterval = 2 * 60 * 60
 
-    let hasCorrectionBolus: Bool
-    let hasExercise: Bool
-    let hasStackedMeal: Bool
+    /// The one closest to the meal, each.
+    let correctionBolus: InsulinDelivery?
+    let exercise: ExerciseEntry?
+    let stackedMeal: MealEntry?
 
-    var isClean: Bool { !hasCorrectionBolus && !hasExercise && !hasStackedMeal }
+    var isClean: Bool { correctionBolus == nil && exercise == nil && stackedMeal == nil }
 }
 
 /// The lists must reach `MealConfounders.window` to both sides of the meal.
@@ -34,15 +35,17 @@ func detectMealConfounders(
     let start = meal.timestamp.addingTimeInterval(-MealConfounders.window)
     let end = meal.timestamp.addingTimeInterval(MealConfounders.window)
 
+    func distance(_ time: Date) -> TimeInterval { abs(time.timeIntervalSince(meal.timestamp)) }
+
     return MealConfounders(
-        hasCorrectionBolus: insulinDeliveryValues.contains {
-            $0.type == .correctionBolus && $0.starts >= start && $0.starts <= end
-        },
-        hasExercise: exerciseEntryValues.contains {
-            $0.startTime <= end && $0.endTime >= meal.timestamp
-        },
-        hasStackedMeal: mealEntryValues.contains {
-            $0.id != meal.id && $0.timestamp >= start && $0.timestamp <= end
-        }
+        correctionBolus: insulinDeliveryValues
+            .filter { $0.type == .correctionBolus && $0.starts >= start && $0.starts <= end }
+            .min { distance($0.starts) < distance($1.starts) },
+        exercise: exerciseEntryValues
+            .filter { $0.startTime <= end && $0.endTime >= meal.timestamp }
+            .min { distance($0.startTime) < distance($1.startTime) },
+        stackedMeal: mealEntryValues
+            .filter { $0.id != meal.id && $0.timestamp >= start && $0.timestamp <= end }
+            .min { distance($0.timestamp) < distance($1.timestamp) }
     )
 }

@@ -190,6 +190,10 @@ protocol DirectState {
     /// interval is not this one is stale and is dropped. Transient.
     var labWindowRequest: DateInterval? { get set }
 
+    // MARK: Meal card
+    /// Transient, for the meal card opened last.
+    var mealCard: MealCard? { get set }
+
     // MARK: Hypo Recap
     /// Transient, loaded on demand when the Hypo Recap opens. nil = loading.
     var hypoLows: [HypoLow]? { get set }

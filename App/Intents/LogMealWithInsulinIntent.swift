@@ -28,7 +28,7 @@ struct LogMealWithInsulinIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let name = food.trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = name.isEmpty ? "meal" : name
+        let label = name.isEmpty ? PastRises.unnamed : name
         let summary = "\(SpokenStatus.grams(carbs)) of carbs for \(label) and \(SpokenStatus.units(units)) of insulin"
 
         // Two numbers in a row are easily misheard.

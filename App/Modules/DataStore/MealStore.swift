@@ -135,6 +135,12 @@ extension DataStore {
                 try HealthSampleLink.createTable(db)
             }
 
+            migrator.registerMigration("Add foods to MealEntry") { db in
+                try db.alter(table: MealEntry.Table) { t in
+                    t.add(column: MealEntry.Columns.foods.name, .text)
+                }
+            }
+
             do {
                 try migrator.migrate(dbQueue)
             } catch {

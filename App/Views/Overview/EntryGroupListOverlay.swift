@@ -15,6 +15,12 @@ enum ConfounderType {
     case stackedMeal
 }
 
+extension MealConfounders {
+    var types: [ConfounderType] {
+        [correctionBolus.map { _ in .correctionBolus }, exercise.map { _ in .exercise }, stackedMeal.map { _ in .stackedMeal }].compactMap { $0 }
+    }
+}
+
 struct PersonalFoodGlycemic {
     let avgDelta: Int
     let observationCount: Int
@@ -38,10 +44,13 @@ struct EntryGroupListOverlay: View {
     let mealImpacts: [UUID: MealImpact]
     let personalFoodAvgs: [UUID: PersonalFoodGlycemic]
     /// The glucose around a meal; nil without enough readings.
-    let curveFor: (MealEntry) -> MealCurve?
+    /// Loaded for the meal opened last, so check whose it is.
+    let card: MealCard?
+    /// A running curve goes on with each reading.
+    let newestReadingID: UUID?
     let glucoseUnit: GlucoseUnit
     let iobAtTime: (Date) -> Double?
-    let confoundersFor: (MealEntry) -> [ConfounderType]
+    let confoundersFor: (MealEntry) -> MealConfounders
     /// Tapping a meal/insulin row edits just that entry — routed through the
     /// SheetCoordinator's dismiss-then-present at the call site (never a nested
     /// sheet). Exercise rows are read-only and never invoke this.
@@ -49,12 +58,15 @@ struct EntryGroupListOverlay: View {
     /// Swipe-delete of a single entry. The caller dispatches the mapped
     /// whole-record delete; the overlay removes the row locally.
     let onDeleteEntry: (EventMarker) -> Void
+    /// Asks for the card of this meal.
+    let onOpenMeal: (MealEntry) -> Void
     let onDismiss: () -> Void
 
     /// Chronological rows, held locally so a swipe-delete animates one entry out
     /// immediately (and the sheet can self-dismiss when the last row goes)
     /// without waiting for a full state round-trip.
     @State private var markers: [EventMarker]
+    @State private var photo: UIImage?
 
     init(
         group: ConsolidatedMarkerGroup,
@@ -63,12 +75,14 @@ struct EntryGroupListOverlay: View {
         exerciseEntries: [ExerciseEntry],
         mealImpacts: [UUID: MealImpact],
         personalFoodAvgs: [UUID: PersonalFoodGlycemic],
-        curveFor: @escaping (MealEntry) -> MealCurve?,
+        card: MealCard?,
+        newestReadingID: UUID?,
         glucoseUnit: GlucoseUnit,
         iobAtTime: @escaping (Date) -> Double?,
-        confoundersFor: @escaping (MealEntry) -> [ConfounderType],
+        confoundersFor: @escaping (MealEntry) -> MealConfounders,
         onEditEntry: @escaping (EventMarker) -> Void,
         onDeleteEntry: @escaping (EventMarker) -> Void,
+        onOpenMeal: @escaping (MealEntry) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         self.group = group
@@ -77,12 +91,14 @@ struct EntryGroupListOverlay: View {
         self.exerciseEntries = exerciseEntries
         self.mealImpacts = mealImpacts
         self.personalFoodAvgs = personalFoodAvgs
-        self.curveFor = curveFor
+        self.card = card
+        self.newestReadingID = newestReadingID
         self.glucoseUnit = glucoseUnit
         self.iobAtTime = iobAtTime
         self.confoundersFor = confoundersFor
         self.onEditEntry = onEditEntry
         self.onDeleteEntry = onDeleteEntry
+        self.onOpenMeal = onOpenMeal
         self.onDismiss = onDismiss
         _markers = State(initialValue: group.markers.sorted { $0.time < $1.time })
     }
@@ -96,16 +112,31 @@ struct EntryGroupListOverlay: View {
         .safeAreaInset(edge: .bottom) { okBar }
         .background(AmberTheme.dosBlack.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .onChange(of: [meal?.id, newestReadingID], initial: true) {
+            if let meal { onOpenMeal(meal) }
+        }
+        .task(id: meal?.id) {
+            guard let meal else {
+                photo = nil
+                return
+            }
+            photo = await MealPhotos.load(for: meal.id).flatMap(UIImage.init(data:))
+        }
     }
 
     // `.swipeActions` requires a `List` row — so the rows region is a plain,
     // background-free List styled to keep the DOS look: black rows, amber
     // separators. Header stays above the List; okBar stays in the bottom inset.
     private var entryList: some View {
-        let mealWithCurve = mealWithCurve
+        let meal = meal
         return List {
+            if let photo {
+                MealPhotoView(image: photo)
+                    .listRowBackground(AmberTheme.dosBlack)
+                    .listRowSeparator(.hidden)
+            }
             ForEach(markers) { marker in
-                row(for: marker, hasCurve: mealWithCurve != nil)
+                row(for: marker, isCard: meal != nil)
                     .listRowBackground(AmberTheme.dosBlack)
                     .listRowInsets(EdgeInsets(
                         top: DOSSpacing.sm,
@@ -123,24 +154,21 @@ struct EntryGroupListOverlay: View {
                     }
             }
 
-            if let (meal, curve) = mealWithCurve {
-                MealCurveView(curve: curve, average: personalFoodAvgs[meal.id], glucoseUnit: glucoseUnit)
-                    .listRowBackground(AmberTheme.dosBlack)
-                    .listRowSeparator(.hidden)
+            if let meal {
+                MealResultView(meal: meal, card: card?.mealID == meal.id ? card : nil, glucoseUnit: glucoseUnit)
+                .listRowBackground(AmberTheme.dosBlack)
+                .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
     }
 
-    /// With two meals at once the curve would belong to neither.
-    private var mealWithCurve: (MealEntry, MealCurve)? {
+    /// The meal this sheet is the card of. With two at once the curve would belong to neither.
+    private var meal: MealEntry? {
         let meals = markers.filter { $0.type == .meal }
-        guard meals.count == 1,
-              let meal = mealEntries.first(where: { $0.id == meals[0].sourceID }),
-              let curve = curveFor(meal)
-        else { return nil }
-        return (meal, curve)
+        guard meals.count == 1 else { return nil }
+        return mealEntries.first { $0.id == meals[0].sourceID }
     }
 
     private func deleteRow(_ marker: EventMarker) {
@@ -169,7 +197,9 @@ struct EntryGroupListOverlay: View {
     }()
 
     private var headerText: String {
-        "\(Self.headerTimeFormatter.string(from: group.time)) · Logged"
+        let time = Self.headerTimeFormatter.string(from: group.time)
+        guard !Calendar.current.isDateInToday(group.time) else { return "\(time) · Logged" }
+        return "\(group.time.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))), \(time)"
     }
 
     private var okBar: some View {
@@ -181,10 +211,11 @@ struct EntryGroupListOverlay: View {
                 .background(Rectangle().fill(AmberTheme.amber))
         }
         .padding(DOSSpacing.md)
+        .background(AmberTheme.dosBlack.ignoresSafeArea())
     }
 
     @ViewBuilder
-    private func row(for marker: EventMarker, hasCurve: Bool) -> some View {
+    private func row(for marker: EventMarker, isCard: Bool) -> some View {
         let stub = entryStub(for: marker)
         // Editable requires both an editable TYPE and a resolvable entity —
         // during a deletion race the row falls back to stub-nil rendering, and
@@ -192,7 +223,7 @@ struct EntryGroupListOverlay: View {
         // chevron, no tap.
         let editable = Self.isEditable(marker.type) && stub != nil
         let time = rowTime(for: marker, stub: stub)
-        let subline = sublineText(for: stub, marker: marker, hasCurve: hasCurve)
+        let subline = sublineText(for: stub, marker: marker, isCard: isCard)
 
         HStack(alignment: .top, spacing: 10) {
             rowIcon(for: marker)
@@ -206,6 +237,13 @@ struct EntryGroupListOverlay: View {
                     Text(subline)
                         .font(DOSTypography.caption)
                         .foregroundStyle(AmberTheme.amber)
+                }
+                if case .meal(let meal) = stub, let foods = meal.breakdown {
+                    ForEach(Array(foods.enumerated()), id: \.offset) { _, food in
+                        Text(verbatim: "\(food.name) \(Int(food.carbsG.rounded()))g")
+                            .font(DOSTypography.caption)
+                            .foregroundStyle(AmberTheme.amberSoft)
+                    }
                 }
                 if let absorption = absorptionText(for: stub) {
                     Text(absorption)
@@ -286,7 +324,7 @@ struct EntryGroupListOverlay: View {
         }
     }
 
-    private func sublineText(for stub: MarkerEntryStub?, marker: EventMarker, hasCurve: Bool) -> String {
+    private func sublineText(for stub: MarkerEntryStub?, marker: EventMarker, isCard: Bool) -> String {
         guard let stub else {
             // Entity not in lookup arrays — fall back to a minimal "paired"
             // hint based on the group's own composition so the row at least
@@ -310,10 +348,10 @@ struct EntryGroupListOverlay: View {
         switch stub {
         case .meal(let m):
             mealCount = group.markers.filter { $0.type == .meal }.count
-            // The curve has its own change, or says that a gap hides it.
-            mealImpact = hasCurve ? nil : mealImpacts[m.id]
-            personalFood = hasCurve ? nil : personalFoodAvgs[m.id]
-            confs = confoundersFor(m)
+            // The card says all this below, in words.
+            mealImpact = isCard ? nil : mealImpacts[m.id]
+            personalFood = isCard ? nil : personalFoodAvgs[m.id]
+            confs = isCard ? [] : confoundersFor(m).types
             paired = group.markers.contains { $0.type == .bolus || $0.type == .correction }
         case .insulin(let i):
             mealCount = 1
@@ -341,8 +379,13 @@ struct EntryGroupListOverlay: View {
     }
 
     private func voiceOverLabel(for stub: MarkerEntryStub?, marker: EventMarker, time: String) -> String {
-        [primaryText(for: stub, marker: marker), valueText(for: stub, marker: marker), time, absorptionText(for: stub)]
+        ([primaryText(for: stub, marker: marker), valueText(for: stub, marker: marker), time] + foodsText(for: stub) + [absorptionText(for: stub)])
             .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private func foodsText(for stub: MarkerEntryStub?) -> [String?] {
+        guard case .meal(let meal) = stub else { return [] }
+        return (meal.breakdown ?? []).map { "\($0.name) \(Int($0.carbsG.rounded()))g" }
     }
 
     /// Why the food hangs shorter or longer on the chart than usual.

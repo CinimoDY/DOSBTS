@@ -20,10 +20,15 @@ struct LowSoonView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DOSSpacing.md) {
-            Text(verbatim: headline)
+            TimelineView(.periodic(from: glucose.timestamp, by: 10)) { timeline in
+                Text(verbatim: Self.headline(
+                    limit: alarmLow.asGlucose(glucoseUnit: glucoseUnit), minutes: minutes,
+                    age: max(0, max(timeline.date, Date()).timeIntervalSince(glucose.timestamp))
+                ))
                 .font(DOSTypography.mono(size: 22, weight: .bold))
                 .foregroundStyle(AmberTheme.amber)
                 .fixedSize(horizontal: false, vertical: true)
+            }
 
             HStack(alignment: .firstTextBaseline, spacing: DOSSpacing.sm) {
                 Group {
@@ -67,12 +72,18 @@ struct LowSoonView: View {
         smoothedMinuteChange(of: readings).flatMap { minutesUntilLow(from: glucose.glucoseValue, minuteChange: $0, alarmLow: alarmLow) }
     }
 
-    private var headline: String {
-        let limit = alarmLow.asGlucose(glucoseUnit: glucoseUnit)
+    /// Counts from now, not from the reading, and stops guessing when that is too old.
+    static func headline(limit: String, minutes: Double?, age: TimeInterval) -> String {
+        let old = Int(age / 60)
+        let isOver = minutes.map { $0 * 60 <= age } ?? false
+        if old >= GlucoseStaleness.staleThresholdMinutes {
+            return "The last reading is \(old) minutes old." + (isOver ? " You may be below \(limit) by now." : "")
+        }
         // The fall can slow down while the prompt is open.
         guard let minutes else { return "You are close to your low limit of \(limit)." }
-        let whole = max(1, Int(minutes.rounded()))
-        return "You may be below \(limit) in about \(whole) \(whole == 1 ? "minute" : "minutes")."
+        let left = Int((minutes - age / 60).rounded())
+        guard left > 0 else { return "You may be below \(limit) any minute now." }
+        return "You may be below \(limit) in about \(left) \(left == 1 ? "minute" : "minutes")."
     }
 
     private func converted(_ mgdL: Int) -> Double {
@@ -88,6 +99,7 @@ struct LowSoonView: View {
         let current = converted(glucose.glucoseValue)
         let top = max(points.map(\.value).max() ?? current, current)
         let margin = converted(10)
+        let bottom = min(points.map(\.value).min() ?? low, low - margin * 0.5)
         let crossing = minutes.map { glucose.timestamp.addingTimeInterval($0 * 60) }
 
         return Chart {
@@ -111,8 +123,8 @@ struct LowSoonView: View {
                 }
             }
             if let crossing {
-                ForEach([(glucose.timestamp, current), (crossing, low)], id: \.0) { time, value in
-                    LineMark(x: .value("Time", time), y: .value("Glucose", value), series: .value("Run", "ahead"))
+                ForEach([true, false], id: \.self) { isNow in
+                    LineMark(x: .value("Time", isNow ? glucose.timestamp : crossing), y: .value("Glucose", isNow ? current : low), series: .value("Run", "ahead"))
                         .foregroundStyle(AmberTheme.amber)
                         .lineStyle(StrokeStyle(lineWidth: 3, dash: [5, 4]))
                 }
@@ -127,7 +139,7 @@ struct LowSoonView: View {
                 .foregroundStyle(AmberTheme.amberLight)
         }
         .chartXScale(domain: start ... glucose.timestamp.addingTimeInterval(22 * 60))
-        .chartYScale(domain: (low - margin * 1.5) ... (top + margin))
+        .chartYScale(domain: (bottom - margin) ... (top + margin))
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: [start, glucose.timestamp]) { value in

@@ -57,7 +57,7 @@ struct SensorReadingsView: View {
                 .foregroundStyle(AmberTheme.amberSoft)
             Spacer()
             Text(verbatim: value.asGlucose(glucoseUnit: store.state.glucoseUnit, withUnit: true))
-                .foregroundStyle(store.state.isAlarm(glucoseValue: value) == .none ? AmberTheme.amber : AmberTheme.cgaRed)
+                .foregroundStyle(AmberTheme.glucoseColor(forValue: value, low: store.state.alarmLow, high: store.state.alarmHigh))
         }
         .font(DOSTypography.bodySmall)
         .monospacedDigit()

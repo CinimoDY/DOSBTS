@@ -29,7 +29,7 @@ func foodCorrectionStoreMiddleware() -> Middleware<DirectState, DirectAction> {
                     .setFailureType(to: DirectError.self),
             ]).eraseToAnyPublisher()
 
-        case .saveMealWithCorrections(meal: let meal, corrections: let corrections):
+        case .saveMealWithCorrections(meal: let meal, corrections: let corrections, photo: _):
             // Atomic write: corrections + PersonalFood upserts in one transaction.
             // Then emit .addMealEntry to chain into mealEntryStoreMiddleware.
             if !corrections.isEmpty {

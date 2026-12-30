@@ -25,9 +25,10 @@ struct MealEntry: CustomStringConvertible, Codable, Identifiable {
         self.timegroup = roundedTimestamp.toRounded(on: DirectConfig.timegroupRounding, .minute)
         self.analysisSessionId = analysisSessionId
         self.isImported = false
+        self.foods = nil
     }
 
-    init(id: UUID, timestamp: Date, mealDescription: String, carbsGrams: Double?, proteinGrams: Double? = nil, fatGrams: Double? = nil, calories: Double? = nil, fiberGrams: Double? = nil, sugarGrams: Double? = nil, analysisSessionId: UUID? = nil, isImported: Bool = false) {
+    init(id: UUID, timestamp: Date, mealDescription: String, carbsGrams: Double?, proteinGrams: Double? = nil, fatGrams: Double? = nil, calories: Double? = nil, fiberGrams: Double? = nil, sugarGrams: Double? = nil, analysisSessionId: UUID? = nil, isImported: Bool = false, foods: [MealFood]? = nil) {
         let roundedTimestamp = timestamp.toRounded(on: 1, .minute)
 
         self.id = id
@@ -42,6 +43,7 @@ struct MealEntry: CustomStringConvertible, Codable, Identifiable {
         self.timegroup = roundedTimestamp.toRounded(on: DirectConfig.timegroupRounding, .minute)
         self.analysisSessionId = analysisSessionId
         self.isImported = isImported
+        self.foods = foods
     }
 
     // MARK: Internal
@@ -62,6 +64,9 @@ struct MealEntry: CustomStringConvertible, Codable, Identifiable {
     /// even after an edit: the other app's sample stays, so ours would count twice.
     /// False for meals imported before this was recorded.
     let isImported: Bool
+
+    /// What was on the plate, when that was more than one food. Read it through `breakdown`.
+    let foods: [MealFood]?
 
     var description: String {
         "{ id: \(id), timestamp: \(timestamp.toLocalTime()), mealDescription: \(mealDescription), carbsGrams: \(carbsGrams ?? 0) }"

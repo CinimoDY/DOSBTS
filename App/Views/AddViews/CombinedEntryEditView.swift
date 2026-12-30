@@ -174,7 +174,8 @@ struct CombinedEntryEditView: View {
             fiberGrams: current.fiberGrams,
             sugarGrams: current.sugarGrams,
             analysisSessionId: current.analysisSessionId,
-            isImported: current.isImported
+            isImported: current.isImported,
+            foods: current.foods
         )
     }
 
