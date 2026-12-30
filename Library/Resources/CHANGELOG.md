@@ -7,6 +7,17 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 180] — 2026-12-30
+
+### Added
+- {test} **Meal card.** Tap a meal in the day's list or on the chart: your photo, the carbs of each food, the glucose curve, and what came of it two hours later, beside the last times you ate the same. When something else moved your glucose, it says "No result for this meal" and why. — DMNC-1919
+- {test} **Food photos stay with the meal.** A small copy is kept only on this phone, not in its backup, and goes when you delete the meal. It works for photos taken from now on. — DMNC-1919
+
+### Changed
+
+- {test} **Colours change at your limits.** Green for your whole range, amber above your high limit, red below your low limit and above 250. Before, green faded away from 100 on, so 150 looked like a warning. The widgets and the Live Activity follow the same rule — DMNC-1919
+- {test} **Trending low shows the way down.** The prompt says in how many minutes you may be low, and draws it. Before, it said LOW GLUCOSE DETECTED although you weren't low yet — DMNC-1919
+
 ## [Build 179] — 2026-12-30
 
 ### Added
