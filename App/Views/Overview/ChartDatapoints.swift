@@ -65,8 +65,20 @@ struct GlucoseSegment: Identifiable {
     }
 }
 
+extension Array {
+    /// Numbers the runs between breaks longer than `maxGap`, so each can be a line of its own.
+    func numberedRuns(maxGap: Double, position: (Element) -> Double) -> [(run: Int, element: Element)] {
+        var run = 0
+        return indices.map { index in
+            if index > startIndex, position(self[index]) - position(self[index - 1]) > maxGap { run += 1 }
+            return (run, self[index])
+        }
+    }
+}
+
 /// Splits a glucose series into contiguous segments by level,
-/// with one overlapping boundary point so lines connect across transitions.
+/// with one overlapping boundary point so lines connect across transitions,
+/// and without one where readings are missing.
 func segmentGlucoseSeries(_ series: [GlucoseDatapoint]) -> [GlucoseSegment] {
     guard !series.isEmpty else { return [] }
 
@@ -76,7 +88,15 @@ func segmentGlucoseSeries(_ series: [GlucoseDatapoint]) -> [GlucoseSegment] {
 
     for i in 1..<series.count {
         let point = series[i]
-        if point.level == currentLevel {
+        if point.time.timeIntervalSince(series[i - 1].time) > RecentGlucose.maxDrawnGap {
+            segments.append(GlucoseSegment(
+                id: "seg-\(segments.count)-\(currentLevel)",
+                level: currentLevel,
+                points: currentPoints
+            ))
+            currentPoints = [point]
+            currentLevel = point.level
+        } else if point.level == currentLevel {
             currentPoints.append(point)
         } else {
             // Include this boundary point in the current segment so the line reaches it

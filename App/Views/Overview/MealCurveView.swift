@@ -32,7 +32,9 @@ struct MealCurveView: View {
     }
 
     private var chart: some View {
-        let values = curve.points.map { (time: $0.time, value: glucoseUnit == .mmolL ? $0.mgdL.toMmolL() : Double($0.mgdL)) }
+        let values = curve.points
+            .numberedRuns(maxGap: RecentGlucose.maxDrawnGap) { $0.time.timeIntervalSinceReferenceDate }
+            .map { (run: $0.run, time: $0.element.time, value: glucoseUnit == .mmolL ? $0.element.mgdL.toMmolL() : Double($0.element.mgdL)) }
         return Chart {
             RuleMark(x: .value("Meal", curve.mealTime))
                 .foregroundStyle(AmberTheme.amberDark)
@@ -43,7 +45,7 @@ struct MealCurveView: View {
                         .foregroundStyle(AmberTheme.amberSoft)
                 }
             ForEach(values, id: \.time) { point in
-                LineMark(x: .value("Time", point.time), y: .value("Glucose", point.value))
+                LineMark(x: .value("Time", point.time), y: .value("Glucose", point.value), series: .value("Run", point.run))
                     .foregroundStyle(AmberTheme.amber)
                     .interpolationMethod(.monotone)
             }

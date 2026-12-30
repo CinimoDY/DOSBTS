@@ -66,8 +66,9 @@ func directReducer(state: inout DirectState, action: DirectAction) {
         }
 
     case .addSensorGlucose(glucoseValues: let glucoseValues):
-        state.latestSensorGlucose = glucoseValues.last
         state.recentSensorGlucose = RecentGlucose.adding(glucoseValues, to: state.recentSensorGlucose, now: Date())
+        // What every arrow shows, so it can't contradict the dashed line and the predictive alarm.
+        state.latestSensorGlucose = glucoseValues.last?.populateChange(recent: state.recentSensorGlucose)
         state.connectionError = nil
         state.connectionErrorTimestamp = nil
         // The same margin ends the predictive low, so hovering at the threshold is one low.
@@ -327,6 +328,10 @@ func directReducer(state: inout DirectState, action: DirectAction) {
     case .setSensorGlucoseValues(glucoseValues: let glucoseValues):
         state.sensorGlucoseValues = glucoseValues
         state.recentSensorGlucose = RecentGlucose.merging(loaded: glucoseValues, into: state.recentSensorGlucose, now: Date())
+        // After a background relaunch the first reading came without the ones before it.
+        if let newest = state.recentSensorGlucose.last, newest.id == state.latestSensorGlucose?.id {
+            state.latestSensorGlucose = newest.populateChange(recent: state.recentSensorGlucose)
+        }
         
         #if targetEnvironment(simulator)
         if state.latestSensorGlucose == nil {

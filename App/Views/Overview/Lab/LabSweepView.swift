@@ -242,11 +242,11 @@ struct LabSweepView: View {
 
             // MARK: The sweeps, oldest first so the recent ones paint on top
             ForEach(model.lines) { line in
-                ForEach(line.points) { point in
+                ForEach(line.points.numberedRuns(maxGap: LabSweepConfig.maxDrawnGapMinutes) { Double($0.minute) }, id: \.element.id) { run, point in
                     LineMark(
                         x: .value("MIN", point.minute),
                         y: .value("DELTA", point.value),
-                        series: .value("SWEEP", line.id.uuidString)
+                        series: .value("SWEEP", "\(line.id.uuidString)-\(run)")
                     )
                     .foregroundStyle(line.color)
                     .lineStyle(StrokeStyle(
@@ -291,11 +291,11 @@ struct LabSweepView: View {
 
             // MARK: Today, still unfolding
             if let today = model.today {
-                ForEach(today.points) { point in
+                ForEach(today.points.numberedRuns(maxGap: LabSweepConfig.maxDrawnGapMinutes) { Double($0.minute) }, id: \.element.id) { run, point in
                     LineMark(
                         x: .value("MIN", point.minute),
                         y: .value("DELTA", point.value),
-                        series: .value("SWEEP", "today")
+                        series: .value("SWEEP", "today-\(run)")
                     )
                     .foregroundStyle(AmberTheme.amberLight)
                     .lineStyle(StrokeStyle(lineWidth: LabSweepConfig.todayLineWidth, lineCap: .round))
@@ -711,6 +711,9 @@ private struct SweepRenderModel {
 
 /// Shared between the view and its render model.
 private enum LabSweepConfig {
+    /// A grid point reaches to the nearest reading on both sides, so the break between
+    /// the points is that much shorter than the one between the readings.
+    static let maxDrawnGapMinutes = (RecentGlucose.maxDrawnGap - 2 * SweepStatistics.nearestToleranceSeconds) / 60
     /// The chart's floor. It only bites when the LAPS card is expanded — and it has
     /// to be low enough to absorb that, or the page overflows and the persistent
     /// bottom bar sinks under the tab bar (the 44 pt tap targets cost ~40 pt of the

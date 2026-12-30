@@ -85,7 +85,7 @@ private func appGroupSharingMiddleware(service: LazyService<AppGroupSharingServi
                 break
             }
 
-            service.value.addSensorGlucose(glucoseValues: [glucose])
+            service.value.addSensorGlucose(glucoseValues: [state.latestSensorGlucose ?? glucose])
 
             // Widget expanded data: TIR, last meal, sparkline
             // Capture values from state on main thread, write on background
@@ -248,7 +248,7 @@ private class AppGroupSharingService {
 
         // Sparkline: sample glucose at ~30-min intervals over last 6h
         let sixHoursAgo = Date().addingTimeInterval(-6 * 60 * 60)
-        let recentGlucose = glucoseValues.filter { $0.timestamp >= sixHoursAgo }
+        let recentGlucose = RecentGlucose.sinceLastGap(glucoseValues.filter { $0.timestamp >= sixHoursAgo })
 
         if recentGlucose.count >= 2 {
             let interval: TimeInterval = 30 * 60 // 30 minutes

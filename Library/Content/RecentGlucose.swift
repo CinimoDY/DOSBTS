@@ -15,6 +15,18 @@ import Foundation
 enum RecentGlucose {
     static let window: TimeInterval = 6 * 60 * 60
 
+    /// No line is drawn across a longer break: nobody knows what glucose did there.
+    /// A transmitter that reads every 15 minutes may miss one reading.
+    static let maxDrawnGap: TimeInterval = 35 * 60
+
+    /// The readings after the last such break, for a line that can't show one.
+    static func sinceLastGap(_ readings: [SensorGlucose]) -> [SensorGlucose] {
+        guard let start = readings.indices.dropFirst().last(where: {
+            readings[$0].timestamp.timeIntervalSince(readings[$0 - 1].timestamp) > maxDrawnGap
+        }) else { return readings }
+        return Array(readings[start...])
+    }
+
     /// Adds new live readings.
     static func adding(_ new: [SensorGlucose], to existing: [SensorGlucose], now: Date) -> [SensorGlucose] {
         let newIDs = Set(new.map(\.id))

@@ -33,6 +33,8 @@ private func glucoseNotificationMiddleware(service: LazyService<GlucoseNotificat
             guard let glucose = glucoseValues.last else {
                 break
             }
+            // The same value, with the change the app shows beside it.
+            let shownGlucose = state.latestSensorGlucose ?? glucose
 
             // --- Predictive Low Alarm (R1-R4, R8a-R8c) ---
             // Evaluates BEFORE the actual alarm check.
@@ -126,7 +128,7 @@ private func glucoseNotificationMiddleware(service: LazyService<GlucoseNotificat
                 DirectLog.info("Glucose alert, low: \(glucose.glucoseValue) < \(state.alarmLow)")
 
                 if state.alarmGlucoseNotification {
-                    service.value.setLowGlucoseNotification(glucose: glucose, glucoseUnit: state.glucoseUnit, isSnoozed: isSnoozed)
+                    service.value.setLowGlucoseNotification(glucose: shownGlucose, glucoseUnit: state.glucoseUnit, isSnoozed: isSnoozed)
                 }
 
                 // Critical-low floor: if glucose is more than 15 mg/dL below alarmLow,
@@ -160,7 +162,7 @@ private func glucoseNotificationMiddleware(service: LazyService<GlucoseNotificat
                 DirectLog.info("Glucose alert, high: \(glucose.glucoseValue) > \(state.alarmHigh)")
 
                 if state.alarmGlucoseNotification {
-                    service.value.setHighGlucoseNotification(glucose: glucose, glucoseUnit: state.glucoseUnit, isSnoozed: isSnoozed)
+                    service.value.setHighGlucoseNotification(glucose: shownGlucose, glucoseUnit: state.glucoseUnit, isSnoozed: isSnoozed)
                 }
 
                 if !isSnoozed {
@@ -180,7 +182,7 @@ private func glucoseNotificationMiddleware(service: LazyService<GlucoseNotificat
                 }
 
             } else if state.normalGlucoseNotification {
-                service.value.setGlucoseNotification(glucose: glucose, glucoseUnit: state.glucoseUnit)
+                service.value.setGlucoseNotification(glucose: shownGlucose, glucoseUnit: state.glucoseUnit)
             } else {
                 service.value.clear()
             }

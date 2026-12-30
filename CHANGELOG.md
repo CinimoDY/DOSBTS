@@ -7,6 +7,11 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Fixed
+
+- {test} **The arrow follows the direction.** It now shows the mean of the last readings, like the dashed line in the chart. Before, one uneven reading could turn it up while glucose was falling. Notifications, widgets, Siri and Nightscout show the same arrow — DMNC-1921
+- {test} **No line where readings are missing.** The glucose curve stops when the sensor was silent for more than 35 minutes, instead of drawing a line across hours nobody measured. The same goes for the curve around a meal; the widget's line starts after the break — DMNC-1921
+
 ## [Build 178] — 2026-12-30
 
 ### Fixed

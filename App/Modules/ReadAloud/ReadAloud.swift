@@ -17,11 +17,11 @@ private func readAloudMiddleware(service: LazyService<ReadAloudService>) -> Midd
     return { state, action, _ in
         switch action {
         case .addSensorGlucose(glucoseValues: let glucoseValues):
-            guard state.readGlucose else {
+            guard state.readGlucose, !glucoseValues.isEmpty else {
                 break
             }
 
-            guard let glucose = glucoseValues.last else {
+            guard let glucose = state.latestSensorGlucose else {
                 break
             }
 

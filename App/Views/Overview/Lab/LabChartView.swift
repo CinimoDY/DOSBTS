@@ -211,6 +211,13 @@ struct LabChartView: View {
                     .foregroundStyle(segment.color)
                     .lineStyle(Config.smoothLineStyle)
                 }
+
+                // One reading alone makes no line.
+                if segment.points.count == 1, let point = segment.points.first {
+                    PointMark(x: .value("Time", point.time), y: .value("Glucose", point.value))
+                        .symbolSize(Config.bloodSymbolSize)
+                        .foregroundStyle(segment.color)
+                }
             }
 
             // MARK: Manual blood glucose
