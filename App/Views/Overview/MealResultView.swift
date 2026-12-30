@@ -31,7 +31,7 @@ struct MealPhotoView: View {
     }
 
     /// The photo in a few steps from coarse to sharp.
-    static func steps(of photo: UIImage) -> [UIImage] {
+    nonisolated static func steps(of photo: UIImage) -> [UIImage] {
         [12.0, 24, 48].compactMap { width in
             photo.preparingThumbnail(of: CGSize(width: width, height: width * photo.size.height / max(photo.size.width, 1)))
         } + [photo]

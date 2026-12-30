@@ -23,8 +23,6 @@ struct GlucoseActivityWidget: Widget {
                    let glucoseUnit = context.state.glucoseUnit,
                    let connectionState = context.state.connectionState
                 {
-                    let staleness = GlucoseStaleness.ofLiveActivity(readingTimestamp: latestGlucose.timestamp, isStale: context.isStale)
-
                     Text(latestGlucose.glucoseValue.asGlucose(glucoseUnit: glucoseUnit))
                         .font(WidgetFonts.mono(size: 16, weight: .bold))
                         .foregroundStyle(IslandStatus(context: context.state, isStale: context.isStale).valueColor(latestGlucose))

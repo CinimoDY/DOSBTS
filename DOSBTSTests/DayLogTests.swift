@@ -9,6 +9,7 @@
 import Foundation
 import GRDB
 import Testing
+import UIKit
 @testable import DOSBTSApp
 
 /// 12 August 2026, noon, in the time zone of the machine: the labels use it too.
@@ -405,6 +406,18 @@ struct MealCardTests {
         let imported = MealEntry(id: UUID(), timestamp: at(day: 7, 12), mealDescription: "Diary", carbsGrams: 60, isImported: true)
         #expect(PastRises.same(as: meal(at(12), 60, "Diary"), among: [meal(at(day: 8, 12), 60, "Diary"), imported]).isEmpty)
         #expect(PastRises.same(as: meal(at(12), 60, "Meal"), among: [meal(at(day: 8, 12), 60, "meal")]).isEmpty)
+    }
+
+    @Test("The coarse steps of a photo are made off the main thread")
+    func photoSteps() async {
+        let widths = await Task.detached {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let photo = UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 1200), format: format).image { $0.fill(CGRect(x: 0, y: 0, width: 800, height: 600)) }
+            let copy = photo.preparedForVisionAPI(maxDimension: MealPhotos.maxDimension)
+            return (copy.flatMap(UIImage.init(data:)).map(MealPhotoView.steps) ?? []).map(\.size.width)
+        }.value
+        #expect(widths == [12, 24, 48, 800])
     }
 
     @Test("A photo is kept with its meal and deleted with it")
