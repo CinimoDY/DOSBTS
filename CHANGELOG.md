@@ -7,6 +7,8 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 181] — 2026-12-30
+
 ### Added
 - {test} **What else was going on.** The meal card lists the insulin, food and exercise from 2 hours before to 2 hours after the meal, with times and amounts. — DMNC-1919
 - {test} **Big or small, for you.** The meal card says if a rise was small, usual or big, measured by your own meals of the last 30 days. It needs 10 meals with nothing else close by. Tap "How this is measured" for the details. — DMNC-1919
