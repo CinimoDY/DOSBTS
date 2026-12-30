@@ -7,13 +7,15 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+## [Build 176] — 2026-12-30
+
 ### Added
 
-- {test} **Your finger-prick in the big display.** Without a sensor, or once it stops sending, the top of the app shows the last blood glucose value you logged, with the time it was measured and how old it is. A sensor that is sending always comes first. Alarms still only use the sensor.
+- {test} **Your finger-prick in the big display.** Without a sensor, or once it stops sending, the top of the app shows the last blood glucose value you logged, with the time it was measured and how old it is. A sensor that is sending always comes first. Alarms still only use the sensor. — PR #164
 
 ### Fixed
 
-- {test} **No more Health question on every entry.** Logging a meal, insulin or glucose no longer asks for access to Apple Health. Open Settings → Integrations → Apple Health & Calendar once: iOS asks there for anything not answered yet. Until then, those values are not written to Health.
+- {test} **No more Health question on every entry.** Logging a meal, insulin or glucose no longer asks for access to Apple Health. Open Settings → Integrations → Apple Health & Calendar once: iOS asks there for anything not answered yet. Until then, those values are not written to Health. — PR #164
 
 ## [Build 175] — 2026-12-29
 
