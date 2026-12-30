@@ -198,6 +198,7 @@ Connections emit `DirectAction`s through a `PassthroughSubject`. Available conne
 - `isRestoredLinkStreaming` is true only while the restored link still notifies. It skips the Libre 2 unlock, so reset it wherever a link can end.
 - `getConfiguration(sensor:)` runs inside the reducer. It must never create a connection.
 - The loss of signal alarm is a dead-man's switch: always pending, restarted by every reading (`ConnectionLostAlarm.change`). A state in which a connected sensor sends no readings must clear or restart it.
+- With "Ignore mute" on, `LoudSignalLossAlarm` adds an AlarmKit alarm (the app is asleep by then, and a muted iPhone silences the notification). `LoudSignalLossAlarm.step` decides: readings restart it, the user's own disconnect clears it, Bubble's `.resetSensor` leaves it. The notification stays as the fallback.
 
 ## Design System: DOS Amber CGA
 

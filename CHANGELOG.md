@@ -7,6 +7,10 @@ Versions below correspond to `CURRENT_PROJECT_VERSION` (TestFlight build numbers
 
 ## [Unreleased]
 
+### Fixed
+
+- {test} **Loss of signal rings on mute.** With "Ignore mute" on, an iPhone alarm now sounds 15 to 20 minutes after the last reading (later for sensors that read less often), even on silent or in a Focus. Before, only a silent notification came. iOS asks once if DOSBTS may set alarms — DMNC-1920
+
 ## [Build 177] — 2026-12-30
 
 ### Added
